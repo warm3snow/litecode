@@ -191,5 +191,4 @@ site/                   Marketing landing page (static)
 ## Acknowledgements & License
 
 - Architecture inspired by the MIT-licensed [litebuddy](https://github.com/warm3snow/litebuddy). See `THIRD_PARTY_NOTICES.md`.
-- No Go code, UI assets, or branding from Multica are used.
 - Litecode is released under the MIT License. See `LICENSE`.

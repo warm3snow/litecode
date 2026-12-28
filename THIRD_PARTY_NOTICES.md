@@ -1,6 +1,6 @@
 # Third-party notices
 
-Litecode is an independent, clean-room implementation. It does **not** include source code, UI assets, or branding from Multica (`multica-ai/multica`).
+Litecode is an independent, clean-room implementation.
 
 Its desktop + local daemon architecture (Tauri 2 shell, compiled Bun/TypeScript daemon sidecar, local token-authenticated WebSocket, CLI provider adapters) was inspired by and references the design of **litebuddy**:
 
