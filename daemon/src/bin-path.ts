@@ -1,0 +1,98 @@
+import { statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+/** GUI apps on macOS inherit a minimal PATH, so add the common CLI install locations. */
+export function commonBinDirs(home: string = homedir()): string[] {
+  return [
+    '/usr/local/bin',
+    '/opt/homebrew/bin',
+    '/opt/homebrew/sbin',
+    '/usr/local/sbin',
+    join(home, '.local', 'bin'),
+    join(home, '.bun', 'bin'),
+    join(home, '.codebuddy', 'bin'),
+    join(home, '.opencode', 'bin'),
+    join(home, '.npm-global', 'bin'),
+    join(home, '.yarn', 'bin'),
+    join(home, '.pnpm'),
+    join(home, '.volta', 'bin'),
+  ];
+}
+
+export function augmentedPath(basePath: string | undefined = process.env.PATH, home: string = homedir()): string {
+  const parts = (basePath ?? '').split(':').filter(Boolean);
+  const seen = new Set(parts);
+  for (const dir of commonBinDirs(home)) {
+    if (!dir || seen.has(dir)) continue;
+    seen.add(dir);
+    parts.push(dir);
+  }
+  return parts.join(':');
+}
+
+export function augmentedEnv(
+  env: Record<string, string | undefined> = process.env as Record<string, string | undefined>,
+  home: string = homedir(),
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (typeof value === 'string') out[key] = value;
+  }
+  out.PATH = augmentedPath(env.PATH, home);
+  return out;
+}
+
+function isExecutable(file: string): boolean {
+  try {
+    const st = statSync(file);
+    return st.isFile() && (st.mode & 0o111) !== 0;
+  } catch {
+    return false;
+  }
+}
+
+export function findExecutable(
+  names: string | string[],
+  opts: { path?: string; home?: string } = {},
+): string | null {
+  const list = Array.isArray(names) ? names : [names];
+  const home = opts.home ?? homedir();
+  const dirs = augmentedPath(opts.path, home).split(':').filter(Boolean);
+  const seen = new Set<string>();
+  for (const dir of dirs) {
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    for (const name of list) {
+      if (name.includes('/')) {
+        if (isExecutable(name)) return name;
+        continue;
+      }
+      const candidate = join(dir, name);
+      if (isExecutable(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+export function readVersion(bin: string, timeoutMs = 3000): string | undefined {
+  try {
+    const proc = Bun.spawnSync({
+      cmd: [bin, '--version'],
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: timeoutMs,
+      env: augmentedEnv(),
+    });
+    const raw = `${proc.stdout.toString()}\n${proc.stderr.toString()}`;
+    const match = raw.match(/\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?/);
+    if (match) return match[0];
+    const first = raw
+      .split('\n')
+      .map((line) => line.replace(/\x1b\[[0-9;]*m/g, '').trim())
+      .find(Boolean);
+    return first?.slice(0, 80);
+  } catch {
+    return undefined;
+  }
+}
