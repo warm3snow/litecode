@@ -10,7 +10,7 @@ import { ConfirmModal } from './components/Modal';
 import { ProjectModal } from './components/ProjectModal';
 import { ProjectsView } from './components/ProjectsView';
 import { Sidebar, type AgentFilter, type ProjectFilter, type View } from './components/Sidebar';
-import { SkillsModal } from './components/SkillsModal';
+import { SkillsPage } from './components/SkillsPage';
 import { DaemonClient, openLocalPath, waitForDaemon } from './lib/daemon';
 import type { IssueCreateStatus } from './lib/format';
 import type {
@@ -35,7 +35,6 @@ type ModalState =
   | { kind: 'edit-project'; project: Project }
   | { kind: 'new-agent' }
   | { kind: 'edit-agent'; agent: Agent }
-  | { kind: 'skills' }
   | { kind: 'confirm-delete-project'; project: Project }
   | { kind: 'confirm-delete-agent'; agent: Agent }
   | { kind: 'confirm-delete-issue'; issue: IssueDetail }
@@ -75,6 +74,7 @@ export default function App() {
   const [runEvents, setRunEvents] = useState<RunEvent[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
+  const [skillsPageOpen, setSkillsPageOpen] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
@@ -553,6 +553,13 @@ export default function App() {
     }
   };
 
+  const openSkillsPage = () => {
+    setModal(null);
+    if (issueDetail) closeIssue();
+    setView('agents');
+    setSkillsPageOpen(true);
+  };
+
   const projects = bootstrap?.projects ?? [];
   const agents = bootstrap?.agents ?? [];
   const issues = bootstrap?.issues ?? [];
@@ -568,12 +575,14 @@ export default function App() {
         view={view}
         onView={(next) => {
           if (issueDetail) closeIssue();
+          setSkillsPageOpen(false);
           setView(next);
         }}
         projects={projects}
         selectedProjectId={selectedProjectId}
         onSelectProject={(id) => {
           if (issueDetail) closeIssue();
+          setSkillsPageOpen(false);
           setSelectedProjectId(id);
           if (view !== 'board') setView('board');
         }}
@@ -583,9 +592,17 @@ export default function App() {
         projectFilter={projectFilter}
         onProjectFilterChange={setProjectFilter}
         agentFilter={agentFilter}
-        onAgentFilter={setAgentFilter}
+        onAgentFilter={(filter) => {
+          setSkillsPageOpen(false);
+          setAgentFilter(filter);
+        }}
         onNewAgent={() => setModal({ kind: 'new-agent' })}
-        onManageSkills={() => setModal({ kind: 'skills' })}
+        onManageSkills={() => {
+          if (issueDetail) closeIssue();
+          setView('agents');
+          setSkillsPageOpen(true);
+        }}
+        skillsPageOpen={skillsPageOpen}
         connected={connected}
         version={daemonInfo?.version ?? bootstrap?.version ?? ''}
         dataDir={daemonInfo?.dataDir ?? ''}
@@ -617,6 +634,16 @@ export default function App() {
             onLoadFileDiff={handleLoadFileDiff}
             onOpenPath={(path) => void openLocalPath(path).catch((err) => toastError(err))}
             onSelectRun={selectRun}
+          />
+        ) : skillsPageOpen ? (
+          <SkillsPage
+            skills={skills}
+            onBack={() => setSkillsPageOpen(false)}
+            onCreate={handleCreateSkill}
+            onUpdate={handleUpdateSkill}
+            onDelete={handleDeleteSkill}
+            onLoadLocal={handleLoadLocalSkills}
+            onImport={handleImportSkill}
           />
         ) : !ready ? (
           <div className="boot-screen">
@@ -755,11 +782,7 @@ export default function App() {
           skills={skills}
           onClose={() => setModal(null)}
           onSubmit={handleCreateAgent}
-          onCreateSkill={handleCreateSkill}
-          onUpdateSkill={handleUpdateSkill}
-          onDeleteSkill={handleDeleteSkill}
-          onLoadLocalSkills={handleLoadLocalSkills}
-          onImportSkill={handleImportSkill}
+          onManageSkills={openSkillsPage}
         />
       )}
       {modal?.kind === 'edit-agent' && (
@@ -769,22 +792,7 @@ export default function App() {
           skills={skills}
           onClose={() => setModal(null)}
           onSubmit={(input) => handleUpdateAgent(modal.agent, input)}
-          onCreateSkill={handleCreateSkill}
-          onUpdateSkill={handleUpdateSkill}
-          onDeleteSkill={handleDeleteSkill}
-          onLoadLocalSkills={handleLoadLocalSkills}
-          onImportSkill={handleImportSkill}
-        />
-      )}
-      {modal?.kind === 'skills' && (
-        <SkillsModal
-          skills={skills}
-          onClose={() => setModal(null)}
-          onCreate={handleCreateSkill}
-          onUpdate={handleUpdateSkill}
-          onDelete={handleDeleteSkill}
-          onLoadLocal={handleLoadLocalSkills}
-          onImport={handleImportSkill}
+          onManageSkills={openSkillsPage}
         />
       )}
       {modal?.kind === 'confirm-delete-project' && (

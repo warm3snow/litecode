@@ -4044,3 +4044,20 @@ select:focus-visible {
   padding-top: 10px;
   border-top: 1px solid var(--line-soft);
 }
+
+/* ---------------- skills page ---------------- */
+
+.skills-page .skills-manager,
+.skills-page .skills-editor,
+.skills-page .skills-import {
+  max-width: 900px;
+}
+
+.skills-page .skill-content-input {
+  min-height: 320px;
+}
+
+.skills-notice {
+  margin: 0 0 12px;
+  color: var(--green);
+}

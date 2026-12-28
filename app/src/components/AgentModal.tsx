@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Check, ChevronDown, Cpu, Save, Settings2, ShieldAlert, Sparkles } from 'lucide-react';
 import { parseLines, PROVIDER_LABEL, truncateMiddle } from '../lib/format';
-import type { Agent, LocalSkill, ProviderDetection, Skill } from '../lib/types';
+import type { Agent, ProviderDetection, Skill } from '../lib/types';
 import { Modal } from './Modal';
 import { SkillPickerList } from './SkillPicker';
-import { SkillsModal } from './SkillsModal';
 
 interface AgentModalProps {
   agent?: Agent | null;
@@ -21,11 +20,7 @@ interface AgentModalProps {
     auto_approve: boolean;
     skill_ids: string[];
   }) => Promise<void>;
-  onCreateSkill: (input: { name: string; description: string; content: string }) => Promise<void>;
-  onUpdateSkill: (id: string, input: { name: string; description: string; content: string }) => Promise<void>;
-  onDeleteSkill: (id: string) => Promise<void>;
-  onLoadLocalSkills: () => Promise<LocalSkill[]>;
-  onImportSkill: (sourcePath: string) => Promise<void>;
+  onManageSkills: () => void;
 }
 
 export function AgentModal({
@@ -34,11 +29,7 @@ export function AgentModal({
   skills,
   onClose,
   onSubmit,
-  onCreateSkill,
-  onUpdateSkill,
-  onDeleteSkill,
-  onLoadLocalSkills,
-  onImportSkill,
+  onManageSkills,
 }: AgentModalProps) {
   const editing = Boolean(agent);
   const defaultProvider = agent?.provider ?? providers.find((p) => p.installed)?.id ?? providers[0]?.id ?? 'claude';
@@ -54,7 +45,6 @@ export function AgentModal({
   );
   const [runtimeExpanded, setRuntimeExpanded] = useState(false);
   const [skillsExpanded, setSkillsExpanded] = useState(false);
-  const [skillsManagerOpen, setSkillsManagerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -93,7 +83,6 @@ export function AgentModal({
   };
 
   return (
-    <>
     <Modal
       title={editing ? 'Edit Agent' : 'New Agent'}
       eyebrow={editing ? 'EDIT AGENT' : 'NEW AGENT / NAME YOUR AGENT RUNTIME'}
@@ -252,7 +241,7 @@ export function AgentModal({
                 </button>
                 <button
                   className="text-btn dependency-manage"
-                  onClick={() => setSkillsManagerOpen(true)}
+                  onClick={onManageSkills}
                   title="Manage Skills library"
                   type="button"
                 >
@@ -316,17 +305,5 @@ export function AgentModal({
         </label>
       </form>
     </Modal>
-    {skillsManagerOpen && (
-      <SkillsModal
-        skills={skills}
-        onClose={() => setSkillsManagerOpen(false)}
-        onCreate={onCreateSkill}
-        onUpdate={onUpdateSkill}
-        onDelete={onDeleteSkill}
-        onLoadLocal={onLoadLocalSkills}
-        onImport={onImportSkill}
-      />
-    )}
-    </>
   );
 }

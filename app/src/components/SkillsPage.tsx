@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ChevronLeft, Download, Loader2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { LocalSkill, Skill } from '../lib/types';
-import { Modal } from './Modal';
 
-export interface SkillsModalProps {
+export interface SkillsPageProps {
   skills: Skill[];
-  onClose: () => void;
+  onBack: () => void;
   onCreate: (input: { name: string; description: string; content: string }) => Promise<void>;
   onUpdate: (id: string, input: { name: string; description: string; content: string }) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -19,15 +18,15 @@ const PROVIDER_LABEL: Record<string, string> = {
   universal: '~/.agents/skills',
 };
 
-export function SkillsModal({
+export function SkillsPage({
   skills,
-  onClose,
+  onBack,
   onCreate,
   onUpdate,
   onDelete,
   onLoadLocal,
   onImport,
-}: SkillsModalProps) {
+}: SkillsPageProps) {
   const [mode, setMode] = useState<Mode>('list');
   const [editing, setEditing] = useState<Skill | null>(null);
   const [name, setName] = useState('');
@@ -61,6 +60,7 @@ export function SkillsModal({
 
   const openCreate = () => {
     resetForm();
+    setNotice('');
     setMode('create');
   };
 
@@ -70,6 +70,7 @@ export function SkillsModal({
     setDescription(skill.description);
     setContent(skill.content);
     setError('');
+    setNotice('');
     setMode('edit');
   };
 
@@ -180,70 +181,80 @@ export function SkillsModal({
           ? 'LOCAL SKILLS / IMPORT FROM ~/.agents/skills'
           : 'SKILLS LIBRARY / CAPABILITIES FOR AGENTS';
 
-  const footer =
-    mode === 'list' ? (
-      <>
-        {notice && <span className="modal-foot-note">{notice}</span>}
-        <button className="btn primary" onClick={onClose} type="button">
-          Done
-        </button>
-      </>
-    ) : mode === 'import' ? (
-      <>
-        <button className="btn ghost" onClick={backToList} type="button" disabled={busy}>
-          <ChevronLeft size={14} /> Back
-        </button>
-        <button
-          className="btn primary"
-          onClick={() => void importSelected()}
-          type="button"
-          disabled={busy || selectedLocal.size === 0}
-        >
-          <Download size={14} /> {busy ? 'Importing…' : `Import${selectedLocal.size > 0 ? ` (${selectedLocal.size})` : ''}`}
-        </button>
-      </>
-    ) : (
-      <>
-        <button
-          className="btn ghost"
-          onClick={() => {
-            resetForm();
-            setMode('list');
-          }}
-          type="button"
-          disabled={busy}
-        >
-          Cancel
-        </button>
-        <button className="btn primary" onClick={() => void save()} type="button" disabled={busy}>
-          {busy ? 'Saving…' : mode === 'create' ? 'Create Skill' : 'Save Changes'}
-        </button>
-      </>
-    );
+  const subtitle =
+    mode === 'list'
+      ? `${skills.length} Skill${skills.length === 1 ? '' : 's'} in the library. Bound Skills are passed to Agents with descriptions and local paths at runtime.`
+      : mode === 'create'
+        ? 'Define a SKILL.md workflow that any Agent can bind and use.'
+        : mode === 'edit'
+          ? 'Update the name, description, or SKILL.md content.'
+          : 'Pick Skills from the shared ~/.agents/skills directory to add to the library.';
 
   return (
-    <Modal title={title} eyebrow={eyebrow} onClose={onClose} width={680} footer={footer}>
+    <div className="view skills-page">
+      <header className="page-head">
+        <div className="page-head-copy">
+          <div className="eyebrow">{eyebrow}</div>
+          <h1>{title}</h1>
+          <p className="page-sub">{subtitle}</p>
+        </div>
+        <div className="page-head-side">
+          {mode === 'list' ? (
+            <>
+              <button className="btn ghost" onClick={onBack} type="button">
+                <ChevronLeft size={15} /> Back to Agents
+              </button>
+              <button className="btn ghost" onClick={openImport} type="button">
+                <Download size={15} /> Import Local
+              </button>
+              <button className="btn primary" onClick={openCreate} type="button">
+                <Plus size={15} /> New Skill
+              </button>
+            </>
+          ) : mode === 'import' ? (
+            <>
+              <button className="btn ghost" onClick={backToList} type="button" disabled={busy}>
+                <ChevronLeft size={14} /> Back
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => void importSelected()}
+                type="button"
+                disabled={busy || selectedLocal.size === 0}
+              >
+                <Download size={14} /> {busy ? 'Importing…' : `Import${selectedLocal.size > 0 ? ` (${selectedLocal.size})` : ''}`}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  resetForm();
+                  setMode('list');
+                }}
+                type="button"
+                disabled={busy}
+              >
+                Cancel
+              </button>
+              <button className="btn primary" onClick={() => void save()} type="button" disabled={busy}>
+                {busy ? 'Saving…' : mode === 'create' ? 'Create Skill' : 'Save Changes'}
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
       {error && (
         <div className="form-error skills-error">
           <AlertTriangle size={14} /> {error}
         </div>
       )}
+      {notice && mode === 'list' && <div className="muted-note skills-notice">{notice}</div>}
 
       {mode === 'list' && (
         <div className="skills-manager">
-          <div className="skills-manager-bar">
-            <span className="skills-manager-count">
-              {skills.length} Skill{skills.length === 1 ? '' : 's'} in the library. Bound Skills are passed to Agents with descriptions and local paths at runtime.
-            </span>
-            <div className="skills-manager-actions">
-              <button className="btn ghost" onClick={openImport} type="button">
-                <Download size={14} /> Import Local
-              </button>
-              <button className="btn primary" onClick={openCreate} type="button">
-                <Plus size={14} /> New Skill
-              </button>
-            </div>
-          </div>
           {skills.length === 0 ? (
             <div className="skills-empty">
               <Sparkles size={26} strokeWidth={1.4} />
@@ -260,7 +271,11 @@ export function SkillsModal({
                   <div className="skills-row-main">
                     <div className="skills-row-title">
                       {skill.name}
-                      {skill.file_count > 0 && <span className="tag">{skill.file_count} supporting file{skill.file_count === 1 ? '' : 's'}</span>}
+                      {skill.file_count > 0 && (
+                        <span className="tag">
+                          {skill.file_count} supporting file{skill.file_count === 1 ? '' : 's'}
+                        </span>
+                      )}
                     </div>
                     <div className="skills-row-desc">{skill.description || 'No description yet.'}</div>
                   </div>
@@ -287,7 +302,7 @@ export function SkillsModal({
 
       {(mode === 'create' || mode === 'edit') && (
         <form
-          className="form"
+          className="form skills-editor"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
@@ -318,12 +333,14 @@ export function SkillsModal({
             <span className="field-label">Content / SKILL.md</span>
             <textarea
               className="textarea mono-input skill-content-input"
-              rows={12}
+              rows={16}
               value={content}
               onChange={(event) => setContent(event.target.value)}
               placeholder={'# Workflow Instructions\n\nDescribe when to use it, the steps, and acceptance criteria. At runtime the Agent reads SKILL.md from its local path.'}
             />
-            <span className="field-note">Markdown supported. Existing YAML frontmatter is preserved; missing name / description fields are filled in when writing to the run directory.</span>
+            <span className="field-note">
+              Markdown supported. Existing YAML frontmatter is preserved; missing name / description fields are filled in when writing to the run directory.
+            </span>
           </label>
         </form>
       )}
@@ -375,6 +392,6 @@ export function SkillsModal({
           </div>
         </div>
       )}
-    </Modal>
+    </div>
   );
 }

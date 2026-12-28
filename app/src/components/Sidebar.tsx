@@ -21,6 +21,7 @@ interface SidebarProps {
   onAgentFilter: (filter: AgentFilter) => void;
   onNewAgent: () => void;
   onManageSkills: () => void;
+  skillsPageOpen: boolean;
   connected: boolean;
   version: string;
   dataDir: string;
@@ -60,6 +61,7 @@ export function Sidebar({
   onAgentFilter,
   onNewAgent,
   onManageSkills,
+  skillsPageOpen,
   connected,
   version,
   dataDir,
@@ -251,7 +253,11 @@ export function Sidebar({
               <div className="side-label-row">
                 <span className="side-label">Skills Library</span>
               </div>
-              <button className="project-link" onClick={onManageSkills} type="button">
+              <button
+                className={`project-link ${skillsPageOpen ? 'active' : ''}`}
+                onClick={onManageSkills}
+                type="button"
+              >
                 <Sparkles size={15} strokeWidth={1.8} className="project-icon" />
                 <span className="project-link-name">Open Skills Library</span>
                 <span className="project-count">{skills.length}</span>
