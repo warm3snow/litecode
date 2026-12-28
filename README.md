@@ -4,23 +4,34 @@
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litecode?color=7ddc9a)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v010)
 
-**Litecode is a local-first, no-login personal Agent workbench for macOS, Linux, and Windows.** It combines a Tauri 2 desktop app with a local Bun/TypeScript daemon and keeps projects, tasks, Agents, and Skills on your own machine.
+**Litecode is a free, open-source desktop app for handing tasks to AI and checking the results.** Write down what needs doing, and an AI assistant already installed on the computer works on it inside a local folder. Then review what came back — accept it, or send it back with comments and screenshots. It handles documents, images, videos, websites, and code.
 
 [Website](https://warm3snow.github.io/litecode/) · [Download](https://github.com/warm3snow/litecode/releases/latest) · [Releases](https://github.com/warm3snow/litecode/releases) · [Changelog](CHANGELOG.md) · [X / Twitter](https://x.com/warm2snow)
 
 <p align="center">
   <a href="https://warm3snow.github.io/litecode/">
-    <img src="site/screenshots/hero.png" alt="Litecode task board showing Backlog, To Do, In Progress, To Review, and Done columns with projects and Agent dependencies in the sidebar" width="860">
+    <img src="site/screenshots/hero.png" alt="Litecode task board showing Backlog, To Do, In Progress, To Review, and Done columns with projects and Agents in the sidebar" width="860">
   </a>
 </p>
 
-Litecode is focused on three things:
+## Why Litecode
 
-- **Projects**: projects and local working directories (code, documents, images, video — every deliverable lives in the working directory)
-- **Tasks**: kanban board, task detail page, comments, priority, assignment, review
-- **Agents**: drive the Agent Runtimes already installed and signed in on your machine, run tasks, stream logs, and write results back as comments
+- **A board you actually work from, not a chat box.** Every request is a card. It moves from To Do to In Progress to To Review to Done, so it is obvious what is waiting, what is running, and what needs a look.
+- **A human decision before anything is finished.** AI output is posted as a comment and waits in To Review. Accept it to close the task, or request changes to send it back. Nothing auto-starts or skips review unless explicitly asked.
+- **Feedback that reaches the AI.** Paste a screenshot straight into a comment and say what to change. The next run carries the latest comments and screenshot paths along with the work.
+- **Beyond code.** Bind any local folder for documents, images, videos, websites, or code — or use the built-in workspace. Finished files land where expected.
+- **Uses the AI tools already installed and signed in.** Claude Code, Codex, CodeBuddy, OpenCode are detected automatically; a custom command also works. No API keys to copy around and no model lock-in.
+- **Reusable Skills.** Save tone-of-voice notes, checklists, or review processes as Skills and attach them to any Agent, so every run follows the same way of working.
+- **Visible progress.** Watch steps, tool calls, and output as they happen, replay every run, and inspect changed files one at a time.
+- **Local and lightweight.** No account, no cloud, no subscription. Projects, tasks, Agents, Skills, and run history live in `~/.litecode/litecode.db`.
 
-No accounts, no cloud, no team permissions, chat channels, cron jobs, mobile apps, or Git platform integrations. All data lives in `~/.litecode/litecode.db`.
+## Core concepts
+
+Litecode keeps three things:
+
+- **Projects**: a working folder on the computer (for code, documents, images, video — anything) plus the tasks and Agents that belong to it
+- **Tasks**: cards on a board — Backlog, To Do, In Progress, To Review, Done — with a detail page for comments, screenshots, priority, and review
+- **Agents**: reusable setups of which AI app to use, how to run it, and which Skills to follow
 
 ## Features
 

@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
-    <title>Litecode — Local-first Agent workbench</title>
+    <title>Litecode — Hand tasks to AI, then review the result</title>
     <meta
       name="description"
-      content="Litecode is a local-first desktop workbench for projects, tasks, Agents, and Skills. Bring your own Agent Runtime, keep every file on your machine."
+      content="Litecode is a free desktop app that turns plain-language tasks into finished documents, images, videos, websites, or code using the AI tool already installed on the computer. No account, no cloud — files stay in a local folder."
     />
     <meta name="keywords" content="local AI agent, desktop workbench, agent runtime, Claude Code, Codex, CodeBuddy, OpenCode, skills, Tauri, macOS, Linux, Windows, MIT" />
     <meta name="author" content="warm3snow" />
@@ -17,8 +17,8 @@
     <link rel="icon" type="image/png" href="./favicon.png" />
     <meta property="og:site_name" content="Litecode" />
     <meta property="og:locale" content="en_US" />
-    <meta property="og:title" content="Litecode — local-first Agent workbench" />
-    <meta property="og:description" content="Projects, tasks, Agents, and Skills in a small local desktop workbench. Bring your own Agent Runtime — no accounts, no cloud, MIT licensed." />
+    <meta property="og:title" content="Litecode — Hand tasks to AI, then review the result" />
+    <meta property="og:description" content="A free desktop app that puts AI to work on documents, images, videos, websites, and code. Review what comes back, send feedback with screenshots, and keep every file locally. No account, no cloud." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://warm3snow.github.io/litecode/" />
     <meta property="og:image" content="https://warm3snow.github.io/litecode/og-image.png" />
@@ -27,15 +27,15 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@warm2snow" />
     <meta name="twitter:creator" content="@warm2snow" />
-    <meta name="twitter:title" content="Litecode — local-first Agent workbench" />
-    <meta name="twitter:description" content="Projects, tasks, Agents, and Skills in a small local desktop workbench. Bring your own Agent Runtime." />
+    <meta name="twitter:title" content="Litecode — Hand tasks to AI, then review the result" />
+    <meta name="twitter:description" content="Hand AI a task in plain language, review the finished work, and keep every file on your computer. Free, open source, no account needed." />
     <meta name="twitter:image" content="https://warm3snow.github.io/litecode/og-image.png" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "Litecode",
-        "applicationCategory": "DeveloperApplication",
+        "applicationCategory": "ProductivityApplication",
         "operatingSystem": "macOS, Linux, Windows",
         "softwareVersion": "0.1.0",
         "license": "https://opensource.org/licenses/MIT",
@@ -44,7 +44,7 @@
         "downloadUrl": "https://github.com/warm3snow/litecode/releases/latest",
         "screenshot": "https://warm3snow.github.io/litecode/screenshots/hero.png",
         "url": "https://warm3snow.github.io/litecode/",
-        "description": "A local-first, no-login personal Agent workbench for projects, tasks, Agents, and Skills."
+        "description": "A free desktop app that hands plain-language tasks to an AI assistant already installed on the computer, then lets you review the finished documents, images, videos, websites, or code."
       }
     </script>
     <style>
@@ -1536,7 +1536,7 @@
         <div class="nav-links">
           <a href="#features">Features</a>
           <a href="#workflow">Workflow</a>
-          <a href="#runtimes">Agent Runtimes</a>
+          <a href="#runtimes">AI apps</a>
           <a href="#skills">Skills</a>
           <a href="#download">Download</a>
         </div>
@@ -1556,12 +1556,12 @@
       <section class="hero" style="padding-bottom: 10px">
         <div class="container">
           <div class="hero-copy">
-            <div class="eyebrow"><span class="dot"></span>v0.1.0 · Local-first Agent workbench</div>
-            <h1>Your Agents.<br />Your machine.<br />Your files.</h1>
+            <div class="eyebrow"><span class="dot"></span>v0.1.0 · Free and open source</div>
+            <h1>Give AI a task.<br />Check the result.<br />Keep the files.</h1>
             <p class="hero-sub">
-              Litecode is a lightweight desktop workbench that turns tasks into deliverables using the Agent
-              Runtimes you already trust. No accounts, no cloud, no noise — just projects, tasks, Agents, and
-              Skills.
+              Litecode is a free desktop app that turns plain-language requests into finished documents,
+              images, videos, websites, or code. It runs the AI assistant already installed on the computer,
+              saves everything in a local folder, and waits for approval before calling a task done.
             </p>
             <div class="hero-actions">
               <a class="btn primary large" href="#download">
@@ -1572,25 +1572,25 @@
               </a>
               <a class="btn large" href="https://github.com/warm3snow/litecode" target="_blank" rel="noopener noreferrer">View on GitHub</a>
             </div>
-            <div class="hero-platforms">macOS (arm64 / x64) · Linux (x64) · Windows (x64)</div>
+            <div class="hero-platforms">macOS · Windows · Linux</div>
             <div class="hero-meta">
-              <span>Tauri 2 desktop</span>
-              <span>Local Bun daemon</span>
-              <span>SQLite storage</span>
-              <span>MIT licensed</span>
+              <span>No account needed</span>
+              <span>No cloud, nothing uploaded</span>
+              <span>Uses the AI app already installed</span>
+              <span>Free &amp; open source</span>
             </div>
           </div>
 
           <div class="preview">
             <div class="preview-tabs" role="tablist" aria-label="Product preview">
               <button class="preview-tab active" data-tab="board" type="button" role="tab" aria-selected="true">Task board</button>
-              <button class="preview-tab" data-tab="detail" type="button" role="tab" aria-selected="false">Task page</button>
-              <button class="preview-tab" data-tab="deps" type="button" role="tab" aria-selected="false">Agent dependencies</button>
+              <button class="preview-tab" data-tab="detail" type="button" role="tab" aria-selected="false">Review page</button>
+              <button class="preview-tab" data-tab="deps" type="button" role="tab" aria-selected="false">Set up an Agent</button>
             </div>
             <div class="app-window">
               <div class="window-bar">
                 <div class="window-dots"><i></i><i></i><i></i></div>
-                <span class="window-title">Litecode — Local Agent Workbench</span>
+                <span class="window-title">Litecode</span>
               </div>
 
               <div class="mock-screen mock-board active" data-screen="board">
@@ -1602,8 +1602,8 @@
                     <span>Agents</span>
                   </div>
                   <div class="mock-side-label">Projects</div>
-                  <div class="mock-side-item"><span>Website Redesign</span><span>4</span></div>
-                  <div class="mock-side-item"><span>Productivity Tools</span><span>2</span></div>
+                  <div class="mock-side-item"><span>Product Launch</span><span>4</span></div>
+                  <div class="mock-side-item"><span>Weekly Newsletter</span><span>2</span></div>
                   <div class="mock-side-label">Dependencies</div>
                   <div class="mock-side-item"><span>Agent Runtime</span><span>4/5</span></div>
                   <div class="mock-side-item"><span>Skills Library</span><span>3</span></div>
@@ -1611,9 +1611,9 @@
                 <div class="mock-board-main">
                   <div class="mock-head">
                     <div>
-                      <div class="mock-kicker">Project · WEB</div>
-                      <div class="mock-h1">Website Redesign</div>
-                      <div class="mock-h1-sub">Homepage and docs site redesign for content, visuals, and frontend.</div>
+                      <div class="mock-kicker">Project · LAUNCH</div>
+                      <div class="mock-h1">Product Launch</div>
+                      <div class="mock-h1-sub">Announcement copy, cover images, a short demo video, and the landing page.</div>
                     </div>
                     <span class="mock-mini-btn">+ New Task</span>
                   </div>
@@ -1621,45 +1621,45 @@
                     <div class="mock-col">
                       <div class="mock-col-head"><i></i>Backlog<b>1</b></div>
                       <div class="mock-card">
-                        <div class="mock-card-tag"><i class="low"></i>WEB-4</div>
-                        <div class="mock-card-title">Evaluate a blog section</div>
+                        <div class="mock-card-tag"><i class="low"></i>LAUNCH-4</div>
+                        <div class="mock-card-title">Plan a follow-up blog post</div>
                         <div class="mock-card-foot"><span>Unassigned</span><span>2d ago</span></div>
                       </div>
                     </div>
                     <div class="mock-col">
                       <div class="mock-col-head"><i></i>To Do<b>2</b></div>
                       <div class="mock-card">
-                        <div class="mock-card-tag"><i class="high"></i>WEB-1</div>
-                        <div class="mock-card-title">Refactor the homepage hero section</div>
+                        <div class="mock-card-tag"><i class="high"></i>LAUNCH-1</div>
+                        <div class="mock-card-title">Draft the launch announcement</div>
                         <div class="mock-card-foot"><span class="mock-avatar"><i></i>CodeBuddy</span><span>5m ago</span></div>
                       </div>
                       <div class="mock-card">
-                        <div class="mock-card-tag"><i></i>WEB-5</div>
-                        <div class="mock-card-title">Organize common directory shortcuts</div>
+                        <div class="mock-card-tag"><i></i>LAUNCH-5</div>
+                        <div class="mock-card-title">Edit the 30-second demo video</div>
                         <div class="mock-card-foot"><span>Unassigned</span><span>1h ago</span></div>
                       </div>
                     </div>
                     <div class="mock-col">
                       <div class="mock-col-head"><i></i>In Progress<b>1</b></div>
                       <div class="mock-card">
-                        <div class="mock-card-tag"><i></i>WEB-2</div>
-                        <div class="mock-card-title">Unify button radii and colors</div>
+                        <div class="mock-card-tag"><i></i>LAUNCH-2</div>
+                        <div class="mock-card-title">Design three social cover images</div>
                         <div class="mock-card-foot"><span class="mock-pill">Running</span><span>now</span></div>
                       </div>
                     </div>
                     <div class="mock-col">
                       <div class="mock-col-head"><i></i>To Review<b>1</b></div>
                       <div class="mock-card">
-                        <div class="mock-card-tag"><i class="high"></i>WEB-3</div>
-                        <div class="mock-card-title">Fix mobile horizontal overflow</div>
+                        <div class="mock-card-tag"><i class="high"></i>LAUNCH-3</div>
+                        <div class="mock-card-title">Rebuild the landing page</div>
                         <div class="mock-card-foot"><span class="mock-avatar"><i></i>Claude Code</span><span>3m ago</span></div>
                       </div>
                     </div>
                     <div class="mock-col">
                       <div class="mock-col-head"><i></i>Done<b>2</b></div>
                       <div class="mock-card">
-                        <div class="mock-card-tag"><i class="low"></i>WEB-7</div>
-                        <div class="mock-card-title">Ship docs navigation polish</div>
+                        <div class="mock-card-tag"><i class="low"></i>LAUNCH-7</div>
+                        <div class="mock-card-title">Tidy the launch checklist</div>
                         <div class="mock-card-foot"><span class="mock-avatar"><i></i>CodeBuddy</span><span>1d ago</span></div>
                       </div>
                     </div>
@@ -1670,14 +1670,14 @@
               <div class="mock-screen mock-detail" data-screen="detail">
                 <div class="mock-detail-main">
                   <div class="mock-topbar">
-                    <span><span class="mock-back">← Back</span> &nbsp;/&nbsp; WEB &nbsp;/&nbsp; WEB-2</span>
+                    <span><span class="mock-back">← Back</span> &nbsp;/&nbsp; LAUNCH &nbsp;/&nbsp; LAUNCH-2</span>
                     <span>Created 12m ago</span>
                   </div>
-                  <div class="mock-detail-title">Unify button radii and colors</div>
+                  <div class="mock-detail-title">Design three social cover images</div>
                   <div class="mock-review">
                     <div class="mock-review-copy">
-                      <strong>Waiting for review</strong>
-                      <span>Review comments, run output, and deliverables before accepting or sending back.</span>
+                      <strong>Ready for review</strong>
+                      <span>Look over the finished work, the agent's reply, and any changed files before accepting or sending it back.</span>
                     </div>
                     <div class="mock-review-actions">
                       <span class="mock-btn">View Changes</span>
@@ -1687,15 +1687,15 @@
                   </div>
                   <div class="mock-section-label">Description</div>
                   <div class="mock-paragraph">
-                    Standardize border radius, spacing, and hover states for primary and secondary buttons,
-                    and sync the docs examples.
+                    Prepare three cover variations for the launch post, each matching the new brand colors,
+                    and export them as PNG files in the project folder.
                   </div>
                   <div class="mock-section-label">Discussion</div>
                   <div class="mock-comment">
                     <div class="mock-comment-avatar">ME</div>
                     <div class="mock-comment-body">
                       <div class="mock-comment-head">Me <span>2m ago</span></div>
-                      <div class="mock-comment-text">Make the primary button hover color a bit darker. See attached screenshot.</div>
+                      <div class="mock-comment-text">Make the headline a bit larger and try a warmer background. See attached screenshot.</div>
                       <div class="mock-thumbs"><div class="mock-thumb"></div><div class="mock-thumb"></div></div>
                     </div>
                   </div>
@@ -1761,24 +1761,24 @@
                 </div>
                 <div class="mock-deps-side">
                   <div class="mock-side-card">
-                    <h4>Dependencies, together</h4>
+                    <h4>Two choices, nothing else to install</h4>
                     <p>
-                      Agent Runtime and Skills are the two things an Agent needs. Click either one to expand its
-                      list and pick what the Agent can use.
+                      Every Agent just needs two things: which AI app does the work, and which skills it should
+                      follow. Click either one to see the options and pick what fits the task.
                     </p>
                   </div>
                   <div class="mock-side-card">
-                    <h4>Skills are shared, not siloed</h4>
+                    <h4>Instructions you can reuse</h4>
                     <p>
-                      Import from <code>~/.agents/skills</code> once, bind to any Agent, and Litecode passes each
-                      Skill's description and local SKILL.md path into the run prompt.
+                      Skills are short how-to notes — tone of voice, a design checklist, a review process. Save one
+                      once, attach it to any Agent, and Litecode shares it with the AI on every run.
                     </p>
                   </div>
                   <div class="mock-side-card">
-                    <h4>Bring your own Runtime</h4>
+                    <h4>Use the AI app already on the computer</h4>
                     <p>
-                      Litecode detects Claude Code, Codex, CodeBuddy, and OpenCode locally, or you can wire up
-                      any custom command.
+                      Litecode finds Claude Code, Codex, CodeBuddy, and OpenCode automatically — the ones already
+                      installed and signed in. No API keys to paste.
                     </p>
                   </div>
                 </div>
@@ -1791,10 +1791,11 @@
       <section id="features">
         <div class="container">
           <div class="section-head">
-            <div class="section-kicker">Everything you need, nothing you don't</div>
-            <h2>A small workbench that stays out of the way</h2>
+            <div class="section-kicker">What you get</div>
+            <h2>A task board for real work, from first draft to sign-off</h2>
             <p class="section-sub">
-              Three primitives — Projects, Tasks, Agents — plus the details that make real work reviewable.
+              Write down what needs doing. An AI assistant does the first pass. The result waits for a human
+              decision — accept it, or explain what to change and send it back.
             </p>
           </div>
           <div class="feature-grid">
@@ -1805,8 +1806,8 @@
                   <path d="M2.5 7.5h13" stroke="currentColor" stroke-width="1.5" />
                 </svg>
               </div>
-              <h3>Projects with real directories</h3>
-              <p>Bind a local folder for code, documents, images, or video, or use the built-in workspace. Deliverables stay on your disk.</p>
+              <h3>Not just code</h3>
+              <p>Point a project at any folder — documents, images, videos, websites, or code. Finished files land in that folder, ready to use.</p>
             </article>
             <article class="feature-card">
               <div class="feature-icon">
@@ -1815,8 +1816,8 @@
                   <rect x="10.5" y="3" width="5" height="12" rx="1.5" stroke="currentColor" stroke-width="1.5" />
                 </svg>
               </div>
-              <h3>Tasks on a strict state machine</h3>
-              <p>Backlog → To Do → In Progress → To Review → Done. Manual edits can't skip review, and only explicit actions start a run.</p>
+              <h3>Every task visible at a glance</h3>
+              <p>Backlog, To Do, In Progress, To Review, Done. See what is waiting, what is running, and what needs a look — and nothing starts or skips review behind the scenes.</p>
             </article>
             <article class="feature-card">
               <div class="feature-icon">
@@ -1824,8 +1825,8 @@
                   <path d="M3.5 5.5h11M3.5 9h7M3.5 12.5h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
                 </svg>
               </div>
-              <h3>Live run logs</h3>
-              <p>Stream tool calls, tool results, thinking, output, and stderr while the Agent works. Replay every run with its exit code and final output.</p>
+              <h3>See how the work is going</h3>
+              <p>Watch the AI's steps and output as they happen. Each run is saved, so the full history, final answer, and errors stay available to check later.</p>
             </article>
             <article class="feature-card">
               <div class="feature-icon">
@@ -1834,8 +1835,8 @@
                   <path d="M7 14v-3.5h4V14" stroke="currentColor" stroke-width="1.5" />
                 </svg>
               </div>
-              <h3>Changes panel, file by file</h3>
-              <p>For Git projects, browse changed files in a directory tree and load one file's diff at a time. No more truncated walls of diff.</p>
+              <h3>See exactly what changed, file by file</h3>
+              <p>For a project folder managed by Git, browse changed files in a simple tree and open one file at a time with additions and deletions highlighted.</p>
             </article>
             <article class="feature-card">
               <div class="feature-icon">
@@ -1844,8 +1845,8 @@
                   <circle cx="9" cy="8.5" r="1.6" stroke="currentColor" stroke-width="1.5" />
                 </svg>
               </div>
-              <h3>Feedback that carries context</h3>
-              <p>Paste screenshots straight into comments. Request Changes and Reopen include unsent feedback and screenshot paths in the next run prompt.</p>
+              <h3>Feedback in plain words and screenshots</h3>
+              <p>Paste a screenshot straight into a comment. Sending a task back for another pass carries the comment and the screenshot to the AI, so it knows exactly what to fix.</p>
             </article>
             <article class="feature-card">
               <div class="feature-icon">
@@ -1853,8 +1854,8 @@
                   <path d="M9 2.8 10.9 7l4.3.4-3.3 2.8 1 4.2L9 12.1 5.1 14.4l1-4.2L2.8 7.4 7.1 7 9 2.8Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
                 </svg>
               </div>
-              <h3>Skills library</h3>
-              <p>Create SKILL.md workflows or import them from ~/.agents/skills. Bind them to Agents and Litecode materializes them per run.</p>
+              <h3>Reusable instructions</h3>
+              <p>Save the way things should be done — tone of voice, a design checklist, a review process — as a Skill, and attach it to any Agent so every run follows it.</p>
             </article>
           </div>
         </div>
@@ -1864,29 +1865,29 @@
         <div class="container">
           <div class="section-head">
             <div class="section-kicker">How it works</div>
-            <h2>From idea to reviewed deliverable</h2>
-            <p class="section-sub">Four steps, one local database, zero setup ceremonies.</p>
+            <h2>From a short request to reviewed work in four steps</h2>
+            <p class="section-sub">No setup ceremony. Install the app, pick a folder, and start writing tasks.</p>
           </div>
           <div class="steps">
             <div class="step">
               <span class="step-num">01</span>
-              <h3>Create a project</h3>
-              <p>Bind a local directory or use the internal workspace. Projects hold tasks and the Agents working on them.</p>
+              <h3>Start a project</h3>
+              <p>Pick a folder on the computer, or use the built-in workspace. Each project keeps its tasks and the Agents that work on them together.</p>
             </div>
             <div class="step">
               <span class="step-num">02</span>
-              <h3>Configure an Agent</h3>
-              <p>Pick an Agent Runtime and bind Skills under Dependencies. Mix models, permissions, and workflows per Agent.</p>
+              <h3>Set up an Agent</h3>
+              <p>Choose the AI app to use — Claude Code, Codex, CodeBuddy, OpenCode, or a custom command — and attach any Skills it should follow.</p>
             </div>
             <div class="step">
               <span class="step-num">03</span>
-              <h3>Write a task</h3>
-              <p>Describe context and acceptance criteria, assign an Agent, and start it explicitly when you're ready.</p>
+              <h3>Describe the task</h3>
+              <p>Say what needs doing and what a good result looks like. Assign an Agent, then press Start when ready. Nothing runs until you do.</p>
             </div>
             <div class="step">
               <span class="step-num">04</span>
-              <h3>Review and iterate</h3>
-              <p>Watch live logs, inspect changes, accept the result, or request changes with screenshots for another run.</p>
+              <h3>Review and refine</h3>
+              <p>Watch progress live, check the result and changed files, then accept it — or leave a comment with screenshots and send it back for another pass.</p>
             </div>
           </div>
         </div>
@@ -1896,8 +1897,8 @@
         <div class="container">
           <div class="split">
             <div class="panel">
-              <h3>Agent Runtime</h3>
-              <p>Litecode detects the CLIs already installed and signed in on your machine. No API keys, no model lock-in.</p>
+              <h3>Uses the AI app already installed</h3>
+              <p>Litecode finds the AI coding assistants already installed and signed in on the computer. No API keys, no new subscription, no model lock-in.</p>
               <div class="runtime-list">
                 <div class="runtime-row">
                   <span class="runtime-dot"></span>
@@ -1927,8 +1928,8 @@
               </div>
             </div>
             <div class="panel" id="skills">
-              <h3>Skills</h3>
-              <p>Reusable workflow instructions kept in a local library and bound per Agent.</p>
+              <h3>Skills: ways of working you save once</h3>
+              <p>Short instruction sets kept in a local library and attached to any Agent.</p>
               <div class="skill-chips">
                 <span class="skill-chip">✦ frontend-design</span>
                 <span class="skill-chip">✦ article-writing</span>
@@ -1936,10 +1937,10 @@
                 <span class="skill-chip">✦ find-skills</span>
               </div>
               <ul>
-                <li>Create or edit SKILL.md directly in the app, or import from the shared <code>~/.agents/skills</code> directory with supporting files.</li>
-                <li>Bind Skills when creating or editing an Agent — searchable multi-select under Dependencies.</li>
-                <li>At run time, bound Skills are written to a temporary run directory and referenced in the prompt with name, description, and local path.</li>
-                <li>Project workspaces stay clean: Skill files never pollute your bound Git repository.</li>
+                <li>Write a Skill inside the app, or import existing ones from the shared <code>~/.agents/skills</code> folder.</li>
+                <li>Attach Skills while creating or editing an Agent — search and tick the ones to use.</li>
+                <li>On every run, attached Skills are passed to the AI with their name, description, and local file path.</li>
+                <li>Skill files are kept apart from the project folder, so they never mix in with finished files or a Git repository.</li>
               </ul>
             </div>
           </div>
@@ -1952,7 +1953,7 @@
             <div class="section-kicker">Download</div>
             <h2>Try Litecode in two minutes.</h2>
             <p class="section-sub">
-              Pick your platform, install, and point it at a local folder. No account to create, no credits to top up,
+              Choose a platform, install, and point it at a folder. No account to create, no credits to top up,
               nothing to configure in the cloud.
             </p>
           </div>
@@ -2024,11 +2025,11 @@ bun run build:mac-x64
               <path d="M9.4 6.3a3 3 0 1 1 0 5.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
             </svg>
           </span>
-          <span>Litecode — local-first Agent workbench. MIT License © 2026 Litecode contributors.</span>
+          <span>Litecode — hand tasks to AI, then review the result. MIT License © 2026 Litecode contributors.</span>
         </div>
         <div class="footer-links">
           <a href="#features">Features</a>
-          <a href="#runtimes">Agent Runtimes</a>
+          <a href="#runtimes">AI apps</a>
           <a href="#download">Download</a>
           <a href="https://github.com/warm3snow/litecode" target="_blank" rel="noreferrer">GitHub</a>
           <a href="https://x.com/warm2snow" target="_blank" rel="noreferrer">X</a>
