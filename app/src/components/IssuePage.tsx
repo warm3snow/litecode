@@ -231,7 +231,8 @@ export function IssuePage({
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [outputOpen, setOutputOpen] = useState(true);
+  const [outputOpen, setOutputOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const diffRequestRef = useRef(0);
 
@@ -249,7 +250,14 @@ export function IssuePage({
     setFileDiffError('');
     setFileDiffLoading(false);
     setCollapsedDirs(new Set());
+    setOutputOpen(false);
+    setLogOpen(false);
   }, [issue.id]);
+
+  useEffect(() => {
+    setOutputOpen(false);
+    setLogOpen(false);
+  }, [selectedRunId]);
 
   useEffect(() => {
     if (!editing) {
@@ -275,8 +283,8 @@ export function IssuePage({
 
   useEffect(() => {
     const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [runEvents.length, selectedRunId]);
+    if (el && logOpen) el.scrollTop = el.scrollHeight;
+  }, [runEvents.length, selectedRunId, logOpen]);
 
   const selectFile = async (path: string) => {
     const request = diffRequestRef.current + 1;
@@ -848,18 +856,30 @@ export function IssuePage({
                               {ended && <> · Ended {ended}</>}
                             </span>
                           </div>
-                          {selectedRun.output && (
-                            <button className="text-btn" onClick={() => setOutputOpen((value) => !value)} type="button">
+                          <div className="run-panel-actions">
+                            {selectedRun.output && (
+                              <button className="text-btn" onClick={() => setOutputOpen((value) => !value)} type="button">
+                                <ChevronDown
+                                  size={14}
+                                  style={{
+                                    transform: outputOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
+                                    transition: 'transform .15s',
+                                  }}
+                                />
+                                Final Output
+                              </button>
+                            )}
+                            <button className="text-btn" onClick={() => setLogOpen((value) => !value)} type="button">
                               <ChevronDown
                                 size={14}
                                 style={{
-                                  transform: outputOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
+                                  transform: logOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
                                   transition: 'transform .15s',
                                 }}
                               />
-                              Final Output
+                              Live Log <span className="log-count">{runEvents.length}</span>
                             </button>
-                          )}
+                          </div>
                         </div>
 
                         {selectedRun.error && (
@@ -874,28 +894,26 @@ export function IssuePage({
                           </div>
                         )}
 
-                        <div className="log-head">
-                          <span className="section-label">Live Log</span>
-                          <span className="log-count">{runEvents.length} events</span>
-                        </div>
-                        <div className="log-viewer" ref={logRef}>
-                          {loadingEvents && runEvents.length === 0 && (
-                            <div className="log-placeholder">
-                              <Loader2 size={14} className="spin" /> Loading log…
-                            </div>
-                          )}
-                          {!loadingEvents && runEvents.length === 0 && (
-                            <div className="log-placeholder">No log events yet</div>
-                          )}
-                          {runEvents.map((event) => (
-                            <div key={event.id ?? `${event.run_id}-${event.seq}`} className={`log-line log-${event.type}`}>
-                              <span className="log-seq">{String(event.seq).padStart(2, '0')}</span>
-                              <span className="log-time">{formatClock(event.created_at)}</span>
-                              <span className="log-type">{EVENT_LABEL[event.type] ?? event.type.toUpperCase()}</span>
-                              <span className="log-content">{event.content}</span>
-                            </div>
-                          ))}
-                        </div>
+                        {logOpen && (
+                          <div className="log-viewer" ref={logRef}>
+                            {loadingEvents && runEvents.length === 0 && (
+                              <div className="log-placeholder">
+                                <Loader2 size={14} className="spin" /> Loading log…
+                              </div>
+                            )}
+                            {!loadingEvents && runEvents.length === 0 && (
+                              <div className="log-placeholder">No log events yet</div>
+                            )}
+                            {runEvents.map((event) => (
+                              <div key={event.id ?? `${event.run_id}-${event.seq}`} className={`log-line log-${event.type}`}>
+                                <span className="log-seq">{String(event.seq).padStart(2, '0')}</span>
+                                <span className="log-time">{formatClock(event.created_at)}</span>
+                                <span className="log-type">{EVENT_LABEL[event.type] ?? event.type.toUpperCase()}</span>
+                                <span className="log-content">{event.content}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </>

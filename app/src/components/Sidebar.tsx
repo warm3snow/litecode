@@ -1,5 +1,5 @@
-import { Bot, Circle, Folder, FolderKanban, Layers, LayoutGrid, Plus, Radio, Sparkles, Zap } from 'lucide-react';
-import type { Agent, Project, Skill } from '../lib/types';
+import { Bot, Circle, Cpu, Folder, FolderKanban, Layers, LayoutGrid, Plus, Radio, Sparkles, Zap } from 'lucide-react';
+import type { Agent, Project, ProviderDetection, Skill } from '../lib/types';
 import { BrandMark } from './BrandMark';
 
 export type View = 'board' | 'projects' | 'agents';
@@ -13,6 +13,7 @@ interface SidebarProps {
   selectedProjectId: string | null;
   onSelectProject: (id: string | null) => void;
   agents: Agent[];
+  providers: ProviderDetection[];
   skills: Skill[];
   projectFilter: ProjectFilter;
   onProjectFilterChange: (filter: ProjectFilter) => void;
@@ -20,7 +21,9 @@ interface SidebarProps {
   onAgentFilter: (filter: AgentFilter) => void;
   onNewAgent: () => void;
   onManageSkills: () => void;
+  onManageRuntimes: () => void;
   skillsPageOpen: boolean;
+  runtimePageOpen: boolean;
   connected: boolean;
   version: string;
   dataDir: string;
@@ -52,6 +55,7 @@ export function Sidebar({
   selectedProjectId,
   onSelectProject,
   agents,
+  providers,
   skills,
   projectFilter,
   onProjectFilterChange,
@@ -59,7 +63,9 @@ export function Sidebar({
   onAgentFilter,
   onNewAgent,
   onManageSkills,
+  onManageRuntimes,
   skillsPageOpen,
+  runtimePageOpen,
   connected,
   version,
   dataDir,
@@ -69,6 +75,7 @@ export function Sidebar({
   const linkedCount = projects.filter((project) => project.repo_path.trim()).length;
   const workingCount = agents.filter((agent) => agent.status === 'working').length;
   const idleCount = agents.length - workingCount;
+  const installedRuntimeCount = providers.filter((provider) => provider.installed && provider.id !== 'custom').length;
   const filters: Array<{ id: AgentFilter; label: string; count: number; icon: typeof Bot }> = [
     { id: 'all', label: 'All Agents', count: agents.length, icon: Bot },
     { id: 'working', label: 'Working', count: workingCount, icon: Zap },
@@ -230,17 +237,29 @@ export function Sidebar({
               })}
             </div>
             <div className="side-grow" />
-            <div className="side-section side-skills-section">
+            <div className="side-section side-deps-section">
               <div className="side-label-row">
-                <span className="side-label">Skills Library</span>
+                <span className="side-label">Dependencies</span>
               </div>
+              <button
+                className={`project-link ${runtimePageOpen ? 'active' : ''}`}
+                onClick={onManageRuntimes}
+                title="View Agent Runtime list"
+                type="button"
+              >
+                <Cpu size={15} strokeWidth={1.8} className="project-icon" />
+                <span className="project-link-name">Agent Runtime</span>
+                <span className="project-count">
+                  {installedRuntimeCount}/{providers.length}
+                </span>
+              </button>
               <button
                 className={`project-link ${skillsPageOpen ? 'active' : ''}`}
                 onClick={onManageSkills}
                 type="button"
               >
                 <Sparkles size={15} strokeWidth={1.8} className="project-icon" />
-                <span className="project-link-name">Open Skills Library</span>
+                <span className="project-link-name">Skills Library</span>
                 <span className="project-count">{skills.length}</span>
               </button>
             </div>

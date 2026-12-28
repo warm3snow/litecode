@@ -4040,7 +4040,7 @@ select:focus-visible {
   max-height: 200px;
 }
 
-.side-skills-section {
+.side-deps-section {
   padding-top: 10px;
   border-top: 1px solid var(--line-soft);
 }
@@ -4137,4 +4137,66 @@ select:focus-visible {
   color: var(--text-mute);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.run-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.runtime-page .runtime-list-page {
+  max-width: 920px;
+}
+
+.runtime-row {
+  align-items: flex-start;
+}
+
+.runtime-row .skills-row-icon {
+  margin-top: 1px;
+}
+
+.runtime-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.runtime-status-tag .status-dot {
+  width: 5px;
+  height: 5px;
+}
+
+.runtime-status-tag.ready {
+  color: var(--green);
+}
+
+.runtime-status-tag.missing {
+  color: var(--red);
+}
+
+.runtime-row-meta {
+  margin-top: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-mute);
+}
+
+.runtime-row-models {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.runtime-row-models-label {
+  font-size: 10.5px;
+  color: var(--text-mute);
+  margin-right: 2px;
 }

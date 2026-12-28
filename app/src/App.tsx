@@ -9,6 +9,7 @@ import { IssueModal } from './components/IssueModal';
 import { ConfirmModal } from './components/Modal';
 import { ProjectModal } from './components/ProjectModal';
 import { ProjectsView } from './components/ProjectsView';
+import { RuntimePage } from './components/RuntimePage';
 import { Sidebar, type AgentFilter, type ProjectFilter, type View } from './components/Sidebar';
 import { SkillsPage } from './components/SkillsPage';
 import { DaemonClient, openLocalPath, waitForDaemon } from './lib/daemon';
@@ -75,6 +76,7 @@ export default function App() {
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
   const [skillsPageOpen, setSkillsPageOpen] = useState(false);
+  const [runtimePageOpen, setRuntimePageOpen] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
@@ -557,7 +559,15 @@ export default function App() {
     setModal(null);
     if (issueDetail) closeIssue();
     setView('agents');
+    setRuntimePageOpen(false);
     setSkillsPageOpen(true);
+  };
+
+  const openRuntimePage = () => {
+    if (issueDetail) closeIssue();
+    setView('agents');
+    setSkillsPageOpen(false);
+    setRuntimePageOpen(true);
   };
 
   const projects = bootstrap?.projects ?? [];
@@ -576,6 +586,7 @@ export default function App() {
         onView={(next) => {
           if (issueDetail) closeIssue();
           setSkillsPageOpen(false);
+          setRuntimePageOpen(false);
           setView(next);
         }}
         projects={projects}
@@ -583,25 +594,26 @@ export default function App() {
         onSelectProject={(id) => {
           if (issueDetail) closeIssue();
           setSkillsPageOpen(false);
+          setRuntimePageOpen(false);
           setSelectedProjectId(id);
           if (view !== 'board') setView('board');
         }}
         agents={agents}
+        providers={providers}
         skills={skills}
         projectFilter={projectFilter}
         onProjectFilterChange={setProjectFilter}
         agentFilter={agentFilter}
         onAgentFilter={(filter) => {
           setSkillsPageOpen(false);
+          setRuntimePageOpen(false);
           setAgentFilter(filter);
         }}
         onNewAgent={() => setModal({ kind: 'new-agent' })}
-        onManageSkills={() => {
-          if (issueDetail) closeIssue();
-          setView('agents');
-          setSkillsPageOpen(true);
-        }}
+        onManageSkills={openSkillsPage}
+        onManageRuntimes={openRuntimePage}
         skillsPageOpen={skillsPageOpen}
+        runtimePageOpen={runtimePageOpen}
         connected={connected}
         version={daemonInfo?.version ?? bootstrap?.version ?? ''}
         dataDir={daemonInfo?.dataDir ?? ''}
@@ -634,6 +646,8 @@ export default function App() {
             onOpenPath={(path) => void openLocalPath(path).catch((err) => toastError(err))}
             onSelectRun={selectRun}
           />
+        ) : runtimePageOpen ? (
+          <RuntimePage providers={providers} onBack={() => setRuntimePageOpen(false)} />
         ) : skillsPageOpen ? (
           <SkillsPage
             skills={skills}
