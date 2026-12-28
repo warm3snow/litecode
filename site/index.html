@@ -11,9 +11,11 @@
     />
     <meta name="keywords" content="local AI agent, desktop workbench, agent runtime, Claude Code, Codex, CodeBuddy, OpenCode, skills, Tauri, macOS, Linux, Windows, MIT" />
     <meta name="author" content="warm3snow" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#f7f7f8" />
     <link rel="canonical" href="https://warm3snow.github.io/litecode/" />
     <link rel="sitemap" type="application/xml" href="./sitemap.xml" />
+    <link rel="alternate" type="text/plain" title="LLM-friendly summary" href="./llms.txt" />
     <link rel="icon" type="image/png" href="./favicon.png" />
     <meta property="og:site_name" content="Litecode" />
     <meta property="og:locale" content="en_US" />
@@ -24,27 +26,164 @@
     <meta property="og:image" content="https://warm3snow.github.io/litecode/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="Litecode task board and landing page preview" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@warm2snow" />
     <meta name="twitter:creator" content="@warm2snow" />
     <meta name="twitter:title" content="Litecode — Hand tasks to AI, then review the result" />
     <meta name="twitter:description" content="Hand AI a task in plain language, review the finished work, and keep every file on your computer. Free, open source, no account needed." />
     <meta name="twitter:image" content="https://warm3snow.github.io/litecode/og-image.png" />
+    <meta name="twitter:image:alt" content="Litecode task board and landing page preview" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "Litecode",
-        "applicationCategory": "ProductivityApplication",
-        "operatingSystem": "macOS, Linux, Windows",
-        "softwareVersion": "0.1.0",
-        "license": "https://opensource.org/licenses/MIT",
-        "isAccessibleForFree": true,
-        "codeRepository": "https://github.com/warm3snow/litecode",
-        "downloadUrl": "https://github.com/warm3snow/litecode/releases/latest",
-        "screenshot": "https://warm3snow.github.io/litecode/screenshots/hero.png",
-        "url": "https://warm3snow.github.io/litecode/",
-        "description": "A free desktop app that hands plain-language tasks to an AI assistant already installed on the computer, then lets you review the finished documents, images, videos, websites, or code."
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://warm3snow.github.io/litecode/#website",
+            "url": "https://warm3snow.github.io/litecode/",
+            "name": "Litecode",
+            "description": "A free desktop app that turns plain-language tasks into finished work using the AI assistant already installed on your computer.",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://warm3snow.github.io/litecode/#publisher" }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://warm3snow.github.io/litecode/#publisher",
+            "name": "Litecode",
+            "url": "https://github.com/warm3snow/litecode",
+            "sameAs": [
+              "https://github.com/warm3snow/litecode",
+              "https://x.com/warm2snow"
+            ]
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://warm3snow.github.io/litecode/#software",
+            "name": "Litecode",
+            "applicationCategory": "ProductivityApplication",
+            "applicationSubCategory": "Desktop AI task workbench",
+            "operatingSystem": "macOS, Linux, Windows",
+            "softwareVersion": "0.1.0",
+            "dateModified": "2026-12-28",
+            "license": "https://opensource.org/licenses/MIT",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "url": "https://warm3snow.github.io/litecode/",
+            "downloadUrl": "https://github.com/warm3snow/litecode/releases/latest",
+            "codeRepository": "https://github.com/warm3snow/litecode",
+            "description": "A free, open-source desktop app that hands plain-language tasks to an AI assistant already installed and signed in on the computer, then lets you review the finished documents, images, videos, websites, or code.",
+            "featureList": [
+              "Task board with Backlog, To Do, In Progress, To Review, Done columns",
+              "Full task page with comments, screenshot paste, run history, and review actions",
+              "Projects bound to any local folder or an internal workspace",
+              "Agent Runtimes: Claude Code, Codex, CodeBuddy, OpenCode, or a custom command",
+              "Skills library with import from ~/.agents/skills and per-Agent binding",
+              "Git changes panel with per-file diffs for bound repositories",
+              "Local SQLite data under ~/.litecode, no account and no cloud",
+              "MIT open source, Tauri 2 + Rust shell and Bun daemon"
+            ],
+            "screenshot": [
+              "https://warm3snow.github.io/litecode/screenshots/hero.png"
+            ],
+            "sameAs": [
+              "https://github.com/warm3snow/litecode",
+              "https://x.com/warm2snow"
+            ]
+          },
+          {
+            "@type": "HowTo",
+            "@id": "https://warm3snow.github.io/litecode/#install",
+            "name": "How to install Litecode and run your first task",
+            "description": "Install Litecode on macOS, Linux or Windows, connect an Agent Runtime, and run a task from the board.",
+            "totalTime": "PT2M",
+            "step": [
+              {
+                "@type": "HowToStep",
+                "name": "Download the app",
+                "text": "Download the package for your platform from GitHub Releases. On macOS, open the DMG and drag Litecode into Applications; on Linux or Windows, run the installer or AppImage."
+              },
+              {
+                "@type": "HowToStep",
+                "name": "Install and sign in to an AI runtime",
+                "text": "Have Claude Code, Codex, CodeBuddy, or OpenCode installed and signed in on your machine; Litecode detects it automatically."
+              },
+              {
+                "@type": "HowToStep",
+                "name": "Create a project and Agent",
+                "text": "Create a project, bind a local folder or use the internal workspace, then create an Agent and choose its Agent Runtime and Skills under Dependencies."
+              },
+              {
+                "@type": "HowToStep",
+                "name": "Write a task and review the result",
+                "text": "Create a task, assign an Agent, click Start Agent, watch live logs, and accept the result or request changes with a comment and screenshot."
+              }
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://warm3snow.github.io/litecode/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is Litecode?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Litecode is a free, open-source desktop app that hands plain-language tasks to an AI assistant already installed and signed in on your computer, then lets you review the finished work. It works for documents, images, videos, websites, and code."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Litecode free and open source?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Litecode is MIT licensed and free to download, use, fork, and modify. There is no account, subscription, or credit system; it uses the model quota of the AI runtime you already signed in to."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Litecode require an account or cloud service?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daemon and stores projects, tasks, Agents, Skills, and run history in ~/.litecode/litecode.db. The only network calls are the ones your chosen AI runtime makes."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which AI tools or Agent Runtimes does Litecode support?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Litecode automatically detects Claude Code, OpenAI Codex, CodeBuddy, and OpenCode installed on the machine. You can also configure a custom command; Litecode passes the prompt on stdin and runs it in the project directory."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which platforms does Litecode run on?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Litecode ships installers for macOS (Apple Silicon arm64 and Intel x64 DMG), Linux x64 (DEB and AppImage), and Windows x64 (NSIS installer)."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What are Skills in Litecode?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Skills are reusable workflow instructions stored as SKILL.md documents in a local library. You can create them in the app or import them from ~/.agents/skills, bind them to any Agent under Dependencies, and Litecode passes each Skill's name, description, and local path to the AI on every run."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does task review work in Litecode?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "A task moves from Backlog or To Do to In Progress while the Agent works, then to To Review when it finishes. You can Accept the result or Request Changes with a comment and screenshots, which are carried into the next run. Nothing starts automatically unless you explicitly ask."
+                }
+              }
+            ]
+          }
+        ]
       }
     </script>
     <style>
@@ -1384,6 +1523,63 @@
         color: var(--text);
       }
 
+      .faq-section {
+        border-top: 1px solid var(--line);
+      }
+
+      .faq-list {
+        max-width: 860px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .faq-item {
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+        overflow: hidden;
+      }
+
+      .faq-item summary {
+        padding: 16px 20px;
+        cursor: pointer;
+        list-style: none;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .faq-item summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq-item summary::after {
+        content: "+";
+        flex: none;
+        color: var(--text-mute);
+        font-family: var(--mono);
+        font-size: 16px;
+        font-weight: 400;
+      }
+
+      .faq-item[open] summary::after {
+        content: "−";
+      }
+
+      .faq-item p {
+        margin: 0;
+        padding: 0 20px 18px;
+        color: var(--text-dim);
+        font-size: 14px;
+        line-height: 1.7;
+      }
+
       @media (max-width: 900px) {
         .feature-grid,
         .steps {
@@ -1538,6 +1734,7 @@
           <a href="#workflow">Workflow</a>
           <a href="#runtimes">AI apps</a>
           <a href="#skills">Skills</a>
+          <a href="#faq">FAQ</a>
           <a href="#download">Download</a>
         </div>
         <div class="nav-actions">
@@ -1943,6 +2140,46 @@
                 <li>Skill files are kept apart from the project folder, so they never mix in with finished files or a Git repository.</li>
               </ul>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" class="faq-section">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">FAQ</div>
+            <h2>Questions, answered.</h2>
+            <p class="section-sub">What Litecode is, how it stays local, and which AI tools and platforms it works with.</p>
+          </div>
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary>What is Litecode?</summary>
+              <p>Litecode is a free, open-source desktop app that hands plain-language tasks to an AI assistant already installed and signed in on your computer, then lets you review the finished work. It works for documents, images, videos, websites, and code.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Is Litecode free and open source?</summary>
+              <p>Yes. Litecode is MIT licensed and free to download, use, fork, and modify. There is no account, subscription, or credit system; it uses the model quota of the AI runtime you already signed in to.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Does Litecode require an account or cloud service?</summary>
+              <p>No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daemon and stores projects, tasks, Agents, Skills, and run history in <code>~/.litecode/litecode.db</code>. The only network calls are the ones your chosen AI runtime makes.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Which AI tools or Agent Runtimes does Litecode support?</summary>
+              <p>Litecode automatically detects Claude Code, OpenAI Codex, CodeBuddy, and OpenCode installed on the machine. You can also configure a custom command; Litecode passes the prompt on stdin and runs it in the project directory.</p>
+            </details>
+            <details class="faq-item">
+              <summary>Which platforms does Litecode run on?</summary>
+              <p>Litecode ships installers for macOS (Apple Silicon arm64 and Intel x64 DMG), Linux x64 (DEB and AppImage), and Windows x64 (NSIS installer).</p>
+            </details>
+            <details class="faq-item">
+              <summary>What are Skills in Litecode?</summary>
+              <p>Skills are reusable workflow instructions stored as <code>SKILL.md</code> documents in a local library. You can create them in the app or import them from <code>~/.agents/skills</code>, bind them to any Agent under Dependencies, and Litecode passes each Skill's name, description, and local path to the AI on every run.</p>
+            </details>
+            <details class="faq-item">
+              <summary>How does task review work in Litecode?</summary>
+              <p>A task moves from Backlog or To Do to In Progress while the Agent works, then to To Review when it finishes. You can Accept the result or Request Changes with a comment and screenshots, which are carried into the next run. Nothing starts automatically unless you explicitly ask.</p>
+            </details>
           </div>
         </div>
       </section>
