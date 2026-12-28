@@ -79,6 +79,7 @@ describe('local skills', () => {
         description: 'Does things',
         content: '# Body content',
         file_count: 1,
+        agent_count: 0,
         created_at: 1,
         updated_at: 1,
         files: [
@@ -92,6 +93,7 @@ describe('local skills', () => {
         description: '',
         content: '---\nname: existing\n---\nbody',
         file_count: 0,
+        agent_count: 0,
         created_at: 1,
         updated_at: 1,
         files: [],

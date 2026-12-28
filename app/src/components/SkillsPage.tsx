@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ChevronLeft, Download, Loader2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, Download, Loader2, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import type { LocalSkill, Skill } from '../lib/types';
 
 export interface SkillsPageProps {
@@ -13,6 +13,7 @@ export interface SkillsPageProps {
 }
 
 type Mode = 'list' | 'create' | 'edit' | 'import';
+type SkillFilter = 'all' | 'bound' | 'unbound' | 'files';
 
 const PROVIDER_LABEL: Record<string, string> = {
   universal: '~/.agents/skills',
@@ -39,6 +40,8 @@ export function SkillsPage({
   const [localLoading, setLocalLoading] = useState(false);
   const [selectedLocal, setSelectedLocal] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState('');
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<SkillFilter>('all');
 
   useEffect(() => {
     if (mode !== 'import' || localSkills !== null) return;
@@ -137,6 +140,23 @@ export function SkillsPage({
   };
 
   const existingNames = new Set(skills.map((skill) => skill.name.toLowerCase()));
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredSkills = skills.filter((skill) => {
+    if (filter === 'bound' && skill.agent_count === 0) return false;
+    if (filter === 'unbound' && skill.agent_count > 0) return false;
+    if (filter === 'files' && skill.file_count === 0) return false;
+    if (!normalizedQuery) return true;
+    return (
+      skill.name.toLowerCase().includes(normalizedQuery) ||
+      skill.description.toLowerCase().includes(normalizedQuery)
+    );
+  });
+  const filterOptions: Array<{ id: SkillFilter; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'bound', label: 'Bound to Agents' },
+    { id: 'unbound', label: 'Unbound' },
+    { id: 'files', label: 'With files' },
+  ];
 
   const importSelected = async () => {
     if (selectedLocal.size === 0) return;
@@ -255,15 +275,58 @@ export function SkillsPage({
 
       {mode === 'list' && (
         <div className="skills-manager">
+          {skills.length > 0 && (
+            <div className="skills-filter-bar">
+              <div className="skills-search">
+                <Search size={14} />
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Filter Skills by name or description"
+                />
+              </div>
+              <div className="skills-filter-chips">
+                {filterOptions.map((option) => (
+                  <button
+                    key={option.id}
+                    className={`skills-filter-chip ${filter === option.id ? 'active' : ''}`}
+                    onClick={() => setFilter(option.id)}
+                    type="button"
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <span className="skills-filter-count">
+                {filteredSkills.length} of {skills.length}
+              </span>
+            </div>
+          )}
           {skills.length === 0 ? (
             <div className="skills-empty">
               <Sparkles size={26} strokeWidth={1.4} />
               <strong>No Skills yet</strong>
               <span>Create a SKILL.md workflow, or import one from ~/.agents/skills.</span>
             </div>
+          ) : filteredSkills.length === 0 ? (
+            <div className="skills-empty">
+              <Search size={24} strokeWidth={1.4} />
+              <strong>No Skills match these filters</strong>
+              <span>Try another search or switch back to All.</span>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  setQuery('');
+                  setFilter('all');
+                }}
+                type="button"
+              >
+                Clear filters
+              </button>
+            </div>
           ) : (
             <ul className="skills-list">
-              {skills.map((skill) => (
+              {filteredSkills.map((skill) => (
                 <li key={skill.id} className="skills-row">
                   <span className="skills-row-icon">
                     <Sparkles size={15} />
@@ -271,6 +334,11 @@ export function SkillsPage({
                   <div className="skills-row-main">
                     <div className="skills-row-title">
                       {skill.name}
+                      {skill.agent_count > 0 && (
+                        <span className="tag">
+                          {skill.agent_count} agent{skill.agent_count === 1 ? '' : 's'}
+                        </span>
+                      )}
                       {skill.file_count > 0 && (
                         <span className="tag">
                           {skill.file_count} supporting file{skill.file_count === 1 ? '' : 's'}

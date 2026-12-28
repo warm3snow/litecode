@@ -597,6 +597,7 @@ export class Store {
       description: asString(row.description),
       content: asString(row.content),
       file_count: asNumber(row.file_count),
+      agent_count: asNumber(row.agent_count),
       created_at: asNumber(row.created_at),
       updated_at: asNumber(row.updated_at),
     };
@@ -604,7 +605,9 @@ export class Store {
 
   private skillSelect(where = ''): string {
     return `
-      SELECT s.*, (SELECT COUNT(*) FROM skill_files f WHERE f.skill_id = s.id) AS file_count
+      SELECT s.*,
+        (SELECT COUNT(*) FROM skill_files f WHERE f.skill_id = s.id) AS file_count,
+        (SELECT COUNT(*) FROM agent_skills a WHERE a.skill_id = s.id) AS agent_count
       FROM skills s ${where}
     `;
   }

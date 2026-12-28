@@ -43,6 +43,7 @@ export interface Skill {
   description: string;
   content: string;
   file_count: number;
+  agent_count: number;
   created_at: number;
   updated_at: number;
 }

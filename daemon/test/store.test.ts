@@ -75,6 +75,7 @@ describe('skills', () => {
     });
     expect(skill.name).toBe('review-helper');
     expect(skill.file_count).toBe(1);
+    expect(skill.agent_count).toBe(0);
     expect(skill.files[0].path).toBe('reference.md');
     expect(store.listSkills().map((item) => item.name)).toEqual(['review-helper']);
     expect(() => store.createSkill({ name: 'Review-Helper' })).toThrow(/already exists/);
@@ -93,6 +94,7 @@ describe('skills', () => {
     const second = store.createSkill({ name: 'second' });
     const agent = store.createAgent({ name: 'Builder', provider: 'claude', skill_ids: [first.id, second.id] });
     expect(agent.skills.map((skill) => skill.name)).toEqual(['first', 'second']);
+    expect(store.listSkills().find((item) => item.id === first.id)?.agent_count).toBe(1);
 
     const updated = store.updateAgent(agent.id, { skill_ids: [second.id] });
     expect(updated.skills.map((skill) => skill.name)).toEqual(['second']);
