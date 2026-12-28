@@ -1,0 +1,152 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            bun_target: bun-darwin-x64
+            asset: litecode-0.1.0-macos-x64.dmg
+          - runner: macos-latest
+            target: aarch64-apple-darwin
+            bun_target: bun-darwin-arm64
+            asset: litecode-0.1.0-macos-arm64.dmg
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install JS dependencies
+        run: |
+          (cd daemon && bun install)
+          (cd app && bun install)
+      - name: Build daemon sidecar
+        run: |
+          mkdir -p app/src-tauri/resources/bin
+          (cd daemon && bun build --compile --minify --target=${{ matrix.bun_target }} --outfile dist/litecode-daemon src/main.ts)
+          cp daemon/dist/litecode-daemon app/src-tauri/resources/bin/litecode-daemon
+          chmod +x app/src-tauri/resources/bin/litecode-daemon
+      - name: Build Tauri app
+        run: cd app && bunx tauri build --target ${{ matrix.target }} --bundles app
+      - name: Sign and package DMG
+        run: |
+          APP="app/src-tauri/target/${{ matrix.target }}/release/bundle/macos/Litecode.app"
+          codesign --force --sign - --requirements '=designated => identifier "dev.litecode.desktop"' "$APP"
+          codesign --verify --deep --strict "$APP"
+          mkdir -p release
+          STAGE="$(mktemp -d)"
+          cp -R "$APP" "$STAGE/"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "Litecode" -srcfolder "$STAGE" -ov -format UDZO "release/${{ matrix.asset }}" >/dev/null
+          rm -rf "$STAGE"
+          ls -lh "release/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: release/${{ matrix.asset }}
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install JS dependencies
+        run: |
+          (cd daemon && bun install)
+          (cd app && bun install)
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Build daemon sidecar
+        run: |
+          mkdir -p app/src-tauri/resources/bin
+          (cd daemon && bun build --compile --minify --target=bun-linux-x64 --outfile dist/litecode-daemon src/main.ts)
+          cp daemon/dist/litecode-daemon app/src-tauri/resources/bin/litecode-daemon
+          chmod +x app/src-tauri/resources/bin/litecode-daemon
+      - name: Build Tauri bundles
+        run: cd app && bunx tauri build --bundles deb,appimage
+      - name: Collect artifacts
+        run: |
+          mkdir -p release
+          cp "$(find app/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | head -1)" release/litecode-0.1.0-linux-x64.deb
+          cp "$(find app/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | head -1)" release/litecode-0.1.0-linux-x64.AppImage
+          ls -lh release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: release/*
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install JS dependencies
+        shell: bash
+        run: |
+          (cd daemon && bun install)
+          (cd app && bun install)
+      - name: Build daemon sidecar
+        shell: bash
+        run: |
+          mkdir -p app/src-tauri/resources/bin
+          (cd daemon && bun build --compile --minify --target=bun-windows-x64 --outfile dist/litecode-daemon.exe src/main.ts)
+          cp daemon/dist/litecode-daemon.exe app/src-tauri/resources/bin/litecode-daemon.exe
+      - name: Build Tauri installer
+        run: cd app && bunx tauri build --bundles nsis
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          mkdir -p release
+          cp "$(find app/src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' | head -1)" release/litecode-0.1.0-windows-x64-setup.exe
+          ls -lh release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: release/*
+
+  publish:
+    needs: [macos, linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+      - name: List release assets
+        run: ls -lh release-artifacts
+      - name: Build release notes from CHANGELOG.md
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v ver="$VERSION" '
+            index($0, "## [" ver "]") == 1 { found = 1; next }
+            found && index($0, "## [") == 1 { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "See CHANGELOG.md for details." > release-notes.md
+          fi
+          cat release-notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-artifacts/*
+          body_path: release-notes.md

@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to Litecode are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-28
+
+### Added
+
+- **Local-first desktop workbench** — Tauri 2 app + compiled Bun/TypeScript daemon sidecar, with SQLite data under `~/.litecode/` and no accounts or cloud dependencies.
+- **Projects** — bind a local working directory or use the auto-created internal workspace at `~/.litecode/workspaces/<project-id>`; sidebar Views filter by All projects, Bound directories, and Internal workspace.
+- **Tasks** — five-column kanban board (Backlog / To Do / In Progress / To Review / Done), full task detail page, strict task/run state machines, assignment, priority, run history, and restart recovery.
+- **Task changes panel** — for Git-bound projects, browse a changed-file directory tree and load one file's colored unified diff on click.
+- **Comments and review** — paste screenshots directly into comments, accept deliverables, request changes, and reopen tasks with unsent feedback carried into the next run prompt.
+- **Agents and dependencies** — create Agents with an Agent Runtime and Skills grouped under Dependencies; Agent Runtime page lists detected runtimes, versions, paths, and models; Skills Library page supports create/edit/delete plus import from `~/.agents/skills`.
+- **Skills bound at runtime** — selected Skills are materialized into a temporary run directory and referenced in the prompt with name, description, and local `SKILL.md` path.
+- **English UI and docs** — all interface copy, errors, logs, README, design docs, and seed data are in English.
+- **Landing site** — static site at https://warm3snow.github.io/litecode/ with download links, GitHub and X links, and SEO metadata.
+
+### Release artifacts
+
+- macOS arm64: `litecode-0.1.0-macos-arm64.dmg`
+- macOS x64: `litecode-0.1.0-macos-x64.dmg`
+- Linux x64: `litecode-0.1.0-linux-x64.deb`, `litecode-0.1.0-linux-x64.AppImage`
+- Windows x64: `litecode-0.1.0-windows-x64-setup.exe`

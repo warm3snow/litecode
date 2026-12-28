@@ -12,7 +12,7 @@ import { ProjectsView } from './components/ProjectsView';
 import { RuntimePage } from './components/RuntimePage';
 import { Sidebar, type AgentFilter, type ProjectFilter, type View } from './components/Sidebar';
 import { SkillsPage } from './components/SkillsPage';
-import { DaemonClient, openLocalPath, waitForDaemon } from './lib/daemon';
+import { DaemonClient, openExternalUrl, openLocalPath, waitForDaemon } from './lib/daemon';
 import type { IssueCreateStatus } from './lib/format';
 import type {
   Agent,
@@ -620,6 +620,7 @@ export default function App() {
         onOpenDataDir={() => {
           if (daemonInfo?.dataDir) void openLocalPath(daemonInfo.dataDir).catch((err) => toastError(err));
         }}
+        onOpenUrl={(url) => void openExternalUrl(url).catch((err) => toastError(err))}
       />
 
       <main className={`main ${issueDetail ? 'main-detail' : ''}`}>

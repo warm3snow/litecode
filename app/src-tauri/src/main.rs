@@ -104,6 +104,21 @@ fn daemon_info(state: State<'_, DaemonState>) -> Option<DaemonInfo> {
 }
 
 #[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(format!("Unsupported URL: {url}"));
+    }
+    let spawned = if cfg!(target_os = "macos") {
+        Command::new("open").arg(&url).spawn()
+    } else if cfg!(target_os = "windows") {
+        Command::new("cmd").args(["/C", "start", "", &url]).spawn()
+    } else {
+        Command::new("xdg-open").arg(&url).spawn()
+    };
+    spawned.map(|_| ()).map_err(|e| format!("Unable to open URL: {e}"))
+}
+
+#[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
     let target = PathBuf::from(&path);
     if !target.exists() {
@@ -123,7 +138,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(DaemonState::default())
-        .invoke_handler(tauri::generate_handler![daemon_info, open_path])
+        .invoke_handler(tauri::generate_handler![daemon_info, open_path, open_url])
         .setup(|app| {
             let handle = app.handle().clone();
             let token = random_token();

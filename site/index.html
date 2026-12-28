@@ -21,11 +21,15 @@
     <meta property="og:description" content="Projects, tasks, Agents, and Skills in a small local desktop workbench. Bring your own Agent Runtime — no accounts, no cloud, MIT licensed." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://warm3snow.github.io/litecode/" />
+    <meta property="og:image" content="https://warm3snow.github.io/litecode/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@warm2snow" />
     <meta name="twitter:creator" content="@warm2snow" />
     <meta name="twitter:title" content="Litecode — local-first Agent workbench" />
     <meta name="twitter:description" content="Projects, tasks, Agents, and Skills in a small local desktop workbench. Bring your own Agent Runtime." />
+    <meta name="twitter:image" content="https://warm3snow.github.io/litecode/og-image.png" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -37,6 +41,8 @@
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
         "codeRepository": "https://github.com/warm3snow/litecode",
+        "downloadUrl": "https://github.com/warm3snow/litecode/releases/latest",
+        "screenshot": "https://warm3snow.github.io/litecode/screenshots/hero.png",
         "url": "https://warm3snow.github.io/litecode/",
         "description": "A local-first, no-login personal Agent workbench for projects, tasks, Agents, and Skills."
       }
@@ -274,6 +280,12 @@
         flex-wrap: wrap;
         gap: 12px;
         margin-top: 30px;
+      }
+
+      .hero-platforms {
+        margin-top: 16px;
+        color: var(--text-mute);
+        font-size: 12px;
       }
 
       .hero-meta {
@@ -1438,6 +1450,75 @@
           padding: 64px 0;
         }
       }
+
+
+      .social-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        color: var(--text-mute);
+        transition: color 0.15s, background 0.15s, border-color 0.15s;
+      }
+
+      .social-link:hover {
+        color: var(--text);
+        background: var(--surface);
+        border-color: var(--line);
+      }
+
+      .dl-grid {
+        display: grid;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+
+      .dl-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+      }
+
+      .dl-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .dl-info strong {
+        font-size: 13px;
+        color: var(--text);
+      }
+
+      .dl-info span {
+        font-size: 11px;
+        color: var(--text-mute);
+        font-family: var(--mono);
+      }
+
+      .download-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .download-fine {
+        margin: 0;
+        font-size: 11.5px;
+        line-height: 1.6;
+        color: var(--text-mute);
+      }
+
     </style>
   </head>
   <body>
@@ -1457,10 +1538,16 @@
           <a href="#workflow">Workflow</a>
           <a href="#runtimes">Agent Runtimes</a>
           <a href="#skills">Skills</a>
-          <a href="#install">Install</a>
+          <a href="#download">Download</a>
         </div>
         <div class="nav-actions">
-          <a class="btn small" href="#install">Get started</a>
+          <a class="social-link" href="https://x.com/warm2snow" target="_blank" rel="noopener noreferrer" title="Follow on X" aria-label="Follow on X">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+          </a>
+          <a class="social-link" href="https://github.com/warm3snow/litecode" target="_blank" rel="noopener noreferrer" title="View Litecode on GitHub" aria-label="View Litecode on GitHub">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
+          </a>
+          <a class="btn small primary" href="#download">Download</a>
         </div>
       </div>
     </nav>
@@ -1469,7 +1556,7 @@
       <section class="hero" style="padding-bottom: 10px">
         <div class="container">
           <div class="hero-copy">
-            <div class="eyebrow"><span class="dot"></span>Local-first Agent workbench</div>
+            <div class="eyebrow"><span class="dot"></span>v0.1.0 · Local-first Agent workbench</div>
             <h1>Your Agents.<br />Your machine.<br />Your files.</h1>
             <p class="hero-sub">
               Litecode is a lightweight desktop workbench that turns tasks into deliverables using the Agent
@@ -1477,14 +1564,15 @@
               Skills.
             </p>
             <div class="hero-actions">
-              <a class="btn primary large" href="#install">
-                Install Litecode
+              <a class="btn primary large" href="#download">
+                Download Litecode
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
               </a>
-              <a class="btn large" href="#features">Explore features</a>
+              <a class="btn large" href="https://github.com/warm3snow/litecode" target="_blank" rel="noopener noreferrer">View on GitHub</a>
             </div>
+            <div class="hero-platforms">macOS (arm64 / x64) · Linux (x64) · Windows (x64)</div>
             <div class="hero-meta">
               <span>Tauri 2 desktop</span>
               <span>Local Bun daemon</span>
@@ -1516,9 +1604,9 @@
                   <div class="mock-side-label">Projects</div>
                   <div class="mock-side-item"><span>Website Redesign</span><span>4</span></div>
                   <div class="mock-side-item"><span>Productivity Tools</span><span>2</span></div>
-                  <div class="mock-side-label">Agent Runtime</div>
-                  <div class="mock-side-item"><span>Claude Code</span><span>v2.1</span></div>
-                  <div class="mock-side-item"><span>CodeBuddy</span><span>v1.9</span></div>
+                  <div class="mock-side-label">Dependencies</div>
+                  <div class="mock-side-item"><span>Agent Runtime</span><span>4/5</span></div>
+                  <div class="mock-side-item"><span>Skills Library</span><span>3</span></div>
                 </aside>
                 <div class="mock-board-main">
                   <div class="mock-head">
@@ -1858,30 +1946,58 @@
         </div>
       </section>
 
-      <section id="install" class="install">
-        <div class="container install-grid">
-          <div class="install-copy">
-            <div class="section-kicker">Get started</div>
-            <h2 style="text-align: left; margin-bottom: 16px">Build it locally. Own it completely.</h2>
-            <p>
-              Litecode ships as a Tauri 2 desktop app with a compiled Bun daemon sidecar. Everything runs on
-              <code>127.0.0.1</code> and stores data in <code>~/.litecode/</code>.
+      <section id="download" class="install">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Download</div>
+            <h2>Try Litecode in two minutes.</h2>
+            <p class="section-sub">
+              Pick your platform, install, and point it at a local folder. No account to create, no credits to top up,
+              nothing to configure in the cloud.
             </p>
-            <p>
-              Requirements: macOS (x86_64 / arm64), Linux, or Windows, Bun 1.5+, Rust stable, and an Agent
-              Runtime you already use.
-            </p>
-            <div class="hero-actions" style="justify-content: flex-start; margin-top: 22px">
-              <a class="btn primary large" href="#top">Back to top</a>
-              <a class="btn large" href="#features">See features</a>
-            </div>
           </div>
-          <div class="terminal">
-            <div class="terminal-head">
-              <span>Terminal</span>
-              <button class="copy-btn" id="copy-install" type="button">Copy</button>
+          <div class="install-grid">
+            <div class="install-copy">
+              <div class="dl-grid">
+                <div class="dl-row">
+                  <div class="dl-info"><strong>macOS · Apple Silicon</strong><span>arm64 · .dmg</span></div>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.0-macos-arm64.dmg">Download</a>
+                </div>
+                <div class="dl-row">
+                  <div class="dl-info"><strong>macOS · Intel</strong><span>x86_64 · .dmg</span></div>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.0-macos-x64.dmg">Download</a>
+                </div>
+                <div class="dl-row">
+                  <div class="dl-info"><strong>Windows · x64</strong><span>x86_64 · .exe installer</span></div>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.0-windows-x64-setup.exe">Download</a>
+                </div>
+                <div class="dl-row">
+                  <div class="dl-info"><strong>Linux · x64 (DEB)</strong><span>x86_64 · .deb</span></div>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.0-linux-x64.deb">Download</a>
+                </div>
+                <div class="dl-row">
+                  <div class="dl-info"><strong>Linux · x64 (AppImage)</strong><span>x86_64 · portable .AppImage</span></div>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.0-linux-x64.AppImage">Download</a>
+                </div>
+              </div>
+              <div class="download-actions">
+                <a class="btn ghost" href="https://github.com/warm3snow/litecode/releases" target="_blank" rel="noopener noreferrer">All releases</a>
+                <a class="btn ghost" href="https://github.com/warm3snow/litecode" target="_blank" rel="noopener noreferrer">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
+                  Source on GitHub
+                </a>
+              </div>
+              <p class="download-fine">
+                macOS builds are ad-hoc signed — right-click → Open if Gatekeeper asks. Install and sign in to an Agent
+                Runtime (Claude Code, Codex, CodeBuddy, or OpenCode) before creating Agents.
+              </p>
             </div>
-            <pre id="install-code"><span class="c"># Install dependencies</span>
+            <div class="terminal">
+              <div class="terminal-head">
+                <span>Build from source</span>
+                <button class="copy-btn" id="copy-install" type="button">Copy</button>
+              </div>
+              <pre id="install-code"><span class="c"># Install dependencies</span>
 (cd daemon &amp;&amp; bun install)
 (cd app &amp;&amp; bun install)
 
@@ -1892,10 +2008,8 @@ bun run typecheck
 <span class="c"># Build macOS x64 desktop app (.app + .dmg)</span>
 bun run build:mac-x64
 
-<span class="c"># Launch the installed app</span>
-open /Applications/Litecode.app
-
 <span class="g"># Everything stays local → ~/.litecode/litecode.db</span></pre>
+            </div>
           </div>
         </div>
       </section>
@@ -1915,8 +2029,9 @@ open /Applications/Litecode.app
         <div class="footer-links">
           <a href="#features">Features</a>
           <a href="#runtimes">Agent Runtimes</a>
-          <a href="#install">Install</a>
+          <a href="#download">Download</a>
           <a href="https://github.com/warm3snow/litecode" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://x.com/warm2snow" target="_blank" rel="noreferrer">X</a>
         </div>
       </div>
     </footer>

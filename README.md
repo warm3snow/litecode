@@ -1,10 +1,20 @@
 # Litecode
 
+[![GitHub release](https://img.shields.io/github/v/release/warm3snow/litecode?color=18181b)](https://github.com/warm3snow/litecode/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litecode?color=7ddc9a)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install-v010)
 
-[Website](https://warm3snow.github.io/litecode/) · [GitHub](https://github.com/warm3snow/litecode) · [License](LICENSE)
+**Litecode is a local-first, no-login personal Agent workbench for macOS, Linux, and Windows.** It combines a Tauri 2 desktop app with a local Bun/TypeScript daemon and keeps projects, tasks, Agents, and Skills on your own machine.
 
-A local-first, no-login personal Agent workbench. **Tauri 2 desktop app + local Bun/TypeScript daemon**, focused on three things:
+[Website](https://warm3snow.github.io/litecode/) · [Download](https://github.com/warm3snow/litecode/releases/latest) · [Releases](https://github.com/warm3snow/litecode/releases) · [Changelog](CHANGELOG.md) · [X / Twitter](https://x.com/warm2snow)
+
+<p align="center">
+  <a href="https://warm3snow.github.io/litecode/">
+    <img src="site/screenshots/hero.png" alt="Litecode task board showing Backlog, To Do, In Progress, To Review, and Done columns with projects and Agent dependencies in the sidebar" width="860">
+  </a>
+</p>
+
+Litecode is focused on three things:
 
 - **Projects**: projects and local working directories (code, documents, images, video — every deliverable lives in the working directory)
 - **Tasks**: kanban board, task detail page, comments, priority, assignment, review
@@ -98,6 +108,21 @@ Run the daemon standalone:
 LITECODE_HOME=/tmp/litecode-dev LITECODE_TOKEN=dev bun run daemon/src/main.ts
 # stdout prints one line: LITECODE_READY={...} with url / wsUrl / token
 ```
+
+## Install (v0.1.0)
+
+Pick the package for your system from [Releases](https://github.com/warm3snow/litecode/releases/latest):
+
+| Platform | File |
+|---|---|
+| macOS (Apple Silicon / arm64) | `litecode-0.1.0-macos-arm64.dmg` |
+| macOS (Intel / x86_64) | `litecode-0.1.0-macos-x64.dmg` |
+| Linux (x86_64) | `litecode-0.1.0-linux-x64.deb` or `litecode-0.1.0-linux-x64.AppImage` |
+| Windows (x86_64) | `litecode-0.1.0-windows-x64-setup.exe` |
+
+1. Install the package (on macOS, open the DMG and drag Litecode into Applications; ad-hoc signed, so right-click → Open the first time if Gatekeeper asks).
+2. Install and sign in to at least one Agent Runtime — Claude Code, Codex, CodeBuddy, or OpenCode.
+3. Create a project, create an Agent, and add your first task.
 
 ## Build & Install
 

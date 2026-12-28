@@ -4200,3 +4200,42 @@ select:focus-visible {
   color: var(--text-mute);
   margin-right: 2px;
 }
+
+.sidebar-social-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 2px 0;
+}
+
+.sidebar-social-note {
+  font-size: 10.5px;
+  color: var(--text-mute);
+}
+
+.social-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.social-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-mute);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.social-link:hover {
+  color: var(--text);
+  background: #ececef;
+}

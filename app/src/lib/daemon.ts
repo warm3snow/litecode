@@ -375,6 +375,14 @@ export async function openLocalPath(path: string): Promise<void> {
   await invoke('open_path', { path });
 }
 
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!isTauri()) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  await invoke('open_url', { url });
+}
+
 export async function pickDirectory(): Promise<string | null> {
   if (!isTauri()) return null;
   const { open } = await import('@tauri-apps/plugin-dialog');
