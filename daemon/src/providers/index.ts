@@ -1,3 +1,4 @@
+import { isAbsolute, join } from 'node:path';
 import { findExecutable, readVersion } from '../bin-path';
 import type { Agent, Comment, Issue, Project, ProviderId } from '../types';
 import { parseClaudeLine, parseCodexLine, parseOpencodeLine } from './parse';
@@ -80,14 +81,24 @@ export function getProviderMeta(id: string): ProviderMeta | undefined {
   return PROVIDERS.find((p) => p.id === id);
 }
 
-export function detectProviders(): ProviderDetection[] {
-  return PROVIDERS.map((meta) => {
+let detectionCache: { at: number; data: ProviderDetection[] } | null = null;
+const DETECTION_TTL_MS = 15_000;
+
+/** Detect local CLIs, caching `--version` probes for a short window to keep bootstrap fast. */
+export function detectProviders(fresh = false): ProviderDetection[] {
+  if (!fresh && detectionCache && Date.now() - detectionCache.at < DETECTION_TTL_MS) {
+    return detectionCache.data;
+  }
+  const data = PROVIDERS.map((meta) => {
     if (meta.id === 'demo') return { ...meta, installed: true };
     if (meta.id === 'custom') return { ...meta, installed: true };
-    const bin = findExecutable(meta.commands);
+    const override = process.env[`LITECODE_${meta.id.toUpperCase()}_PATH`]?.trim();
+    const bin = (override && findExecutable(override)) || findExecutable(meta.commands);
     if (!bin) return { ...meta, installed: false };
     return { ...meta, installed: true, path: bin, version: readVersion(bin) };
   });
+  detectionCache = { at: Date.now(), data };
+  return data;
 }
 
 export function parserFor(parser: Invocation['parser']): (line: string) => AgentEvent[] {
@@ -172,7 +183,8 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
     case 'custom': {
       const command = agent.command.trim();
       if (!command) throw new Error('自定义 Agent 未配置命令');
-      const bin = findExecutable(command);
+      const candidate = command.includes('/') && !isAbsolute(command) ? join(ctx.cwd, command) : command;
+      const bin = findExecutable(candidate);
       if (!bin) throw new Error(`未找到自定义命令: ${command}`);
       return { cmd: [bin, ...extra], stdin: ctx.prompt, parser: 'plain' };
     }

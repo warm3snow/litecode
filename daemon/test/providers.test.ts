@@ -1,0 +1,172 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildInvocation, buildIssuePrompt, detectProviders } from '../src/providers';
+import type { Agent, Comment, Issue, Project } from '../src/types';
+
+const ENV_KEYS = ['CLAUDE', 'CODEX', 'CODEBUDDY', 'OPENCODE'].map((name) => `LITECODE_${name}_PATH`);
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  for (const key of ENV_KEYS) delete process.env[key];
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function agent(overrides: Partial<Agent> = {}): Agent {
+  return {
+    id: 'a1',
+    name: 'Builder',
+    provider: 'claude',
+    model: '',
+    command: '',
+    args: [],
+    description: '',
+    auto_approve: false,
+    created_at: 0,
+    updated_at: 0,
+    status: 'idle',
+    current_issue_id: null,
+    ...overrides,
+  };
+}
+
+function useFakeBins(): void {
+  for (const key of ENV_KEYS) process.env[key] = '/bin/sh';
+}
+
+describe('buildInvocation', () => {
+  test('claude uses stream-json stdin and respects permissions and model', () => {
+    useFakeBins();
+    const safe = buildInvocation(agent({ model: 'sonnet', args: ['--max-turns', '4'] }), { cwd: '/tmp', prompt: 'do the thing' });
+    expect(safe.cmd[0]).toBe('/bin/sh');
+    expect(safe.cmd).toContain('-p');
+    expect(safe.cmd).toContain('--output-format');
+    expect(safe.cmd).toContain('--input-format');
+    expect(safe.cmd).toContain('--verbose');
+    expect(safe.cmd).toContain('--permission-mode');
+    expect(safe.cmd).toContain('acceptEdits');
+    expect(safe.cmd).not.toContain('--dangerously-skip-permissions');
+    expect(safe.cmd.slice(-2)).toEqual(['--max-turns', '4']);
+    expect(safe.cmd).toContain('sonnet');
+    expect(safe.parser).toBe('claude');
+    const payload = JSON.parse((safe.stdin ?? '').trim());
+    expect(payload.type).toBe('user');
+    expect(payload.message.content[0].text).toBe('do the thing');
+
+    const risky = buildInvocation(agent({ auto_approve: true }), { cwd: '/tmp', prompt: 'x' });
+    expect(risky.cmd).toContain('--dangerously-skip-permissions');
+    expect(risky.cmd).not.toContain('acceptEdits');
+  });
+
+  test('codebuddy supports -y and codex supports approval flags', () => {
+    useFakeBins();
+    const buddy = buildInvocation(agent({ provider: 'codebuddy', auto_approve: true, model: 'glm' }), { cwd: '/tmp', prompt: 'hi' });
+    expect(buddy.cmd).toContain('-y');
+    expect(buddy.cmd).toContain('glm');
+    expect(buddy.parser).toBe('claude');
+
+    const codex = buildInvocation(agent({ provider: 'codex', model: 'gpt-test' }), { cwd: '/repo', prompt: 'fix it' });
+    expect(codex.cmd.slice(0, 4)).toEqual(['/bin/sh', 'exec', '--json', '--skip-git-repo-check']);
+    expect(codex.cmd).toContain('-C');
+    expect(codex.cmd).toContain('/repo');
+    expect(codex.cmd).toContain('approval_policy="never"');
+    expect(codex.cmd).toContain('sandbox_mode="workspace-write"');
+    expect(codex.cmd[codex.cmd.length - 1]).toBe('fix it');
+    expect(codex.parser).toBe('codex');
+
+    const riskyCodex = buildInvocation(agent({ provider: 'codex', auto_approve: true }), { cwd: '/repo', prompt: 'x' });
+    expect(riskyCodex.cmd).toContain('--dangerously-bypass-approvals-and-sandbox');
+    expect(riskyCodex.cmd).not.toContain('approval_policy="never"');
+  });
+
+  test('opencode uses run --format json and appends prompt last', () => {
+    useFakeBins();
+    const opencode = buildInvocation(agent({ provider: 'opencode', auto_approve: true, model: 'anthropic/x' }), { cwd: '/repo', prompt: 'hello' });
+    expect(opencode.cmd.slice(0, 3)).toEqual(['/bin/sh', 'run', '--format']);
+    expect(opencode.cmd).toContain('json');
+    expect(opencode.cmd).toContain('--auto');
+    expect(opencode.cmd).toContain('anthropic/x');
+    expect(opencode.cmd[opencode.cmd.length - 1]).toBe('hello');
+    expect(opencode.parser).toBe('opencode');
+  });
+
+  test('custom resolves a relative command against the project directory and passes the prompt on stdin', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'litecode-provider-'));
+    tempDirs.push(dir);
+    writeFileSync(join(dir, 'agent.sh'), '#!/bin/sh\necho hi\n');
+    chmodSync(join(dir, 'agent.sh'), 0o755);
+    const custom = buildInvocation(agent({ provider: 'custom', command: './agent.sh', args: ['--flag'] }), {
+      cwd: dir,
+      prompt: 'from stdin',
+    });
+    expect(custom.cmd).toEqual([join(dir, 'agent.sh'), '--flag']);
+    expect(custom.stdin).toBe('from stdin');
+    expect(custom.parser).toBe('plain');
+  });
+
+  test('demo needs no executable and unknown custom commands fail clearly', () => {
+    expect(buildInvocation(agent({ provider: 'demo' }), { cwd: '/tmp', prompt: 'x' }).parser).toBe('demo');
+    expect(() =>
+      buildInvocation(agent({ provider: 'custom', command: './missing-agent.sh' }), { cwd: '/tmp', prompt: 'x' }),
+    ).toThrow(/未找到自定义命令/);
+    expect(() => buildInvocation(agent({ provider: 'custom', command: '' }), { cwd: '/tmp', prompt: 'x' })).toThrow(/未配置命令/);
+  });
+});
+
+describe('detectProviders', () => {
+  test('always reports demo and custom as available and caches results', () => {
+    const first = detectProviders();
+    const second = detectProviders();
+    expect(first.find((p) => p.id === 'demo')?.installed).toBe(true);
+    expect(first.find((p) => p.id === 'custom')?.installed).toBe(true);
+    expect(second).toBe(first);
+    expect(detectProviders(true)).not.toBe(first);
+  });
+});
+
+describe('buildIssuePrompt', () => {
+  test('includes project, issue, cwd, recent comments and instructions', () => {
+    const project: Project = {
+      id: 'p1',
+      name: 'Alpha',
+      key: 'ALP',
+      description: '',
+      repo_path: '',
+      created_at: 0,
+      updated_at: 0,
+      issue_count: 0,
+      open_count: 0,
+    };
+    const issue: Issue = {
+      id: 'i1',
+      project_id: 'p1',
+      number: 7,
+      identifier: 'ALP-7',
+      title: 'Add login',
+      description: 'Use OAuth',
+      status: 'todo',
+      priority: 'high',
+      assignee_agent_id: 'a1',
+      created_at: 0,
+      updated_at: 0,
+    };
+    const comments: Comment[] = Array.from({ length: 10 }, (_, index) => ({
+      id: `c${index}`,
+      issue_id: 'i1',
+      author_type: 'user',
+      author_id: null,
+      author_name: 'You',
+      body: `comment ${index}`,
+      created_at: index,
+    }));
+    const prompt = buildIssuePrompt({ issue, project, comments, agent: agent(), cwd: '/repo/alpha' });
+    expect(prompt).toContain('Alpha');
+    expect(prompt).toContain('ALP-7: Add login');
+    expect(prompt).toContain('Use OAuth');
+    expect(prompt).toContain('/repo/alpha');
+    expect(prompt).toContain('comment 9');
+    expect(prompt).not.toContain('comment 1\n');
+    expect(prompt).toContain('non-interactively');
+  });
+});

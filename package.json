@@ -6,7 +6,7 @@
     "test": "cd daemon && bun test",
     "typecheck": "cd daemon && bunx tsc --noEmit && cd ../app && bunx tsc --noEmit",
     "dev:daemon": "cd daemon && bun run src/main.ts",
-    "dev:app": "cd app && bunx tauri dev",
+    "dev:app": "bash scripts/dev.sh",
     "build:daemon": "cd daemon && bun run build",
     "build:app": "bash scripts/build.sh",
     "build:mac-x64": "bash scripts/build.sh x86_64-apple-darwin",

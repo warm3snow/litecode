@@ -1,0 +1,85 @@
+import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
+
+interface ModalProps {
+  title: string;
+  eyebrow?: string;
+  onClose: () => void;
+  children: ReactNode;
+  width?: number;
+  footer?: ReactNode;
+}
+
+export function ConfirmModal({
+  title,
+  message,
+  confirmLabel = '确认删除',
+  onConfirm,
+  onCancel,
+  busy = false,
+}: {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  busy?: boolean;
+}) {
+  return (
+    <Modal
+      title={title}
+      eyebrow="PLEASE CONFIRM"
+      onClose={onCancel}
+      width={440}
+      footer={
+        <>
+          <button className="btn ghost" onClick={onCancel} type="button" disabled={busy}>
+            取消
+          </button>
+          <button className="btn danger" onClick={onConfirm} type="button" disabled={busy}>
+            {busy ? '处理中…' : confirmLabel}
+          </button>
+        </>
+      }
+    >
+      <p className="confirm-text">{message}</p>
+    </Modal>
+  );
+}
+
+export function Modal({ title, eyebrow, onClose, children, width = 560, footer }: ModalProps) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="modal-backdrop" onMouseDown={onClose} role="presentation">
+      <div
+        className="modal-panel"
+        style={{ width: `min(${width}px, calc(100vw - 40px))` }}
+        onMouseDown={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <header className="modal-head">
+          <div>
+            {eyebrow && <div className="eyebrow">{eyebrow}</div>}
+            <h2>{title}</h2>
+          </div>
+          <button className="icon-btn" onClick={onClose} aria-label="关闭">
+            <X size={17} />
+          </button>
+        </header>
+        <div className="modal-body">{children}</div>
+        {footer && <footer className="modal-foot">{footer}</footer>}
+      </div>
+    </div>,
+    document.body,
+  );
+}

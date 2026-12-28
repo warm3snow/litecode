@@ -1,0 +1,155 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use rand::RngCore;
+use serde::{Deserialize, Serialize};
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DaemonInfo {
+    url: String,
+    ws_url: String,
+    port: u16,
+    token: String,
+    version: String,
+    data_dir: String,
+}
+
+#[derive(Default)]
+struct DaemonState {
+    info: Mutex<Option<DaemonInfo>>,
+    child: Mutex<Option<Child>>,
+}
+
+fn random_token() -> String {
+    let mut bytes = [0u8; 24];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    bytes.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+fn dev_daemon_command() -> Command {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut cmd = Command::new("bun");
+    cmd.arg("run").arg("daemon/src/main.ts").current_dir(repo);
+    cmd
+}
+
+fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
+    let resource_dir = app.path().resource_dir().ok();
+    let daemon_name = if cfg!(windows) {
+        "litecode-daemon.exe"
+    } else {
+        "litecode-daemon"
+    };
+    let packaged = resource_dir
+        .as_ref()
+        .map(|dir| dir.join("bin").join(daemon_name))
+        .filter(|path| path.exists());
+
+    let override_bin = std::env::var("LITECODE_DAEMON_BIN")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from);
+
+    let mut cmd = if let Some(bin) = override_bin {
+        Command::new(bin)
+    } else if cfg!(debug_assertions) {
+        // In development always run the TypeScript source so daemon changes apply immediately.
+        dev_daemon_command()
+    } else if let Some(bin) = packaged {
+        Command::new(bin)
+    } else {
+        dev_daemon_command()
+    };
+
+    cmd.env("LITECODE_TOKEN", token)
+        .env("LITECODE_PORT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+
+    let mut child = cmd.spawn().map_err(|e| format!("无法启动本地 daemon: {e}"))?;
+
+    if let Some(stdout) = child.stdout.take() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines().map_while(Result::ok) {
+                if let Some(rest) = line.strip_prefix("LITECODE_READY=") {
+                    match serde_json::from_str::<DaemonInfo>(rest.trim()) {
+                        Ok(info) => {
+                            if let Ok(mut guard) = handle.state::<DaemonState>().info.lock() {
+                                *guard = Some(info.clone());
+                            }
+                            let _ = handle.emit("daemon-ready", info);
+                        }
+                        Err(err) => eprintln!("[litecode] invalid daemon ready line: {err}"),
+                    }
+                }
+            }
+            let _ = handle.emit("daemon-exit", ());
+        });
+    }
+
+    Ok(child)
+}
+
+#[tauri::command]
+fn daemon_info(state: State<'_, DaemonState>) -> Option<DaemonInfo> {
+    state.info.lock().ok().and_then(|guard| guard.clone())
+}
+
+#[tauri::command]
+fn open_path(path: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    if !target.exists() {
+        return Err(format!("路径不存在: {path}"));
+    }
+    let spawned = if cfg!(target_os = "macos") {
+        Command::new("open").arg(&target).spawn()
+    } else if cfg!(target_os = "windows") {
+        Command::new("explorer").arg(&target).spawn()
+    } else {
+        Command::new("xdg-open").arg(&target).spawn()
+    };
+    spawned.map(|_| ()).map_err(|e| format!("无法打开路径: {e}"))
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(DaemonState::default())
+        .invoke_handler(tauri::generate_handler![daemon_info, open_path])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let token = random_token();
+            match spawn_daemon(&handle, &token) {
+                Ok(child) => {
+                    if let Ok(mut guard) = app.state::<DaemonState>().child.lock() {
+                        *guard = Some(child);
+                    }
+                }
+                Err(err) => {
+                    eprintln!("[litecode] {err}");
+                    let _ = handle.emit("daemon-error", err);
+                }
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building Litecode")
+        .run(|app_handle, event| {
+            if let RunEvent::Exit = event {
+                if let Ok(mut guard) = app_handle.state::<DaemonState>().child.lock() {
+                    if let Some(mut child) = guard.take() {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                }
+            }
+        });
+}
