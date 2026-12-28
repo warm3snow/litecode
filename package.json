@@ -1,0 +1,15 @@
+{
+  "name": "litecode",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "cd daemon && bun test",
+    "typecheck": "cd daemon && bunx tsc --noEmit && cd ../app && bunx tsc --noEmit",
+    "dev:daemon": "cd daemon && bun run src/main.ts",
+    "dev:app": "cd app && bunx tauri dev",
+    "build:daemon": "cd daemon && bun run build",
+    "build:app": "bash scripts/build.sh",
+    "build:mac-x64": "bash scripts/build.sh x86_64-apple-darwin",
+    "build:mac-arm64": "bash scripts/build.sh aarch64-apple-darwin"
+  }
+}

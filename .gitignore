@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+.DS_Store
+*.log
+.env
+app/src-tauri/gen/
+app/src-tauri/resources/bin/*
+!app/src-tauri/resources/bin/.gitkeep
+app/src-tauri/target/
+release/
+daemon/dist/
