@@ -578,16 +578,17 @@ export default function App() {
         }}
         agents={agents}
         providers={providers}
+        skills={skills}
         agentFilter={agentFilter}
         onAgentFilter={setAgentFilter}
         onNewAgent={() => setModal({ kind: 'new-agent' })}
+        onManageSkills={() => setModal({ kind: 'skills' })}
         connected={connected}
         version={daemonInfo?.version ?? bootstrap?.version ?? ''}
         dataDir={daemonInfo?.dataDir ?? ''}
         onOpenDataDir={() => {
           if (daemonInfo?.dataDir) void openLocalPath(daemonInfo.dataDir).catch((err) => toastError(err));
         }}
-        onNewProject={() => setModal({ kind: 'new-project' })}
       />
 
       <main className={`main ${issueDetail ? 'main-detail' : ''}`}>
@@ -717,7 +718,6 @@ export default function App() {
             filter={agentFilter}
             onFilterChange={setAgentFilter}
             onNew={() => setModal({ kind: 'new-agent' })}
-            onManageSkills={() => setModal({ kind: 'skills' })}
             onEdit={(agent) => setModal({ kind: 'edit-agent', agent })}
             onDelete={(agent) => setModal({ kind: 'confirm-delete-agent', agent })}
             onOpenIssue={(id) => void openIssue(id)}

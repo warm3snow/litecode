@@ -10,7 +10,6 @@ interface AgentsViewProps {
   filter: AgentFilter;
   onFilterChange: (filter: AgentFilter) => void;
   onNew: () => void;
-  onManageSkills: () => void;
   onEdit: (agent: Agent) => void;
   onDelete: (agent: Agent) => void;
   onOpenIssue: (id: string) => void;
@@ -23,7 +22,6 @@ export function AgentsView({
   filter,
   onFilterChange,
   onNew,
-  onManageSkills,
   onEdit,
   onDelete,
   onOpenIssue,
@@ -51,9 +49,6 @@ export function AgentsView({
             <Activity size={15} />
             <span>{installedCount} Agent Runtime{installedCount === 1 ? '' : 's'} ready</span>
           </div>
-          <button className="btn ghost" onClick={onManageSkills} type="button">
-            <Sparkles size={15} /> Skills Library
-          </button>
           <button className="btn primary" onClick={onNew} type="button">
             <Plus size={16} /> New Agent
           </button>

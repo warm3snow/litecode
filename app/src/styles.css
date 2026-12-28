@@ -4039,3 +4039,8 @@ select:focus-visible {
 .dependency-body .skill-picker-list {
   max-height: 200px;
 }
+
+.side-skills-section {
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}

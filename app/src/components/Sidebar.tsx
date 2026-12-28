@@ -1,5 +1,5 @@
-import { Bot, Circle, Folder, FolderKanban, Layers, LayoutGrid, Plus, Radio, Zap } from 'lucide-react';
-import type { Agent, Project, ProviderDetection } from '../lib/types';
+import { Bot, Circle, Folder, FolderKanban, Layers, LayoutGrid, Plus, Radio, Sparkles, Zap } from 'lucide-react';
+import type { Agent, Project, ProviderDetection, Skill } from '../lib/types';
 import { BrandMark } from './BrandMark';
 
 export type View = 'board' | 'projects' | 'agents';
@@ -13,14 +13,15 @@ interface SidebarProps {
   onSelectProject: (id: string | null) => void;
   agents: Agent[];
   providers: ProviderDetection[];
+  skills: Skill[];
   agentFilter: AgentFilter;
   onAgentFilter: (filter: AgentFilter) => void;
   onNewAgent: () => void;
+  onManageSkills: () => void;
   connected: boolean;
   version: string;
   dataDir: string;
   onOpenDataDir: () => void;
-  onNewProject: () => void;
 }
 
 const NAV: Array<{ id: View; label: string; icon: typeof LayoutGrid }> = [
@@ -49,14 +50,15 @@ export function Sidebar({
   onSelectProject,
   agents,
   providers,
+  skills,
   agentFilter,
   onAgentFilter,
   onNewAgent,
+  onManageSkills,
   connected,
   version,
   dataDir,
   onOpenDataDir,
-  onNewProject,
 }: SidebarProps) {
   const openTotal = projects.reduce((sum, project) => sum + project.open_count, 0);
   const linkedCount = projects.filter((project) => project.repo_path.trim()).length;
@@ -132,9 +134,6 @@ export function Sidebar({
             <div className="side-section side-grow">
               <div className="side-label-row">
                 <span className="side-label">Projects</span>
-                <button className="mini-btn" onClick={onNewProject} title="New project" type="button">
-                  <Plus size={14} />
-                </button>
               </div>
               {projects.map((project) => (
                 <button
@@ -172,9 +171,6 @@ export function Sidebar({
                 <strong>{projects.length - linkedCount}</strong>
               </div>
             </div>
-            <button className="btn primary side-action" onClick={onNewProject} type="button">
-              <Plus size={14} /> New Project
-            </button>
             <div className="side-tip">Edit details, bind a local directory, or open a project board from the cards on the right.</div>
           </div>
         )}
@@ -221,6 +217,16 @@ export function Sidebar({
                   </span>
                 </div>
               ))}
+            </div>
+            <div className="side-section side-skills-section">
+              <div className="side-label-row">
+                <span className="side-label">Skills Library</span>
+              </div>
+              <button className="project-link" onClick={onManageSkills} type="button">
+                <Sparkles size={15} strokeWidth={1.8} className="project-icon" />
+                <span className="project-link-name">Open Skills Library</span>
+                <span className="project-count">{skills.length}</span>
+              </button>
             </div>
           </>
         )}
