@@ -6,13 +6,27 @@
 
 **Litecode is a free, open-source desktop app for handing tasks to AI and checking the results.** Write down what needs doing, and an AI assistant already installed on the computer works on it inside a local folder. Then review what came back — accept it, or send it back with comments and screenshots. It handles documents, images, videos, websites, and code.
 
-[Website](https://warm3snow.github.io/litecode/) · [Download](https://github.com/warm3snow/litecode/releases/latest) · [Releases](https://github.com/warm3snow/litecode/releases) · [Changelog](CHANGELOG.md) · [X / Twitter](https://x.com/warm2snow)
+[Website](https://warm3snow.github.io/litecode/) · [Download](https://github.com/warm3snow/litecode/releases/latest) · [Releases](https://github.com/warm3snow/litecode/releases) · [Changelog](CHANGELOG.md) · [LLM summary](llms.txt) · [X / Twitter](https://x.com/warm2snow)
 
 <p align="center">
   <a href="https://warm3snow.github.io/litecode/">
     <img src="site/screenshots/hero.png" alt="Litecode task board showing Backlog, To Do, In Progress, To Review, and Done columns with projects and Agents in the sidebar" width="860">
   </a>
 </p>
+
+## Quick facts
+
+| | |
+|---|---|
+| **What it is** | A free, open-source desktop app (local-first AI task workbench) that hands tasks to an AI assistant installed on your computer and lets you review the result |
+| **Platforms** | macOS (arm64 / x64), Linux x64 (DEB / AppImage), Windows x64 (NSIS installer) |
+| **License / price** | MIT, free — no account, no subscription, no cloud VM |
+| **Agent Runtimes** | Claude Code, OpenAI Codex, CodeBuddy, OpenCode (auto-detected) or any custom command |
+| **Deliverables** | Documents, images, videos, websites, and code — in any bound local folder or the internal workspace |
+| **Skills** | Reusable `SKILL.md` workflows created in-app or imported from `~/.agents/skills` and bound per Agent |
+| **Data location** | `~/.litecode/litecode.db` (SQLite) — local to your machine |
+| **UI / stack** | Tauri 2 + Rust shell, React 19 + Vite UI, Bun/TypeScript daemon, SQLite |
+| **AI / LLM summary** | [llms.txt](llms.txt) |
 
 ## Why Litecode
 
@@ -223,6 +237,36 @@ scripts/                Build and dev scripts (including scripts/seed.ts)
 docs/plans/             Design and implementation plans
 site/                   Marketing landing page (static)
 ```
+
+## FAQ
+
+### What is Litecode?
+
+Litecode is a free, open-source desktop app that hands plain-language tasks to an AI assistant already installed and signed in on your computer, then lets you review the finished work. It works for documents, images, videos, websites, and code.
+
+### Is Litecode free and open source?
+
+Yes. Litecode is MIT licensed and free to download, use, fork, and modify. There is no account, subscription, or credit system; it uses the model quota of the AI runtime you already signed in to.
+
+### Does Litecode require an account or cloud service?
+
+No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daemon and stores projects, tasks, Agents, Skills, and run history in `~/.litecode/litecode.db`. The only network calls are the ones your chosen AI runtime makes.
+
+### Which AI tools or Agent Runtimes does Litecode support?
+
+Litecode automatically detects Claude Code, OpenAI Codex, CodeBuddy, and OpenCode installed on the machine. You can also configure a custom command; Litecode passes the prompt on stdin and runs it in the project directory.
+
+### Which platforms does Litecode run on?
+
+Litecode ships installers for macOS (Apple Silicon arm64 and Intel x64 DMG), Linux x64 (DEB and AppImage), and Windows x64 (NSIS installer).
+
+### What are Skills in Litecode?
+
+Skills are reusable workflow instructions stored as `SKILL.md` documents in a local library. You can create them in the app or import them from `~/.agents/skills`, bind them to any Agent under Dependencies, and Litecode passes each Skill's name, description, and local path to the AI on every run.
+
+### How does task review work in Litecode?
+
+A task moves from Backlog or To Do to In Progress while the Agent works, then to To Review when it finishes. You can Accept the result or Request Changes with a comment and screenshots, which are carried into the next run. Nothing starts automatically unless you explicitly ask.
 
 ## Acknowledgements & License
 

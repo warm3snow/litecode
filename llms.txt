@@ -1,0 +1,52 @@
+# Litecode
+
+> Litecode is a free, open-source desktop app that hands plain-language tasks to an AI assistant already installed and signed in on your computer, then lets you review the finished work. It works for documents, images, videos, websites, and code.
+
+Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There is no account, no subscription, no cloud VM, and no vendor agent SDK. It is MIT licensed. Projects, tasks, Agents, Skills, and run history stay in `~/.litecode/litecode.db` on your machine; the only network calls are the ones your chosen AI runtime makes.
+
+## Key facts
+
+- **Category:** local-first desktop AI task workbench.
+- **Platforms:** macOS (arm64 and x64 DMG), Linux x64 (DEB and AppImage), Windows x64 (NSIS installer).
+- **Price:** free and open source, MIT license.
+- **Account required:** none.
+- **AI tools (Agent Runtimes):** Claude Code, OpenAI Codex, CodeBuddy, and OpenCode are auto-detected; a custom command is also supported (prompt on stdin, project directory as cwd).
+- **Core capabilities:** task board (Backlog / To Do / In Progress / To Review / Done), full task page, comments with pasted screenshots, run history with live logs, Projects bound to local folders or an internal workspace, Skills library imported from `~/.agents/skills`, and a per-file Git changes panel for bound repositories.
+- **Review model:** an Agent's result waits in To Review. Accept it to close the task, or request changes with a comment and screenshots carried into the next run. Runs never start implicitly.
+- **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, internal workspace under `~/.litecode/workspaces/`.
+- **Current version:** 0.1.0.
+- **License:** MIT.
+
+## Primary links
+
+- [Website](https://warm3snow.github.io/litecode/): features, workflow, Agent Runtimes, Skills, FAQ, and downloads.
+- [Landing site source](https://github.com/warm3snow/litecode/tree/master/site): static HTML, screenshots, OG image, robots.txt, sitemap.xml.
+- [GitHub repository](https://github.com/warm3snow/litecode): source code, issues, and MIT license.
+- [Latest release and downloads](https://github.com/warm3snow/litecode/releases/latest): installers for macOS, Linux, and Windows.
+- [README](https://github.com/warm3snow/litecode/blob/master/README.md): overview, install steps, architecture, API summary, and seed data.
+- [Changelog](https://github.com/warm3snow/litecode/blob/master/CHANGELOG.md): release notes.
+- [State machine design](https://github.com/warm3snow/litecode/blob/master/docs/plans/2026-12-28-litecode-state-machine.md): task and run lifecycle rules.
+- [X / Twitter](https://x.com/warm2snow): project updates.
+
+## How Litecode works
+
+1. Create a project pointing at any local folder (or use the built-in workspace).
+2. Create an Agent: choose an Agent Runtime and optionally bind Skills under Dependencies.
+3. Write a task, assign the Agent, and click Start Agent when ready.
+4. Watch live logs, review the result and changed files, then accept it or request changes with screenshots.
+
+## Skills
+
+Skills are reusable workflow instructions stored as `SKILL.md` documents in a local library. Create them in the app or import them from the shared `~/.agents/skills` folder. Bound Skills are written to a temporary per-run directory and referenced in the prompt by name, description, and local path; they never modify the project repository.
+
+## Install summary
+
+1. Download the package for your platform from [GitHub Releases](https://github.com/warm3snow/litecode/releases/latest).
+2. On macOS, open the DMG and drag Litecode into Applications (ad-hoc signed; right-click → Open if Gatekeeper asks).
+3. Install and sign in to at least one AI runtime, such as `claude`, `codex`, `codebuddy`, or `opencode`.
+4. Create a project, create an Agent, and add your first task.
+
+## Optional
+
+- [Site source](https://github.com/warm3snow/litecode/tree/master/site): static website, screenshots, and OG image.
+- [License](https://github.com/warm3snow/litecode/blob/master/LICENSE): MIT.
