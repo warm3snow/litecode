@@ -587,7 +587,6 @@ export default function App() {
           if (view !== 'board') setView('board');
         }}
         agents={agents}
-        providers={providers}
         skills={skills}
         projectFilter={projectFilter}
         onProjectFilterChange={setProjectFilter}

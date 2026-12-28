@@ -1,5 +1,5 @@
 import { Bot, Circle, Folder, FolderKanban, Layers, LayoutGrid, Plus, Radio, Sparkles, Zap } from 'lucide-react';
-import type { Agent, Project, ProviderDetection, Skill } from '../lib/types';
+import type { Agent, Project, Skill } from '../lib/types';
 import { BrandMark } from './BrandMark';
 
 export type View = 'board' | 'projects' | 'agents';
@@ -13,7 +13,6 @@ interface SidebarProps {
   selectedProjectId: string | null;
   onSelectProject: (id: string | null) => void;
   agents: Agent[];
-  providers: ProviderDetection[];
   skills: Skill[];
   projectFilter: ProjectFilter;
   onProjectFilterChange: (filter: ProjectFilter) => void;
@@ -53,7 +52,6 @@ export function Sidebar({
   selectedProjectId,
   onSelectProject,
   agents,
-  providers,
   skills,
   projectFilter,
   onProjectFilterChange,
@@ -231,24 +229,7 @@ export function Sidebar({
                 );
               })}
             </div>
-            <div className="side-section side-grow">
-              <div className="side-label-row">
-                <span className="side-label">Agent Runtime</span>
-              </div>
-              {providers.map((provider) => (
-                <div
-                  key={provider.id}
-                  className={`side-runtime-row ${provider.installed ? '' : 'missing'}`}
-                  title={provider.path ?? provider.installHint}
-                >
-                  <span className={`status-dot ${provider.installed ? 'online' : 'offline'}`} />
-                  <span className="side-runtime-name">{provider.displayName}</span>
-                  <span className="side-runtime-meta">
-                    {provider.installed ? (provider.version ? `v${provider.version}` : 'Configurable') : 'Not installed'}
-                  </span>
-                </div>
-              ))}
-            </div>
+            <div className="side-grow" />
             <div className="side-section side-skills-section">
               <div className="side-label-row">
                 <span className="side-label">Skills Library</span>
