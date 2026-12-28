@@ -1,8 +1,10 @@
 import { ArrowRight, FolderGit2, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { Project } from '../lib/types';
+import type { ProjectFilter } from './Sidebar';
 
 interface ProjectsViewProps {
   projects: Project[];
+  filter: ProjectFilter;
   onNew: () => void;
   onEdit: (project: Project) => void;
   onDelete: (project: Project) => void;
@@ -10,7 +12,13 @@ interface ProjectsViewProps {
   onOpenPath: (path: string) => void;
 }
 
-export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, onOpenPath }: ProjectsViewProps) {
+export function ProjectsView({ projects, filter, onNew, onEdit, onDelete, onOpenBoard, onOpenPath }: ProjectsViewProps) {
+  const visibleProjects = projects.filter((project) => {
+    if (filter === 'bound') return Boolean(project.repo_path.trim());
+    if (filter === 'workspace') return !project.repo_path.trim();
+    return true;
+  });
+  const filterLabel = filter === 'bound' ? 'Bound directories' : filter === 'workspace' ? 'Internal workspace' : 'All projects';
   return (
     <div className="view projects-view">
       <header className="page-head">
@@ -34,9 +42,17 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
           <h3>No projects yet</h3>
           <p>Create your first project and point it at a local directory — Agents will work right there.</p>
         </div>
+      ) : visibleProjects.length === 0 ? (
+        <div className="empty-panel">
+          <div className="empty-glyph">
+            <FolderGit2 size={34} strokeWidth={1.4} />
+          </div>
+          <h3>No projects in {filterLabel}</h3>
+          <p>Switch to All projects in the sidebar to see everything.</p>
+        </div>
       ) : (
         <div className="project-grid">
-          {projects.map((project, index) => {
+          {visibleProjects.map((project, index) => {
             const done = Math.max(0, project.issue_count - project.open_count);
             const progress = project.issue_count ? Math.round((done / project.issue_count) * 100) : 0;
             return (
