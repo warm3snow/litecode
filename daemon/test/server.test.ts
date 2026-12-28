@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { EventBus } from '../src/bus';
 import { Runner, type RunnerEvent } from '../src/runner';
 import { startServer, type ServerHandle } from '../src/server';
@@ -10,14 +13,19 @@ let store: Store;
 let bus: EventBus<RunnerEvent>;
 let runner: Runner;
 let server: ServerHandle;
+let tmp: string;
+let script: string;
 
 beforeEach(() => {
-  store = new Store(':memory:');
+  tmp = mkdtempSync(join(tmpdir(), 'litecode-server-'));
+  script = join(tmp, 'agent.sh');
+  writeFileSync(script, '#!/bin/sh\ncat > /dev/null\necho "done"\n', { mode: 0o755 });
+  chmodSync(script, 0o755);
+  store = new Store(':memory:', { attachmentsDir: join(tmp, 'attachments') });
   bus = new EventBus<RunnerEvent>();
   runner = new Runner({
     store,
-    workspaceRoot: '/tmp/litecode-server-test-workspaces',
-    demoDelayMs: 0,
+    workspaceRoot: join(tmp, 'workspaces'),
     timeoutMs: 10_000,
     onEvent: (event) => bus.emit(event),
   });
@@ -29,6 +37,7 @@ afterEach(async () => {
   await runner.waitForIdle();
   server.stop();
   store.close();
+  rmSync(tmp, { recursive: true, force: true });
 });
 
 interface ApiResult<T = any> {
@@ -65,11 +74,11 @@ async function waitUntil(check: () => boolean, timeoutMs = 4000): Promise<void> 
 
 async function createProjectAgentIssue(overrides: Record<string, unknown> = {}) {
   const project = (await post('/api/projects', { name: 'Alpha', key: 'ALP' })).data;
-  const agent = (await post('/api/agents', { name: 'Demo', provider: 'demo' })).data;
+  const agent = (await post('/api/agents', { name: 'Builder', provider: 'custom', command: script })).data;
   const issue = (
     await post('/api/issues', {
       project_id: project.id,
-      title: 'Demo issue',
+      title: 'Test issue',
       status: 'todo',
       assignee_agent_id: agent.id,
       ...overrides,
@@ -112,7 +121,8 @@ describe('server CRUD and bootstrap', () => {
     await createProjectAgentIssue({ status: 'backlog' });
     const res = await api('/api/bootstrap');
     expect(res.status).toBe(200);
-    expect(res.data.providers.some((p: any) => p.id === 'demo' && p.installed)).toBe(true);
+    expect(res.data.providers.some((p: any) => p.id === 'custom' && p.installed)).toBe(true);
+    expect(res.data.providers.some((p: any) => p.id === 'demo')).toBe(false);
     expect(res.data.projects).toHaveLength(1);
     expect(res.data.agents).toHaveLength(1);
     expect(res.data.issues).toHaveLength(1);
@@ -125,7 +135,7 @@ describe('server CRUD and bootstrap', () => {
     expect(project.key).toBe('BET');
     expect((await post('/api/projects', { name: 'Beta', key: 'BET' })).status).toBe(400);
 
-    const agent = (await post('/api/agents', { name: 'Builder', provider: 'demo', args: ['--x'], auto_approve: true })).data;
+    const agent = (await post('/api/agents', { name: 'Builder', provider: 'claude', args: ['--x'], auto_approve: true })).data;
     expect(agent.args).toEqual(['--x']);
     expect((await post('/api/agents', { name: 'Bad', provider: 'nope' })).status).toBe(400);
 
@@ -175,7 +185,7 @@ describe('server runs and websocket events', () => {
       }
     };
 
-    const { issue, agent } = await createProjectAgentIssue();
+    const { issue, agent } = await createProjectAgentIssue({ auto_start: true });
     await waitUntil(() => received.some((m) => m.type === 'hello'));
     expect(received.find((m) => m.type === 'hello').version).toBe('0.1.0-test');
 
@@ -186,57 +196,128 @@ describe('server runs and websocket events', () => {
     const detail = (await api(`/api/issues/${issue.id}`)).data;
     expect(detail.status).toBe('in_review');
     expect(detail.assignee_agent_id).toBe(agent.id);
-    expect(detail.comments.some((c: any) => c.author_type === 'agent' && c.body.includes('完成摘要'))).toBe(true);
+    expect(detail.comments.some((c: any) => c.author_type === 'agent' && c.body.includes('done'))).toBe(true);
     expect(detail.runs).toHaveLength(1);
     expect(detail.active_run).toBeNull();
 
     const runDetail = (await api(`/api/runs/${detail.runs[0].id}`)).data;
     expect(runDetail.run.status).toBe('succeeded');
-    expect(runDetail.events.length).toBeGreaterThan(3);
+    expect(runDetail.events.length).toBeGreaterThanOrEqual(3);
     expect(runDetail.agent.id).toBe(agent.id);
     expect(received.some((m) => m.type === 'run.updated' && m.run.status === 'succeeded')).toBe(true);
-    expect(received.some((m) => m.type === 'run.event' && m.event.type === 'text')).toBe(true);
+    expect(received.some((m) => m.type === 'run.event' && m.event.type === 'log')).toBe(true);
     expect(received.some((m) => m.type === 'agent.updated')).toBe(true);
 
     ws.close();
     await Bun.sleep(20);
   });
 
-  test('auto-starts when moving an assigned backlog issue to todo, but not on plain edits', async () => {
-    const { issue } = await createProjectAgentIssue({ status: 'backlog' });
-    await Bun.sleep(30);
-    expect(store.listRuns(issue.id)).toHaveLength(0);
+  test('assigning an agent or changing status does not implicitly start a run', async () => {
+    const project = (await post('/api/projects', { name: 'Explicit', key: 'EXPL' })).data;
+    const agent = (await post('/api/agents', { name: 'Builder', provider: 'custom', command: script })).data;
+    const created = await post('/api/issues', {
+      project_id: project.id,
+      title: 'Explicit start',
+      status: 'backlog',
+    });
+    expect(created.status).toBe(201);
+    const issueId = created.data.id;
 
-    const edited = await patch(`/api/issues/${issue.id}`, { title: 'Edited title' });
-    expect(edited.status).toBe(200);
-    await Bun.sleep(30);
-    expect(store.listRuns(issue.id)).toHaveLength(0);
+    const assigned = await patch(`/api/issues/${issueId}`, { assignee_agent_id: agent.id, status: 'todo' });
+    expect(assigned.status).toBe(200);
+    await Bun.sleep(40);
+    expect(store.listRuns(issueId)).toHaveLength(0);
+    expect(store.getIssue(issueId)!.status).toBe('todo');
 
-    const moved = await patch(`/api/issues/${issue.id}`, { status: 'todo' });
-    expect(moved.status).toBe(200);
-    await waitUntil(() => store.getIssue(issue.id)!.runs.length === 1 && store.getRun(store.getIssue(issue.id)!.runs[0].id)!.status === 'succeeded');
-    expect(store.getIssue(issue.id)!.status).toBe('in_review');
+    const started = await post(`/api/issues/${issueId}/run`, {});
+    expect(started.status).toBe(201);
+    await waitUntil(() => {
+      const runs = store.listRuns(issueId);
+      return runs.length === 1 && store.getRun(runs[0].id)!.status === 'succeeded';
+    });
+    expect(store.getIssue(issueId)!.status).toBe('in_review');
   });
 
-  test('auto_start=false suppresses automatic execution', async () => {
-    const { issue } = await createProjectAgentIssue({ auto_start: false });
+  test('auto_start requires an assigned todo issue and is opt-in', async () => {
+    const appendOnly = await createProjectAgentIssue({ auto_start: false });
     await Bun.sleep(40);
-    expect(store.listRuns(issue.id)).toHaveLength(0);
-    expect(store.getIssue(issue.id)!.status).toBe('todo');
+    expect(store.listRuns(appendOnly.issue.id)).toHaveLength(0);
+    expect(store.getIssue(appendOnly.issue.id)!.status).toBe('todo');
+
+    const project = (await post('/api/projects', { name: 'Gate', key: 'GATE' })).data;
+    const backlogStart = await post('/api/issues', {
+      project_id: project.id,
+      title: 'Backlog auto start',
+      status: 'backlog',
+      assignee_agent_id: appendOnly.agent.id,
+      auto_start: true,
+    });
+    expect(backlogStart.status).toBe(400);
+    expect(backlogStart.data.error).toContain('To Do');
+
+    const unassignedStart = await post('/api/issues', {
+      project_id: project.id,
+      title: 'Unassigned auto start',
+      status: 'todo',
+      auto_start: true,
+    });
+    expect(unassignedStart.status).toBe(400);
+    expect(unassignedStart.data.error).toContain('Assign');
+  });
+
+  test('rejects illegal manual status transitions and active-run edits', async () => {
+    const { issue } = await createProjectAgentIssue({ status: 'todo', auto_start: false });
+    const toReview = await patch(`/api/issues/${issue.id}`, { status: 'in_review' });
+    expect(toReview.status).toBe(400);
+    expect(toReview.data.error).toContain('To Review');
+    const toProgress = await patch(`/api/issues/${issue.id}`, { status: 'in_progress' });
+    expect(toProgress.status).toBe(400);
+    expect(toProgress.data.error).toContain('Start an Agent run');
+    const toDone = await patch(`/api/issues/${issue.id}`, { status: 'done' });
+    expect(toDone.status).toBe(400);
+  });
+
+  test('accept and reject endpoints close the review loop', async () => {    const { issue } = await createProjectAgentIssue({ auto_start: true });
+    await waitUntil(() => {
+      const runs = store.listRuns(issue.id);
+      return runs.length === 1 && store.getRun(runs[0].id)!.status === 'succeeded';
+    });
+    expect(store.getIssue(issue.id)!.status).toBe('in_review');
+
+    const rejected = await post(`/api/issues/${issue.id}/reject`, { comment: 'Please add unit tests' });
+    expect(rejected.status).toBe(200);
+    expect(rejected.data.status).toBe('todo');
+    expect(rejected.data.comments.some((c: any) => c.author_type === 'user' && c.body.includes('Please add unit tests'))).toBe(true);
+
+    const rerun = await post(`/api/issues/${issue.id}/run`, {});
+    expect(rerun.status).toBe(201);
+    await waitUntil(() => {
+      const runs = store.listRuns(issue.id);
+      return runs.length === 2 && store.getRun(runs[0].id)!.status === 'succeeded';
+    });
+    expect(store.getIssue(issue.id)!.status).toBe('in_review');
+
+    const accepted = await post(`/api/issues/${issue.id}/accept`, {});
+    expect(accepted.status).toBe(200);
+    expect(accepted.data.status).toBe('done');
+    expect((await post(`/api/issues/${issue.id}/accept`, {})).status).toBe(400);
+    expect((await post(`/api/issues/${issue.id}/run`, {})).status).toBe(400);
   });
 
   test('manual run and cancel endpoints control an active run', async () => {
+    const slowScript = join(tmp, 'slow.sh');
+    writeFileSync(slowScript, '#!/bin/sh\necho started\nexec sleep 5\n', { mode: 0o755 });
+    chmodSync(slowScript, 0o755);
     const slowRunner = new Runner({
       store,
-      workspaceRoot: '/tmp/litecode-server-test-workspaces',
-      demoDelayMs: 80,
+      workspaceRoot: join(tmp, 'slow-workspaces'),
       timeoutMs: 10_000,
       onEvent: (event) => bus.emit(event),
     });
     const slowServer = startServer({ store, runner: slowRunner, bus, token: TOKEN, port: 0, version: '0.1.0-test' });
     try {
       const project = (await post('/api/projects', { name: 'Slow', key: 'SLOW' })).data;
-      const agent = (await post('/api/agents', { name: 'Demo', provider: 'demo' })).data;
+      const agent = (await post('/api/agents', { name: 'Slow', provider: 'custom', command: slowScript })).data;
       const issue = (await post('/api/issues', { project_id: project.id, title: 'Manual', status: 'backlog', assignee_agent_id: agent.id })).data;
 
       const started = await fetch(`${slowServer.url}/api/issues/${issue.id}/run`, {
@@ -247,6 +328,12 @@ describe('server runs and websocket events', () => {
       expect(started.status).toBe(201);
       const run = (await started.json()) as any;
       expect(['queued', 'running']).toContain(run.status);
+      await waitUntil(() => store.getRun(run.id)?.status === 'running');
+      const locked = await patch(`/api/issues/${issue.id}`, { status: 'todo' });
+      expect(locked.status).toBe(400);
+      expect(locked.data.error).toContain('running');
+      const titleEdit = await patch(`/api/issues/${issue.id}`, { title: 'Still editable' });
+      expect(titleEdit.status).toBe(200);
 
       const conflict = await fetch(`${slowServer.url}/api/issues/${issue.id}/run`, {
         method: 'POST',
@@ -281,16 +368,156 @@ describe('server runs and websocket events', () => {
 
   test('records a system comment when auto-start cannot begin', async () => {
     const project = (await post('/api/projects', { name: 'BadRepo', key: 'BAD', repo_path: '/definitely/missing/repo' })).data;
-    const agent = (await post('/api/agents', { name: 'Demo', provider: 'demo' })).data;
+    const agent = (await post('/api/agents', { name: 'Builder', provider: 'claude' })).data;
     const created = await post('/api/issues', {
       project_id: project.id,
       title: 'Bad repo issue',
       status: 'todo',
       assignee_agent_id: agent.id,
+      auto_start: true,
     });
     expect(created.status).toBe(201);
     expect(created.data.status).toBe('todo');
     expect(created.data.runs).toHaveLength(0);
-    expect(created.data.comments.some((c: any) => c.author_type === 'system' && c.body.includes('自动运行未能启动'))).toBe(true);
+    expect(created.data.comments.some((c: any) => c.author_type === 'system' && c.body.includes('Auto-run could not start'))).toBe(true);
+  });
+
+  test('uploads screenshot attachments, serves them with auth, and links them in comments and reject feedback', async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const form = new FormData();
+    form.append('file', new File([png], 'shot.png', { type: 'image/png' }));
+    const upload = await fetch(`${server.url}/api/attachments`, {
+      method: 'POST',
+      headers: { 'x-litecode-token': TOKEN },
+      body: form,
+    });
+    expect(upload.status).toBe(201);
+    const attachment = (await upload.json()) as any;
+    expect(attachment.name).toBe('shot.png');
+    expect(attachment.mime).toBe('image/png');
+
+    expect((await fetch(`${server.url}/api/attachments/${attachment.id}`)).status).toBe(401);
+    const viaHeader = await fetch(`${server.url}/api/attachments/${attachment.id}`, {
+      headers: { 'x-litecode-token': TOKEN },
+    });
+    expect(viaHeader.status).toBe(200);
+    expect(viaHeader.headers.get('content-type')).toBe('image/png');
+    expect(Array.from(new Uint8Array(await viaHeader.arrayBuffer()))).toEqual(Array.from(png));
+    const viaQuery = await fetch(`${server.url}/api/attachments/${attachment.id}?token=${TOKEN}`);
+    expect(viaQuery.status).toBe(200);
+
+    const { issue } = await createProjectAgentIssue({ auto_start: true });
+    await waitUntil(() => {
+      const runs = store.listRuns(issue.id);
+      return runs.length === 1 && store.getRun(runs[0].id)!.status === 'succeeded';
+    });
+    expect(store.getIssue(issue.id)!.status).toBe('in_review');
+
+    const rejected = await post(`/api/issues/${issue.id}/reject`, {
+      comment: 'Adjust as shown in the screenshot',
+      attachment_ids: [attachment.id],
+    });
+    expect(rejected.status).toBe(200);
+    expect(rejected.data.status).toBe('todo');
+    const feedback = rejected.data.comments.filter((c: any) => c.author_type === 'user').pop();
+    expect(feedback.body).toContain('Adjust as shown in the screenshot');
+    expect(feedback.attachments.map((item: any) => item.id)).toEqual([attachment.id]);
+
+    const detail = await api(`/api/issues/${issue.id}`);
+    const stored = detail.data.comments.find((c: any) => c.id === feedback.id);
+    expect(stored.attachments[0].name).toBe('shot.png');
+  });
+
+  test('manages skills, imports local skills and binds them to agents', async () => {
+    const skill = await post('/api/skills', { name: 'helper', description: 'helps', content: '# Helper' });
+    expect(skill.status).toBe(201);
+    expect(skill.data.name).toBe('helper');
+    const duplicate = await post('/api/skills', { name: 'Helper' });
+    expect(duplicate.status).toBe(400);
+
+    const patched = await api(`/api/skills/${skill.data.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ description: 'updated' }),
+    });
+    expect(patched.status).toBe(200);
+    expect(patched.data.description).toBe('updated');
+
+    const agent = (await post('/api/agents', { name: 'Skillful', provider: 'codebuddy', skill_ids: [skill.data.id] })).data;
+    expect(agent.skills.map((item: any) => item.name)).toEqual(['helper']);
+    const updated = await api(`/api/agents/${agent.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ skill_ids: [] }),
+    });
+    expect(updated.data.skills).toEqual([]);
+
+    const home = join(tmp, 'skill-home');
+    const skillDir = join(home, '.agents', 'skills', 'local-helper');
+    mkdirSync(join(skillDir, 'scripts'), { recursive: true });
+    writeFileSync(join(skillDir, 'SKILL.md'), '---\nname: local-helper\ndescription: from disk\n---\n# Local\n');
+    writeFileSync(join(skillDir, 'scripts', 'run.sh'), 'echo ok\n');
+    const previousSkillsHome = process.env.LITECODE_SKILLS_HOME;
+    process.env.LITECODE_SKILLS_HOME = home;
+    try {
+      const local = await api('/api/skills/local');
+      expect(local.status).toBe(200);
+      const found = local.data.find((item: any) => item.name === 'local-helper');
+      expect(found).toBeTruthy();
+      expect(found.file_count).toBe(2);
+      const imported = await post('/api/skills/import', { source_path: found.source_path });
+      expect(imported.status).toBe(201);
+      expect(imported.data.name).toBe('local-helper');
+      expect(imported.data.file_count).toBe(1);
+    } finally {
+      if (previousSkillsHome === undefined) delete process.env.LITECODE_SKILLS_HOME;
+      else process.env.LITECODE_SKILLS_HOME = previousSkillsHome;
+    }
+
+    const deleted = await api(`/api/skills/${skill.data.id}`, { method: 'DELETE' });
+    expect(deleted.status).toBe(200);
+    const missing = await api(`/api/skills/${skill.data.id}`);
+    expect(missing.status).toBe(404);
+  });
+
+  test('returns git changes for projects bound to a repository', async () => {
+    const repo = join(tmp, 'repo');
+    mkdirSync(repo, { recursive: true });
+    const git = async (args: string[]) => {
+      const proc = Bun.spawn({ cmd: ['git', '-C', repo, ...args], stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
+      const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+      if (code !== 0) throw new Error(stderr);
+    };
+    await git(['init']);
+    await git(['config', 'user.email', 'test@example.com']);
+    await git(['config', 'user.name', 'Litecode Test']);
+    writeFileSync(join(repo, 'main.txt'), 'before\n');
+    await git(['add', 'main.txt']);
+    await git(['commit', '-m', 'init']);
+    writeFileSync(join(repo, 'main.txt'), 'after\n');
+    writeFileSync(join(repo, 'fresh.txt'), 'hello fresh\n');
+
+    const project = (await post('/api/projects', { name: 'Git Project', key: 'GIT', repo_path: repo })).data;
+    const changes = await api(`/api/projects/${project.id}/changes`);
+    expect(changes.status).toBe(200);
+    expect(changes.data.available).toBe(true);
+    expect(changes.data.files.some((file: any) => file.path === 'main.txt' && file.status === 'M')).toBe(true);
+    expect(changes.data.files.some((file: any) => file.path === 'fresh.txt' && file.untracked)).toBe(true);
+    const fileDiff = await api(`/api/projects/${project.id}/changes/file?path=${encodeURIComponent('main.txt')}`);
+    expect(fileDiff.status).toBe(200);
+    expect(fileDiff.data.available).toBe(true);
+    expect(fileDiff.data.diff).toContain('-before');
+    expect(fileDiff.data.diff).toContain('+after');
+    const untrackedDiff = await api(
+      `/api/projects/${project.id}/changes/file?path=${encodeURIComponent('fresh.txt')}`,
+    );
+    expect(untrackedDiff.status).toBe(200);
+    expect(untrackedDiff.data.diff).toContain('+hello fresh');
+
+    const plain = (await post('/api/projects', { name: 'Plain', key: 'PLAIN' })).data;
+    const unavailable = await api(`/api/projects/${plain.id}/changes`);
+    expect(unavailable.status).toBe(200);
+    expect(unavailable.data.available).toBe(false);
+    expect(unavailable.data.reason).toBe('not_configured');
   });
 });

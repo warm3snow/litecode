@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -14,7 +14,7 @@ interface ModalProps {
 export function ConfirmModal({
   title,
   message,
-  confirmLabel = '确认删除',
+  confirmLabel = 'Delete',
   onConfirm,
   onCancel,
   busy = false,
@@ -35,10 +35,10 @@ export function ConfirmModal({
       footer={
         <>
           <button className="btn ghost" onClick={onCancel} type="button" disabled={busy}>
-            取消
+            Cancel
           </button>
           <button className="btn danger" onClick={onConfirm} type="button" disabled={busy}>
-            {busy ? '处理中…' : confirmLabel}
+            {busy ? 'Working…' : confirmLabel}
           </button>
         </>
       }
@@ -48,13 +48,24 @@ export function ConfirmModal({
   );
 }
 
+const modalStack: symbol[] = [];
+
 export function Modal({ title, eyebrow, onClose, children, width = 560, footer }: ModalProps) {
+  const tokenRef = useRef<symbol>(Symbol('modal'));
   useEffect(() => {
+    const token = tokenRef.current;
+    modalStack.push(token);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      if (modalStack[modalStack.length - 1] !== token) return;
+      onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      const index = modalStack.lastIndexOf(token);
+      if (index >= 0) modalStack.splice(index, 1);
+    };
   }, [onClose]);
 
   return createPortal(
@@ -72,7 +83,7 @@ export function Modal({ title, eyebrow, onClose, children, width = 560, footer }
             {eyebrow && <div className="eyebrow">{eyebrow}</div>}
             <h2>{title}</h2>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
+          <button className="icon-btn" onClick={onClose} aria-label="Close">
             <X size={17} />
           </button>
         </header>

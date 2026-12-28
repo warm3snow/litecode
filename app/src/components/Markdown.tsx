@@ -117,5 +117,5 @@ export function Markdown({ text, className = '' }: { text: string; className?: s
     );
   }
 
-  return <div className={`md ${className}`}>{blocks.length ? blocks : <p className="md-p md-empty">（空）</p>}</div>;
+  return <div className={`md ${className}`}>{blocks.length ? blocks : <p className="md-p md-empty">(empty)</p>}</div>;
 }

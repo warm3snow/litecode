@@ -27,6 +27,7 @@ function agent(overrides: Partial<Agent> = {}): Agent {
     updated_at: 0,
     status: 'idle',
     current_issue_id: null,
+    skills: [],
     ...overrides,
   };
 }
@@ -45,7 +46,10 @@ describe('buildInvocation', () => {
     expect(safe.cmd).toContain('--input-format');
     expect(safe.cmd).toContain('--verbose');
     expect(safe.cmd).toContain('--permission-mode');
-    expect(safe.cmd).toContain('acceptEdits');
+    expect(safe.cmd).toContain('auto');
+    expect(safe.cmd).toContain('--permission-prompts');
+    expect(safe.cmd).toContain('none');
+    expect(safe.cmd).not.toContain('acceptEdits');
     expect(safe.cmd).not.toContain('--dangerously-skip-permissions');
     expect(safe.cmd.slice(-2)).toEqual(['--max-turns', '4']);
     expect(safe.cmd).toContain('sonnet');
@@ -56,16 +60,27 @@ describe('buildInvocation', () => {
 
     const risky = buildInvocation(agent({ auto_approve: true }), { cwd: '/tmp', prompt: 'x' });
     expect(risky.cmd).toContain('--dangerously-skip-permissions');
-    expect(risky.cmd).not.toContain('acceptEdits');
+    expect(risky.cmd).not.toContain('--permission-mode');
   });
 
-  test('codebuddy supports -y and codex supports approval flags', () => {
+  test('codebuddy uses auto mode in headless runs and -y when auto-approved', () => {
     useFakeBins();
+    const safe = buildInvocation(agent({ provider: 'codebuddy' }), { cwd: '/tmp', prompt: 'hi' });
+    expect(safe.cmd).toContain('--permission-mode');
+    expect(safe.cmd).toContain('auto');
+    expect(safe.cmd).not.toContain('acceptEdits');
+    expect(safe.cmd).not.toContain('-y');
+    expect(safe.parser).toBe('claude');
+
     const buddy = buildInvocation(agent({ provider: 'codebuddy', auto_approve: true, model: 'glm' }), { cwd: '/tmp', prompt: 'hi' });
     expect(buddy.cmd).toContain('-y');
+    expect(buddy.cmd).not.toContain('--permission-mode');
     expect(buddy.cmd).toContain('glm');
     expect(buddy.parser).toBe('claude');
+  });
 
+  test('codex supports approval flags', () => {
+    useFakeBins();
     const codex = buildInvocation(agent({ provider: 'codex', model: 'gpt-test' }), { cwd: '/repo', prompt: 'fix it' });
     expect(codex.cmd.slice(0, 4)).toEqual(['/bin/sh', 'exec', '--json', '--skip-git-repo-check']);
     expect(codex.cmd).toContain('-C');
@@ -105,21 +120,20 @@ describe('buildInvocation', () => {
     expect(custom.parser).toBe('plain');
   });
 
-  test('demo needs no executable and unknown custom commands fail clearly', () => {
-    expect(buildInvocation(agent({ provider: 'demo' }), { cwd: '/tmp', prompt: 'x' }).parser).toBe('demo');
+  test('unknown custom commands fail clearly', () => {
     expect(() =>
       buildInvocation(agent({ provider: 'custom', command: './missing-agent.sh' }), { cwd: '/tmp', prompt: 'x' }),
-    ).toThrow(/未找到自定义命令/);
-    expect(() => buildInvocation(agent({ provider: 'custom', command: '' }), { cwd: '/tmp', prompt: 'x' })).toThrow(/未配置命令/);
+    ).toThrow(/Custom command not found/);
+    expect(() => buildInvocation(agent({ provider: 'custom', command: '' }), { cwd: '/tmp', prompt: 'x' })).toThrow(/no command configured/);
   });
 });
 
 describe('detectProviders', () => {
-  test('always reports demo and custom as available and caches results', () => {
+  test('always reports custom as available and caches results', () => {
     const first = detectProviders();
     const second = detectProviders();
-    expect(first.find((p) => p.id === 'demo')?.installed).toBe(true);
     expect(first.find((p) => p.id === 'custom')?.installed).toBe(true);
+    expect(first.some((p) => (p.id as string) === 'demo')).toBe(false);
     expect(second).toBe(first);
     expect(detectProviders(true)).not.toBe(first);
   });
@@ -159,6 +173,7 @@ describe('buildIssuePrompt', () => {
       author_name: 'You',
       body: `comment ${index}`,
       created_at: index,
+      attachments: [],
     }));
     const prompt = buildIssuePrompt({ issue, project, comments, agent: agent(), cwd: '/repo/alpha' });
     expect(prompt).toContain('Alpha');
@@ -166,7 +181,59 @@ describe('buildIssuePrompt', () => {
     expect(prompt).toContain('Use OAuth');
     expect(prompt).toContain('/repo/alpha');
     expect(prompt).toContain('comment 9');
-    expect(prompt).not.toContain('comment 1\n');
+    expect(prompt).toContain('comment 1');
     expect(prompt).toContain('non-interactively');
+  });
+
+  test('includes user feedback and screenshot attachment paths from comments', () => {
+    const project: Project = {
+      id: 'p1',
+      name: 'Alpha',
+      key: 'ALP',
+      description: '',
+      repo_path: '',
+      created_at: 0,
+      updated_at: 0,
+      issue_count: 0,
+      open_count: 0,
+    };
+    const issue: Issue = {
+      id: 'i1',
+      project_id: 'p1',
+      number: 7,
+      identifier: 'ALP-7',
+      title: 'Match screenshot',
+      description: '',
+      status: 'todo',
+      priority: 'medium',
+      assignee_agent_id: 'a1',
+      created_at: 0,
+      updated_at: 0,
+    };
+    const comments: Comment[] = [
+      {
+        id: 'c1',
+        issue_id: 'i1',
+        author_type: 'user',
+        author_id: null,
+        author_name: 'You',
+        body: 'Adjust the button position as shown in the screenshot',
+        created_at: 1,
+        attachments: [
+          { id: 'att1', name: 'screen.png', mime: 'image/png', size: 123, created_at: 1 },
+        ],
+      },
+    ];
+    const prompt = buildIssuePrompt({
+      issue,
+      project,
+      comments,
+      agent: agent(),
+      cwd: '/repo/alpha',
+      attachmentPath: (id) => (id === 'att1' ? '/data/attachments/att1' : null),
+    });
+    expect(prompt).toContain('Adjust the button position as shown in the screenshot');
+    expect(prompt).toContain('screen.png');
+    expect(prompt).toContain('/data/attachments/att1');
   });
 });

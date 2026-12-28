@@ -30,11 +30,11 @@ export function ProjectModal({ project, onClose, onSubmit }: ProjectModalProps) 
 
   const submit = async () => {
     if (!name.trim()) {
-      setError('请填写项目名称');
+      setError('Please enter a project name');
       return;
     }
     if (editing && !key.trim()) {
-      setError('请填写项目标识');
+      setError('Please enter a project key');
       return;
     }
     setSaving(true);
@@ -55,17 +55,17 @@ export function ProjectModal({ project, onClose, onSubmit }: ProjectModalProps) 
 
   return (
     <Modal
-      title={editing ? '编辑项目' : '新建项目'}
-      eyebrow={editing ? 'EDIT PROJECT' : 'NEW PROJECT / 一个新的工作空间'}
+      title={editing ? 'Edit Project' : 'New Project'}
+      eyebrow={editing ? 'EDIT PROJECT' : 'NEW PROJECT / A NEW WORKSPACE'}
       onClose={onClose}
       width={560}
       footer={
         <>
           <button className="btn ghost" onClick={onClose} type="button" disabled={saving}>
-            取消
+            Cancel
           </button>
           <button className="btn primary" onClick={() => void submit()} type="button" disabled={saving}>
-            <Save size={15} /> {saving ? '保存中…' : editing ? '保存修改' : '创建项目'}
+            <Save size={15} /> {saving ? 'Saving…' : editing ? 'Save Changes' : 'Create Project'}
           </button>
         </>
       }
@@ -81,55 +81,55 @@ export function ProjectModal({ project, onClose, onSubmit }: ProjectModalProps) 
 
         <div className="form-row">
           <label className="field grow">
-            <span className="field-label">名称 / NAME</span>
+            <span className="field-label">Name</span>
             <input
               className="input input-lg"
               autoFocus
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="例如：个人博客"
+              placeholder="e.g. Personal Website"
             />
           </label>
           <label className="field key-field">
-            <span className="field-label">标识 / KEY</span>
+            <span className="field-label">Key</span>
             <input
               className="input input-lg mono-input"
               value={key}
               maxLength={6}
               onChange={(event) => setKey(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-              placeholder={editing ? 'LITE' : '自动生成'}
+              placeholder={editing ? 'LITE' : 'Auto-generated'}
             />
           </label>
         </div>
-        <div className="field-note">2-6 位大写字母或数字，用于 Issue 编号前缀（如 LITE-12）。留空会根据名称自动生成。</div>
+        <div className="field-note">2–6 uppercase letters or digits used as the task identifier prefix (e.g. LITE-12). Leave empty to generate it from the name.</div>
 
         <label className="field">
-          <span className="field-label">描述 / DESCRIPTION</span>
+          <span className="field-label">Description</span>
           <textarea
             className="textarea"
             rows={3}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="这个项目是做什么的？"
+            placeholder="What is this project about?"
           />
         </label>
 
         <label className="field">
-          <span className="field-label">代码目录 / REPOSITORY PATH</span>
+          <span className="field-label">Working Directory</span>
           <div className="input-with-btn">
             <input
               className="input mono-input"
               value={repoPath}
               onChange={(event) => setRepoPath(event.target.value)}
-              placeholder="留空则使用 Litecode 内部工作区"
+              placeholder="Leave empty to use the Litecode workspace"
             />
             <button className="btn ghost" onClick={() => void browse()} type="button">
-              <FolderOpen size={14} /> 选择
+              <FolderOpen size={14} /> Browse
             </button>
           </div>
         </label>
         <div className="field-note">
-          Agent 会在这个目录里执行命令、读写代码。填写后请确保目录存在；留空时使用 ~/.litecode/workspaces/&lt;项目 ID&gt;。
+          The Agent runs tasks and reads/writes files in this directory. Make sure the path exists; leave empty to use ~/.litecode/workspaces/&lt;project-id&gt;.
         </div>
       </form>
     </Modal>

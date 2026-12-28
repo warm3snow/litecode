@@ -1,12 +1,22 @@
 import { Database } from 'bun:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { NotFoundError, ValidationError } from './errors';
+import {
+  assertInitialIssueStatus,
+  assertIssueTransition,
+  assertRunTransition,
+  type IssueTransitionSource,
+} from './state-machine';
 import {
   ACTIVE_RUN_STATUSES,
   ISSUE_PRIORITIES,
   ISSUE_STATUSES,
   PROVIDER_IDS,
+  RUN_STATUSES,
   type Agent,
+  type Attachment,
   type Comment,
   type Issue,
   type IssueDetail,
@@ -18,23 +28,21 @@ import {
   type RunDetail,
   type RunEvent,
   type RunStatus,
+  type Skill,
+  type SkillDetail,
+  type SkillFile,
 } from './types';
 
-export class ValidationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ValidationError';
-  }
-}
-
-export class NotFoundError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'NotFoundError';
-  }
-}
+export { NotFoundError, ValidationError } from './errors';
 
 type Row = Record<string, unknown>;
+
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/bmp']);
+
+export interface StoreOptions {
+  attachmentsDir?: string;
+}
 
 function now(): number {
   return Date.now();
@@ -88,6 +96,7 @@ export interface CreateAgentInput {
   args?: string[];
   description?: string;
   auto_approve?: boolean;
+  skill_ids?: string[];
 }
 
 export interface UpdateAgentInput {
@@ -98,6 +107,20 @@ export interface UpdateAgentInput {
   args?: string[];
   description?: string;
   auto_approve?: boolean;
+  skill_ids?: string[];
+}
+
+export interface CreateSkillInput {
+  name: string;
+  description?: string;
+  content?: string;
+  files?: SkillFile[];
+}
+
+export interface UpdateSkillInput {
+  name?: string;
+  description?: string;
+  content?: string;
 }
 
 export interface CreateIssueInput {
@@ -129,6 +152,7 @@ export interface AddCommentInput {
   author_id?: string | null;
   author_name?: string;
   body: string;
+  attachment_ids?: string[];
 }
 
 const ISSUE_SELECT = `
@@ -138,20 +162,24 @@ const ISSUE_SELECT = `
 
 export class Store {
   private db: Database;
+  private attachmentsDir: string;
 
-  constructor(file: string) {
+  constructor(file: string, options: StoreOptions = {}) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
     this.db = new Database(file, { create: true });
     this.db.exec('PRAGMA foreign_keys = ON;');
     if (file !== ':memory:') this.db.exec('PRAGMA journal_mode = WAL;');
-    this.migrate();
+    this.attachmentsDir =
+      options.attachmentsDir ??
+      (file === ':memory:' ? join(tmpdir(), `litecode-attachments-${crypto.randomUUID()}`) : join(dirname(file), 'attachments'));
+    this.initSchema();
   }
 
   close(): void {
     this.db.close();
   }
 
-  private migrate(): void {
+  private initSchema(): void {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS projects (
         id TEXT PRIMARY KEY,
@@ -173,6 +201,27 @@ export class Store {
         auto_approve INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS skills (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        description TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS skill_files (
+        skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        content TEXT NOT NULL,
+        PRIMARY KEY (skill_id, path)
+      );
+      CREATE TABLE IF NOT EXISTS agent_skills (
+        agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+        skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (agent_id, skill_id)
       );
       CREATE TABLE IF NOT EXISTS issues (
         id TEXT PRIMARY KEY,
@@ -196,6 +245,19 @@ export class Store {
         body TEXT NOT NULL,
         created_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS attachments (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS comment_attachments (
+        comment_id TEXT NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+        attachment_id TEXT NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (comment_id, attachment_id)
+      );
       CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY,
         issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
@@ -217,9 +279,13 @@ export class Store {
         content TEXT NOT NULL,
         created_at INTEGER NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_agent_skills_agent ON agent_skills(agent_id);
+      CREATE INDEX IF NOT EXISTS idx_agent_skills_skill ON agent_skills(skill_id);
       CREATE INDEX IF NOT EXISTS idx_issues_project ON issues(project_id);
       CREATE INDEX IF NOT EXISTS idx_issues_status ON issues(status);
       CREATE INDEX IF NOT EXISTS idx_comments_issue ON comments(issue_id);
+      CREATE INDEX IF NOT EXISTS idx_comment_attachments_comment ON comment_attachments(comment_id);
+      CREATE INDEX IF NOT EXISTS idx_comment_attachments_attachment ON comment_attachments(attachment_id);
       CREATE INDEX IF NOT EXISTS idx_runs_issue ON runs(issue_id);
       CREATE INDEX IF NOT EXISTS idx_run_events_run ON run_events(run_id, seq);
     `);
@@ -253,7 +319,7 @@ export class Store {
   private validateKey(key: string): string {
     const clean = key.trim().toUpperCase();
     if (!/^[A-Z][A-Z0-9]{1,5}$/.test(clean)) {
-      throw new ValidationError('项目标识需为 2-6 位大写字母或数字，且以字母开头');
+      throw new ValidationError('Project key must be 2–6 uppercase letters or digits and start with a letter');
     }
     return clean;
   }
@@ -272,7 +338,7 @@ export class Store {
       }
       if (!this.keyTaken(candidate, excludeId)) return candidate;
     }
-    throw new ValidationError('无法生成唯一项目标识');
+    throw new ValidationError('Unable to generate a unique project key');
   }
 
   private keyTaken(key: string, excludeId?: string): boolean {
@@ -294,9 +360,9 @@ export class Store {
 
   createProject(input: CreateProjectInput): Project {
     const name = (input.name ?? '').trim();
-    if (!name) throw new ValidationError('项目名称不能为空');
+    if (!name) throw new ValidationError('Project name cannot be empty');
     const key = input.key ? this.validateKey(input.key) : this.uniqueKey(name);
-    if (this.keyTaken(key)) throw new ValidationError(`项目标识 ${key} 已存在`);
+    if (this.keyTaken(key)) throw new ValidationError(`Project key ${key} already exists`);
     const id = crypto.randomUUID();
     const ts = now();
     this.db
@@ -307,18 +373,18 @@ export class Store {
 
   updateProject(id: string, patch: UpdateProjectInput): Project {
     const existing = this.getProject(id);
-    if (!existing) throw new NotFoundError('项目不存在');
+    if (!existing) throw new NotFoundError('Project not found');
     const sets: string[] = [];
     const values: (string | number)[] = [];
     if (patch.name !== undefined) {
       const name = patch.name.trim();
-      if (!name) throw new ValidationError('项目名称不能为空');
+      if (!name) throw new ValidationError('Project name cannot be empty');
       sets.push('name = ?');
       values.push(name);
     }
     if (patch.key !== undefined) {
       const key = this.validateKey(patch.key);
-      if (this.keyTaken(key, id)) throw new ValidationError(`项目标识 ${key} 已存在`);
+      if (this.keyTaken(key, id)) throw new ValidationError(`Project key ${key} already exists`);
       sets.push('key = ?');
       values.push(key);
     }
@@ -338,7 +404,9 @@ export class Store {
   }
 
   deleteProject(id: string): boolean {
+    const attachmentIds = this.attachmentIdsForProject(id);
     const result = this.db.query('DELETE FROM projects WHERE id = ?').run(id);
+    if (result.changes > 0) this.pruneOrphanAttachments(attachmentIds);
     return result.changes > 0;
   }
 
@@ -359,7 +427,44 @@ export class Store {
       updated_at: asNumber(row.updated_at),
       status: currentIssue ? 'working' : 'idle',
       current_issue_id: currentIssue,
+      skills: this.agentSkills(asString(row.id)),
     };
+  }
+
+  private agentSkills(agentId: string): Agent['skills'] {
+    const rows = this.db
+      .query(
+        `SELECT s.id, s.name, s.description
+         FROM agent_skills a JOIN skills s ON s.id = a.skill_id
+         WHERE a.agent_id = ?
+         ORDER BY a.position ASC, a.created_at ASC`,
+      )
+      .all(agentId) as Row[];
+    return rows.map((row) => ({
+      id: asString(row.id),
+      name: asString(row.name),
+      description: asString(row.description),
+    }));
+  }
+
+  private validateSkillIds(ids: string[]): string[] {
+    if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) {
+      throw new ValidationError('skill_ids must be an array of strings');
+    }
+    const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+    for (const id of unique) {
+      if (!this.getSkill(id)) throw new ValidationError(`Skill not found: ${id}`);
+    }
+    return unique;
+  }
+
+  private replaceAgentSkills(agentId: string, skillIds: string[]): void {
+    this.db.query('DELETE FROM agent_skills WHERE agent_id = ?').run(agentId);
+    const ts = now();
+    const insert = this.db.query(
+      'INSERT INTO agent_skills (agent_id, skill_id, position, created_at) VALUES (?, ?, ?, ?)',
+    );
+    skillIds.forEach((skillId, index) => insert.run(agentId, skillId, index, ts));
   }
 
   private agentSelect(where = ''): string {
@@ -373,19 +478,22 @@ export class Store {
 
   private validateAgentFields(input: CreateAgentInput | UpdateAgentInput, partial: boolean): void {
     if (!partial || input.name !== undefined) {
-      if (!(input.name ?? '').trim()) throw new ValidationError('Agent 名称不能为空');
+      if (!(input.name ?? '').trim()) throw new ValidationError('Agent name cannot be empty');
     }
     if (!partial || input.provider !== undefined) {
       const provider = (input.provider ?? '').trim();
       if (!(PROVIDER_IDS as readonly string[]).includes(provider)) {
-        throw new ValidationError(`不支持的 Provider: ${provider || '(空)'}`);
+        throw new ValidationError(`Unsupported Provider: ${provider || '(empty)'}`);
       }
       if (provider === 'custom' && partial && input.command !== undefined && !input.command.trim()) {
-        throw new ValidationError('自定义 Provider 需要填写命令');
+        throw new ValidationError('Custom Provider requires a command');
       }
     }
     if (input.args !== undefined && (!Array.isArray(input.args) || input.args.some((x) => typeof x !== 'string'))) {
-      throw new ValidationError('Agent 参数必须是字符串数组');
+      throw new ValidationError('Agent args must be an array of strings');
+    }
+    if (input.skill_ids !== undefined && (!Array.isArray(input.skill_ids) || input.skill_ids.some((x) => typeof x !== 'string'))) {
+      throw new ValidationError('skill_ids must be an array of strings');
     }
   }
 
@@ -403,7 +511,8 @@ export class Store {
     this.validateAgentFields(input, false);
     const provider = input.provider.trim() as ProviderId;
     const command = (input.command ?? '').trim();
-    if (provider === 'custom' && !command) throw new ValidationError('自定义 Provider 需要填写命令');
+    if (provider === 'custom' && !command) throw new ValidationError('Custom Provider requires a command');
+    const skillIds = input.skill_ids !== undefined ? this.validateSkillIds(input.skill_ids) : [];
     const id = crypto.randomUUID();
     const ts = now();
     this.db
@@ -423,13 +532,15 @@ export class Store {
         ts,
         ts,
       );
+    if (skillIds.length > 0) this.replaceAgentSkills(id, skillIds);
     return this.getAgent(id)!;
   }
 
   updateAgent(id: string, patch: UpdateAgentInput): Agent {
     const existing = this.getAgent(id);
-    if (!existing) throw new NotFoundError('Agent 不存在');
+    if (!existing) throw new NotFoundError('Agent not found');
     this.validateAgentFields(patch, true);
+    const skillIds = patch.skill_ids !== undefined ? this.validateSkillIds(patch.skill_ids) : undefined;
     const sets: string[] = [];
     const values: (string | number | null)[] = [];
     if (patch.name !== undefined) {
@@ -460,13 +571,15 @@ export class Store {
       sets.push('auto_approve = ?');
       values.push(patch.auto_approve ? 1 : 0);
     }
-    if (!sets.length) return existing;
     const nextProvider = (patch.provider ?? existing.provider) as ProviderId;
     const nextCommand = (patch.command ?? existing.command).trim();
-    if (nextProvider === 'custom' && !nextCommand) throw new ValidationError('自定义 Provider 需要填写命令');
-    sets.push('updated_at = ?');
-    values.push(now(), id);
-    this.db.query(`UPDATE agents SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+    if (nextProvider === 'custom' && !nextCommand) throw new ValidationError('Custom Provider requires a command');
+    if (sets.length > 0) {
+      sets.push('updated_at = ?');
+      values.push(now(), id);
+      this.db.query(`UPDATE agents SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+    }
+    if (skillIds !== undefined) this.replaceAgentSkills(id, skillIds);
     return this.getAgent(id)!;
   }
 
@@ -475,20 +588,122 @@ export class Store {
     return result.changes > 0;
   }
 
+  /* ---------------- skills ---------------- */
+
+  private skillRow(row: Row): Skill {
+    return {
+      id: asString(row.id),
+      name: asString(row.name),
+      description: asString(row.description),
+      content: asString(row.content),
+      file_count: asNumber(row.file_count),
+      created_at: asNumber(row.created_at),
+      updated_at: asNumber(row.updated_at),
+    };
+  }
+
+  private skillSelect(where = ''): string {
+    return `
+      SELECT s.*, (SELECT COUNT(*) FROM skill_files f WHERE f.skill_id = s.id) AS file_count
+      FROM skills s ${where}
+    `;
+  }
+
+  private validateSkillName(name: string, excludeId?: string): string {
+    const trimmed = name.trim();
+    if (!trimmed) throw new ValidationError('Skill name cannot be empty');
+    if (trimmed.length > 120) throw new ValidationError('Skill name cannot exceed 120 characters');
+    const duplicate = this.db
+      .query('SELECT id FROM skills WHERE lower(name) = lower(?) AND id != ?')
+      .get(trimmed, excludeId ?? '') as Row | null;
+    if (duplicate) throw new ValidationError(`A Skill with this name already exists: ${trimmed}`);
+    return trimmed;
+  }
+
+  listSkills(): Skill[] {
+    const rows = this.db.query(`${this.skillSelect()} ORDER BY s.created_at ASC, s.rowid ASC`).all() as Row[];
+    return rows.map((row) => this.skillRow(row));
+  }
+
+  getSkill(id: string): SkillDetail | null {
+    const row = this.db.query(this.skillSelect('WHERE s.id = ?')).get(id) as Row | null;
+    if (!row) return null;
+    const files = this.db
+      .query('SELECT path, content FROM skill_files WHERE skill_id = ? ORDER BY path ASC')
+      .all(id) as Row[];
+    return {
+      ...this.skillRow(row),
+      files: files.map((file) => ({ path: asString(file.path), content: asString(file.content) })),
+    };
+  }
+
+  createSkill(input: CreateSkillInput): SkillDetail {
+    const name = this.validateSkillName(input.name);
+    const id = crypto.randomUUID();
+    const ts = now();
+    this.db
+      .query('INSERT INTO skills (id, name, description, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(id, name, (input.description ?? '').trim(), input.content ?? '', ts, ts);
+    if (input.files && input.files.length > 0) {
+      const insertFile = this.db.query('INSERT OR REPLACE INTO skill_files (skill_id, path, content) VALUES (?, ?, ?)');
+      for (const file of input.files) {
+        if (!file.path.trim()) continue;
+        insertFile.run(id, file.path, file.content);
+      }
+    }
+    return this.getSkill(id)!;
+  }
+
+  updateSkill(id: string, patch: UpdateSkillInput): SkillDetail {
+    const existing = this.getSkill(id);
+    if (!existing) throw new NotFoundError('Skill not found');
+    const sets: string[] = [];
+    const values: (string | number)[] = [];
+    if (patch.name !== undefined) {
+      sets.push('name = ?');
+      values.push(this.validateSkillName(patch.name, id));
+    }
+    if (patch.description !== undefined) {
+      sets.push('description = ?');
+      values.push(patch.description.trim());
+    }
+    if (patch.content !== undefined) {
+      sets.push('content = ?');
+      values.push(patch.content);
+    }
+    if (!sets.length) return existing;
+    sets.push('updated_at = ?');
+    values.push(now(), id);
+    this.db.query(`UPDATE skills SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+    return this.getSkill(id)!;
+  }
+
+  deleteSkill(id: string): boolean {
+    const result = this.db.query('DELETE FROM skills WHERE id = ?').run(id);
+    return result.changes > 0;
+  }
+
   /* ---------------- issues ---------------- */
 
   private validateIssueStatus(status: string): IssueStatus {
     if (!(ISSUE_STATUSES as readonly string[]).includes(status)) {
-      throw new ValidationError(`无效的 Issue 状态: ${status}`);
+      throw new ValidationError(`Invalid task status: ${status}`);
     }
     return status as IssueStatus;
   }
 
   private validateIssuePriority(priority: string): IssuePriority {
     if (!(ISSUE_PRIORITIES as readonly string[]).includes(priority)) {
-      throw new ValidationError(`无效的优先级: ${priority}`);
+      throw new ValidationError(`Invalid priority: ${priority}`);
     }
     return priority as IssuePriority;
+  }
+
+  private validateRunStatus(status: string): RunStatus {
+    if (!(RUN_STATUSES as readonly string[]).includes(status)) {
+      throw new ValidationError(`Invalid Run status: ${status}`);
+    }
+    return status as RunStatus;
   }
 
   private nextIssueNumber(projectId: string): number {
@@ -559,13 +774,14 @@ export class Store {
 
   createIssue(input: CreateIssueInput): Issue {
     const title = (input.title ?? '').trim();
-    if (!title) throw new ValidationError('Issue 标题不能为空');
+    if (!title) throw new ValidationError('Task title cannot be empty');
     const project = this.getProject(input.project_id);
-    if (!project) throw new ValidationError('项目不存在');
+    if (!project) throw new ValidationError('Project not found');
     const status = input.status ? this.validateIssueStatus(input.status) : 'backlog';
+    assertInitialIssueStatus(status);
     const priority = input.priority ? this.validateIssuePriority(input.priority) : 'medium';
     const assigneeId = input.assignee_agent_id ?? null;
-    if (assigneeId && !this.getAgent(assigneeId)) throw new ValidationError('Agent 不存在');
+    if (assigneeId && !this.getAgent(assigneeId)) throw new ValidationError('Agent not found');
     const id = crypto.randomUUID();
     const ts = now();
     const number = this.nextIssueNumber(project.id);
@@ -578,22 +794,31 @@ export class Store {
     return this.hydrateIssue(this.db.query(`${ISSUE_SELECT} WHERE i.id = ?`).get(id) as Row);
   }
 
-  updateIssue(id: string, patch: UpdateIssueInput): Issue {
+  updateIssue(id: string, patch: UpdateIssueInput, source: IssueTransitionSource = 'manual'): Issue {
     const existing = this.getIssue(id);
-    if (!existing) throw new NotFoundError('Issue 不存在');
+    if (!existing) throw new NotFoundError('Task not found');
+    if (source === 'manual' && existing.active_run) {
+      const changesStatus = patch.status !== undefined && patch.status !== existing.status;
+      const changesAssignee =
+        patch.assignee_agent_id !== undefined && patch.assignee_agent_id !== existing.assignee_agent_id;
+      const changesProject = patch.project_id !== undefined && patch.project_id !== existing.project_id;
+      if (changesStatus || changesAssignee || changesProject) {
+        throw new ValidationError('An Agent is running; wait for it to finish or stop it before changing status, project, or assignee');
+      }
+    }
     const sets: string[] = [];
     const values: (string | number | null)[] = [];
     let nextProjectId = existing.project_id;
     if (patch.project_id !== undefined && patch.project_id !== existing.project_id) {
       const target = this.getProject(patch.project_id);
-      if (!target) throw new ValidationError('项目不存在');
+      if (!target) throw new ValidationError('Project not found');
       nextProjectId = target.id;
       sets.push('project_id = ?', 'number = ?');
       values.push(target.id, this.nextIssueNumber(target.id));
     }
     if (patch.title !== undefined) {
       const title = patch.title.trim();
-      if (!title) throw new ValidationError('Issue 标题不能为空');
+      if (!title) throw new ValidationError('Task title cannot be empty');
       sets.push('title = ?');
       values.push(title);
     }
@@ -602,8 +827,12 @@ export class Store {
       values.push(patch.description.trim());
     }
     if (patch.status !== undefined) {
-      sets.push('status = ?');
-      values.push(this.validateIssueStatus(patch.status));
+      const nextStatus = this.validateIssueStatus(patch.status);
+      if (nextStatus !== existing.status) {
+        assertIssueTransition(existing.status, nextStatus, source);
+        sets.push('status = ?');
+        values.push(nextStatus);
+      }
     }
     if (patch.priority !== undefined) {
       sets.push('priority = ?');
@@ -611,7 +840,7 @@ export class Store {
     }
     if (patch.assignee_agent_id !== undefined) {
       if (patch.assignee_agent_id && !this.getAgent(patch.assignee_agent_id)) {
-        throw new ValidationError('Agent 不存在');
+        throw new ValidationError('Agent not found');
       }
       sets.push('assignee_agent_id = ?');
       values.push(patch.assignee_agent_id);
@@ -624,21 +853,142 @@ export class Store {
   }
 
   deleteIssue(id: string): boolean {
+    const attachmentIds = this.attachmentIdsForIssue(id);
     const result = this.db.query('DELETE FROM issues WHERE id = ?').run(id);
+    if (result.changes > 0) this.pruneOrphanAttachments(attachmentIds);
     return result.changes > 0;
+  }
+
+  acceptIssue(id: string): IssueDetail {
+    const issue = this.getIssue(id);
+    if (!issue) throw new NotFoundError('Task not found');
+    if (issue.status !== 'in_review') throw new ValidationError('Only tasks in To Review can be accepted');
+    this.updateIssue(id, { status: 'done' });
+    return this.getIssue(id)!;
+  }
+
+  rejectIssue(id: string, comment?: string, attachmentIds: string[] = []): IssueDetail {
+    const issue = this.getIssue(id);
+    if (!issue) throw new NotFoundError('Task not found');
+    if (issue.status !== 'in_review') throw new ValidationError('Only tasks in To Review can be sent back for changes');
+    this.updateIssue(id, { status: 'todo' });
+    const body = (comment ?? '').trim();
+    const ids = attachmentIds.map((item) => item.trim()).filter(Boolean);
+    this.addComment(id, body || ids.length
+      ? { author_type: 'user', author_name: 'You', body, attachment_ids: ids }
+      : { author_type: 'system', author_name: 'Litecode', body: 'Changes requested; task returned to To Do and waiting for another run.' });
+    return this.getIssue(id)!;
+  }
+
+  /* ---------------- attachments ---------------- */
+
+  private attachmentRow(row: Row): Attachment {
+    return {
+      id: asString(row.id),
+      name: asString(row.name, 'image'),
+      mime: asString(row.mime, 'application/octet-stream'),
+      size: asNumber(row.size),
+      created_at: asNumber(row.created_at),
+    };
+  }
+
+  saveAttachment(input: { name: string; mime: string; data: Uint8Array }): Attachment {
+    const mime = (input.mime || '').trim().toLowerCase();
+    if (!ALLOWED_IMAGE_MIMES.has(mime)) {
+      throw new ValidationError('Only PNG, JPG, GIF, WebP, and BMP image screenshots are supported');
+    }
+    if (!input.data.length) throw new ValidationError('Image file is empty');
+    if (input.data.length > MAX_ATTACHMENT_BYTES) throw new ValidationError('Image cannot exceed 10 MB');
+    const name = (input.name || 'screenshot').trim().slice(0, 200) || 'screenshot';
+    mkdirSync(this.attachmentsDir, { recursive: true });
+    const id = crypto.randomUUID();
+    const ts = now();
+    writeFileSync(join(this.attachmentsDir, id), input.data);
+    this.db
+      .query('INSERT INTO attachments (id, name, mime, size, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, name, mime, input.data.length, ts);
+    return this.getAttachment(id)!;
+  }
+
+  getAttachment(id: string): Attachment | null {
+    const row = this.db.query('SELECT * FROM attachments WHERE id = ?').get(id) as Row | null;
+    return row ? this.attachmentRow(row) : null;
+  }
+
+  getAttachmentFile(id: string): { attachment: Attachment; data: Uint8Array } | null {
+    const attachment = this.getAttachment(id);
+    if (!attachment) return null;
+    try {
+      const data = readFileSync(join(this.attachmentsDir, id));
+      return { attachment, data: new Uint8Array(data) };
+    } catch {
+      return null;
+    }
+  }
+
+  attachmentPath(id: string): string | null {
+    if (!this.getAttachment(id)) return null;
+    return join(this.attachmentsDir, id);
+  }
+
+  private attachmentIdsForIssue(issueId: string): string[] {
+    const rows = this.db
+      .query(
+        `SELECT DISTINCT ca.attachment_id AS id FROM comment_attachments ca
+         JOIN comments c ON c.id = ca.comment_id WHERE c.issue_id = ?`,
+      )
+      .all(issueId) as Row[];
+    return rows.map((row) => asString(row.id)).filter(Boolean);
+  }
+
+  private attachmentIdsForProject(projectId: string): string[] {
+    const rows = this.db
+      .query(
+        `SELECT DISTINCT ca.attachment_id AS id FROM comment_attachments ca
+         JOIN comments c ON c.id = ca.comment_id
+         JOIN issues i ON i.id = c.issue_id WHERE i.project_id = ?`,
+      )
+      .all(projectId) as Row[];
+    return rows.map((row) => asString(row.id)).filter(Boolean);
+  }
+
+  private pruneOrphanAttachments(ids: string[]): void {
+    for (const id of new Set(ids)) {
+      const used = this.db.query('SELECT 1 FROM comment_attachments WHERE attachment_id = ? LIMIT 1').get(id);
+      if (used) continue;
+      this.db.query('DELETE FROM attachments WHERE id = ?').run(id);
+      try {
+        unlinkSync(join(this.attachmentsDir, id));
+      } catch {
+        /* file already missing */
+      }
+    }
   }
 
   /* ---------------- comments ---------------- */
 
+  private listCommentAttachments(commentId: string): Attachment[] {
+    const rows = this.db
+      .query(
+        `SELECT a.* FROM comment_attachments ca
+         JOIN attachments a ON a.id = ca.attachment_id
+         WHERE ca.comment_id = ? ORDER BY ca.position ASC, a.created_at ASC`,
+      )
+      .all(commentId) as Row[];
+    return rows.map((row) => this.attachmentRow(row));
+  }
+
   private commentRow(row: Row): Comment {
+    const id = asString(row.id);
     return {
-      id: asString(row.id),
+      id,
       issue_id: asString(row.issue_id),
       author_type: asString(row.author_type, 'user') as Comment['author_type'],
       author_id: asNullableString(row.author_id),
       author_name: asString(row.author_name, 'You'),
       body: asString(row.body),
       created_at: asNumber(row.created_at),
+      attachments: this.listCommentAttachments(id),
     };
   }
 
@@ -651,10 +1001,14 @@ export class Store {
 
   addComment(issueId: string, input: AddCommentInput): Comment {
     if (!this.db.query('SELECT id FROM issues WHERE id = ?').get(issueId)) {
-      throw new NotFoundError('Issue 不存在');
+      throw new NotFoundError('Task not found');
     }
     const body = (input.body ?? '').trim();
-    if (!body) throw new ValidationError('评论内容不能为空');
+    const attachmentIds = [...new Set((input.attachment_ids ?? []).map((id) => id.trim()).filter(Boolean))];
+    if (!body && attachmentIds.length === 0) throw new ValidationError('Comment text or screenshot cannot be empty');
+    for (const attachmentId of attachmentIds) {
+      if (!this.getAttachment(attachmentId)) throw new ValidationError('Comment screenshot not found or expired');
+    }
     const authorType = input.author_type ?? 'user';
     const authorName = (input.author_name ?? (authorType === 'user' ? 'You' : authorType)).trim() || authorType;
     const id = crypto.randomUUID();
@@ -662,6 +1016,11 @@ export class Store {
     this.db
       .query('INSERT INTO comments (id, issue_id, author_type, author_id, author_name, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(id, issueId, authorType, input.author_id ?? null, authorName, body, ts);
+    attachmentIds.forEach((attachmentId, index) => {
+      this.db
+        .query('INSERT INTO comment_attachments (comment_id, attachment_id, position) VALUES (?, ?, ?)')
+        .run(id, attachmentId, index);
+    });
     this.db.query('UPDATE issues SET updated_at = ? WHERE id = ?').run(ts, issueId);
     return this.commentRow(this.db.query('SELECT * FROM comments WHERE id = ?').get(id) as Row);
   }
@@ -705,8 +1064,8 @@ export class Store {
   }
 
   createRun(input: { issue_id: string; agent_id: string; prompt: string }): Run {
-    if (!this.getIssue(input.issue_id)) throw new NotFoundError('Issue 不存在');
-    if (!this.getAgent(input.agent_id)) throw new NotFoundError('Agent 不存在');
+    if (!this.getIssue(input.issue_id)) throw new NotFoundError('Task not found');
+    if (!this.getAgent(input.agent_id)) throw new NotFoundError('Agent not found');
     const id = crypto.randomUUID();
     const ts = now();
     this.db
@@ -720,10 +1079,18 @@ export class Store {
     patch: Partial<Pick<Run, 'status' | 'output' | 'error' | 'exit_code' | 'started_at' | 'finished_at'>>,
   ): Run {
     const existing = this.getRun(id);
-    if (!existing) throw new NotFoundError('Run 不存在');
+    if (!existing) throw new NotFoundError('Run not found');
     const sets: string[] = [];
     const values: (string | number | null)[] = [];
-    for (const key of ['status', 'output', 'error', 'exit_code', 'started_at', 'finished_at'] as const) {
+    if (patch.status !== undefined) {
+      const nextStatus = this.validateRunStatus(patch.status);
+      if (nextStatus !== existing.status) {
+        assertRunTransition(existing.status, nextStatus);
+        sets.push('status = ?');
+        values.push(nextStatus);
+      }
+    }
+    for (const key of ['output', 'error', 'exit_code', 'started_at', 'finished_at'] as const) {
       if (patch[key] !== undefined) {
         sets.push(`${key} = ?`);
         values.push(patch[key] as string | number | null);
@@ -767,7 +1134,7 @@ export class Store {
   }
 
   addRunEvent(runId: string, type: string, content: string): RunEvent {
-    if (!this.getRun(runId)) throw new NotFoundError('Run 不存在');
+    if (!this.getRun(runId)) throw new NotFoundError('Run not found');
     const ts = now();
     const next = this.db.query('SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM run_events WHERE run_id = ?').get(runId) as {
       next: number;
@@ -791,17 +1158,17 @@ export class Store {
       const ts = now();
       this.updateRun(run.id, {
         status: 'failed',
-        error: 'daemon 重启，运行已中断',
+        error: 'Daemon restarted; the run was interrupted',
         finished_at: ts,
       });
-      this.addRunEvent(run.id, 'error', 'daemon 重启，运行已中断');
+      this.addRunEvent(run.id, 'error', 'Daemon restarted; the run was interrupted');
       const issue = this.getIssue(run.issue_id);
       if (issue && issue.status === 'in_progress') {
-        this.updateIssue(issue.id, { status: 'todo' });
+        this.updateIssue(issue.id, { status: 'todo' }, 'recovery');
         this.addComment(issue.id, {
           author_type: 'system',
           author_name: 'Litecode',
-          body: '上一次运行因 daemon 重启中断，Issue 已退回待办，可重新运行。',
+          body: 'The previous run was interrupted by a daemon restart; the task returned to To Do and can be run again.',
         });
       }
       recovered.push(this.getRun(run.id)!);

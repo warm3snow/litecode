@@ -9,7 +9,7 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 
 export const ACTIVE_RUN_STATUSES: RunStatus[] = ['queued', 'running'];
 
-export const PROVIDER_IDS = ['claude', 'codex', 'codebuddy', 'opencode', 'custom', 'demo'] as const;
+export const PROVIDER_IDS = ['claude', 'codex', 'codebuddy', 'opencode', 'custom'] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export interface Project {
@@ -22,6 +22,12 @@ export interface Project {
   updated_at: number;
   issue_count: number;
   open_count: number;
+}
+
+export interface AgentSkill {
+  id: string;
+  name: string;
+  description: string;
 }
 
 export interface Agent {
@@ -37,6 +43,36 @@ export interface Agent {
   updated_at: number;
   status: 'idle' | 'working';
   current_issue_id: string | null;
+  skills: AgentSkill[];
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  description: string;
+  content: string;
+  file_count: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface SkillFile {
+  path: string;
+  content: string;
+}
+
+export interface SkillDetail extends Skill {
+  files: SkillFile[];
+}
+
+export interface LocalSkill {
+  key: string;
+  name: string;
+  description: string;
+  source_path: string;
+  provider: string;
+  root: 'provider' | 'universal';
+  file_count: number;
 }
 
 export interface Issue {
@@ -56,6 +92,14 @@ export interface Issue {
   active_run?: Run | null;
 }
 
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  created_at: number;
+}
+
 export interface Comment {
   id: string;
   issue_id: string;
@@ -64,6 +108,7 @@ export interface Comment {
   author_name: string;
   body: string;
   created_at: number;
+  attachments: Attachment[];
 }
 
 export interface Run {

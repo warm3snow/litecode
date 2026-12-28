@@ -10,8 +10,8 @@ let tmp: string;
 let runners: Runner[];
 
 beforeEach(() => {
-  store = new Store(':memory:');
   tmp = mkdtempSync(join(tmpdir(), 'litecode-runner-'));
+  store = new Store(':memory:', { attachmentsDir: join(tmp, 'attachments') });
   runners = [];
 });
 
@@ -23,12 +23,11 @@ afterEach(() => {
 
 function makeRunner(
   events: RunnerEvent[] = [],
-  opts: { demoDelayMs?: number; timeoutMs?: number; env?: Record<string, string> } = {},
+  opts: { timeoutMs?: number; env?: Record<string, string> } = {},
 ): Runner {
   const runner = new Runner({
     store,
     workspaceRoot: join(tmp, 'workspaces'),
-    demoDelayMs: opts.demoDelayMs ?? 0,
     timeoutMs: opts.timeoutMs ?? 10_000,
     env: opts.env,
     onEvent: (event) => events.push(event),
@@ -53,12 +52,13 @@ async function waitUntil(check: () => boolean, timeoutMs = 4000): Promise<void> 
 }
 
 describe('Runner', () => {
-  test('runs the demo provider, streams events, comments and moves issue to review', async () => {
+  test('runs a provider, streams events, comments and moves issue to review', async () => {
     const events: RunnerEvent[] = [];
     const runner = makeRunner(events);
+    const script = makeScript('stream.sh', 'cat > /dev/null\necho "line one"\nsleep 0.05\necho "line two"\necho "done"');
     const project = store.createProject({ name: 'Alpha', key: 'ALP' });
-    const agent = store.createAgent({ name: 'Demo', provider: 'demo' });
-    const issue = store.createIssue({ project_id: project.id, title: 'Try the demo', status: 'todo', assignee_agent_id: agent.id });
+    const agent = store.createAgent({ name: 'Builder', provider: 'custom', command: script });
+    const issue = store.createIssue({ project_id: project.id, title: 'Try the runner', status: 'todo', assignee_agent_id: agent.id });
 
     const run = await runner.start(issue.id);
     await runner.waitForIdle();
@@ -69,19 +69,54 @@ describe('Runner', () => {
     expect(detail.runs[0].status).toBe('succeeded');
     expect(detail.runs[0].started_at).toBeNumber();
     expect(detail.runs[0].finished_at).toBeNumber();
-    expect(detail.runs[0].output).toContain('完成摘要');
+    expect(detail.runs[0].output).toContain('done');
     const agentComment = detail.comments.find((c) => c.author_type === 'agent')!;
-    expect(agentComment.author_name).toBe('Demo');
-    expect(agentComment.body).toContain('完成摘要');
+    expect(agentComment.author_name).toBe('Builder');
+    expect(agentComment.body).toContain('line two');
     expect(detail.assignee_agent_id).toBe(agent.id);
 
     const runEvents = store.listRunEvents(run.id);
     expect(runEvents.map((e) => e.seq)).toEqual(runEvents.map((_, i) => i + 1));
-    expect(runEvents.some((e) => e.type === 'tool')).toBe(true);
-    expect(runEvents.some((e) => e.type === 'text')).toBe(true);
+    expect(runEvents.some((e) => e.type === 'log')).toBe(true);
     expect(events.some((e) => e.type === 'run.event')).toBe(true);
     expect(events.some((e) => e.type === 'run.updated' && e.run.status === 'succeeded')).toBe(true);
     expect(events.some((e) => e.type === 'issue.updated' && e.issueId === issue.id)).toBe(true);
+  });
+
+  test('injects bound skills into the prompt and materializes SKILL.md during the run', async () => {
+    const runner = makeRunner();
+    const skill = store.createSkill({
+      name: 'runner-skill',
+      description: 'Use when testing skills',
+      content: '# Steps\nSKILL_BODY_MARKER\n',
+    });
+    const script = makeScript(
+      'skill-agent.sh',
+      [
+        'prompt=$(cat)',
+        'echo "$prompt" | grep -q "runner-skill" && echo PROMPT_HAS_SKILL',
+        'echo "$prompt" | grep -q "SKILL_BODY_MARKER" || true',
+        'path=$(printf "%s\\n" "$prompt" | sed -n "s/.*(SKILL.md: \\(.*\\))/\\1/p" | head -1)',
+        'grep -q "SKILL_BODY_MARKER" "$path" && echo SKILL_FILE_OK',
+      ].join('\n'),
+    );
+    const project = store.createProject({ name: 'Skills', key: 'SKL' });
+    const agent = store.createAgent({
+      name: 'Skilled',
+      provider: 'custom',
+      command: script,
+      skill_ids: [skill.id],
+    });
+    const issue = store.createIssue({ project_id: project.id, title: 'Use a skill', status: 'todo', assignee_agent_id: agent.id });
+
+    await runner.start(issue.id);
+    await runner.waitForIdle();
+    const detail = store.getIssue(issue.id)!;
+    expect(detail.runs[0].status).toBe('succeeded');
+    const comment = detail.comments.find((c) => c.author_type === 'agent')!;
+    expect(comment.body).toContain('PROMPT_HAS_SKILL');
+    expect(comment.body).toContain('SKILL_FILE_OK');
+    expect(detail.runs[0].prompt).toContain('Use when testing skills');
   });
 
   test('passes the prompt on stdin and runs in the project repo path', async () => {
@@ -142,9 +177,9 @@ describe('Runner', () => {
     const detail = store.getIssue(issue.id)!;
     expect(detail.runs[0].status).toBe('failed');
     expect(detail.runs[0].exit_code).toBe(3);
-    expect(detail.runs[0].error).toContain('退出码 3');
+    expect(detail.runs[0].error).toContain('exited with code 3');
     expect(detail.status).toBe('todo');
-    expect(detail.comments.some((c) => c.author_type === 'system' && c.body.includes('运行失败'))).toBe(true);
+    expect(detail.comments.some((c) => c.author_type === 'system' && c.body.includes('Run failed'))).toBe(true);
     expect(store.listRunEvents(run.id).some((e) => e.type === 'stderr' && e.content.includes('something broke'))).toBe(true);
   });
 
@@ -157,25 +192,25 @@ describe('Runner', () => {
     await runner.waitForIdle();
     const detail = store.getIssue(issue.id)!;
     expect(detail.runs[0].status).toBe('failed');
-    expect(detail.runs[0].error).toContain('未找到自定义命令');
+    expect(detail.runs[0].error).toContain('Custom command not found');
     expect(detail.status).toBe('todo');
   });
 
   test('rejects a missing repo path and concurrent runs on the same issue', async () => {
+    const slowScript = makeScript('slow-guard.sh', 'echo started\nexec sleep 5');
     const runner = makeRunner();
     const project = store.createProject({ name: 'MissingRepo', key: 'MREPO', repo_path: join(tmp, 'nope') });
-    const agent = store.createAgent({ name: 'Demo', provider: 'demo' });
+    const agent = store.createAgent({ name: 'Slow', provider: 'custom', command: slowScript });
     const issue = store.createIssue({ project_id: project.id, title: 'Bad repo', status: 'todo', assignee_agent_id: agent.id });
-    await expect(runner.start(issue.id)).rejects.toThrow(/工作目录不存在/);
+    await expect(runner.start(issue.id)).rejects.toThrow(/working directory does not exist/i);
     expect(store.listRuns(issue.id)).toHaveLength(0);
 
     const good = store.createProject({ name: 'Good', key: 'GOOD' });
     const goodIssue = store.createIssue({ project_id: good.id, title: 'Busy', status: 'todo', assignee_agent_id: agent.id });
-    const slow = makeRunner([], { demoDelayMs: 30 });
-    await slow.start(goodIssue.id);
-    await expect(slow.start(goodIssue.id)).rejects.toThrow(/已有运行中/);
-    slow.cancelAll();
-    await slow.waitForIdle();
+    await runner.start(goodIssue.id);
+    await expect(runner.start(goodIssue.id)).rejects.toThrow(/already has a running Agent/);
+    runner.cancelAll();
+    await runner.waitForIdle();
   });
 
   test('cancels an active run and returns the issue to todo', async () => {
@@ -192,7 +227,7 @@ describe('Runner', () => {
     const detail = store.getIssue(issue.id)!;
     expect(detail.runs[0].status).toBe('canceled');
     expect(detail.status).toBe('todo');
-    expect(detail.comments.some((c) => c.author_type === 'system' && c.body.includes('取消'))).toBe(true);
+    expect(detail.comments.some((c) => c.author_type === 'system' && c.body.includes('canceled'))).toBe(true);
   });
 
   test('kills runs that exceed the timeout', async () => {
@@ -205,15 +240,14 @@ describe('Runner', () => {
     await runner.waitForIdle();
     const detail = store.getIssue(issue.id)!;
     expect(detail.runs[0].status).toBe('failed');
-    expect(detail.runs[0].error).toContain('超时');
+    expect(detail.runs[0].error).toContain('timed out');
     expect(detail.status).toBe('todo');
   });
 
   test('runs a claude provider through the stream-json path', async () => {
     const script = makeScript(
       'fake-claude',
-      `cat > /dev/null
-printf '%s\\n' '{"type":"system","subtype":"init","session_id":"s1"}'
+      `printf '%s\\n' '{"type":"system","subtype":"init","session_id":"s1"}'
 printf '%s\\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Inspecting files"},{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"README.md"}}]}}'
 printf '%s\\n' '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":false,"content":[{"type":"text","text":"read ok"}]}]}}'
 printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"Final summary from fake claude"}'`,
@@ -234,7 +268,7 @@ printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"
       expect(events.some((e) => e.type === 'tool' && e.content.includes('README.md'))).toBe(true);
       expect(events.some((e) => e.type === 'text' && e.content === 'Inspecting files')).toBe(true);
       expect(events.some((e) => e.type === 'log')).toBe(false);
-      expect(events.some((e) => e.type === 'status' && e.content === '运行完成')).toBe(true);
+      expect(events.some((e) => e.type === 'status' && e.content === 'Run completed')).toBe(true);
     } finally {
       delete process.env.LITECODE_CLAUDE_PATH;
     }
@@ -301,5 +335,111 @@ printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"
     expect(detail.runs[0].status).toBe('succeeded');
     expect(detail.comments.some((c) => c.author_type === 'agent' && c.body.includes('Final summary from fake claude'))).toBe(true);
     expect(store.listRunEvents(run.id).some((e) => e.type === 'log')).toBe(true);
+  });
+
+  test('responds to CodeBuddy tool permission control requests and finishes', async () => {
+    const helperPath = join(tmp, 'permission-agent.mjs');
+    writeFileSync(
+      helperPath,
+      `import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin });
+const out = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
+let stage = 0;
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  if (stage === 0) {
+    stage = 1;
+    out({ type: 'system', subtype: 'init', session_id: 's1' });
+    out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu_1', name: 'Bash', input: { command: 'ls -la' } }] } });
+    out({ type: 'control_request', request_id: 'perm_1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls -la' }, tool_use_id: 'tu_1' } });
+    return;
+  }
+  const message = JSON.parse(line);
+  const response = message.response?.response ?? {};
+  out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu_1', is_error: false, content: [{ type: 'text', text: 'allowed=' + String(response.allowed) }] }] } });
+  out({ type: 'result', subtype: 'success', is_error: false, result: 'permission handled allowed=' + String(response.allowed) });
+});
+`,
+    );
+    const wrapper = makeScript('fake-buddy', `exec "${process.execPath}" "${helperPath}"`);
+    process.env.LITECODE_CODEBUDDY_PATH = wrapper;
+    try {
+      const runner = makeRunner();
+      const project = store.createProject({ name: 'Buddy', key: 'BUD' });
+      const allowAgent = store.createAgent({ name: 'Allowed', provider: 'codebuddy', auto_approve: true });
+      const denyAgent = store.createAgent({ name: 'Denied', provider: 'codebuddy', auto_approve: false });
+      const allowIssue = store.createIssue({ project_id: project.id, title: 'Allow tool', status: 'todo', assignee_agent_id: allowAgent.id });
+      const denyIssue = store.createIssue({ project_id: project.id, title: 'Deny tool', status: 'todo', assignee_agent_id: denyAgent.id });
+
+      const allowRun = await runner.start(allowIssue.id);
+      await runner.waitForIdle();
+      const allowDetail = store.getIssue(allowIssue.id)!;
+      expect(allowDetail.runs[0].status).toBe('succeeded');
+      expect(allowDetail.comments.find((c) => c.author_type === 'agent')!.body).toContain('allowed=true');
+      expect(allowDetail.status).toBe('in_review');
+      expect(store.listRunEvents(allowRun.id).some((e) => e.type === 'status' && e.content.includes('auto-approved'))).toBe(true);
+
+      const denyRun = await runner.start(denyIssue.id);
+      await runner.waitForIdle();
+      const denyDetail = store.getIssue(denyIssue.id)!;
+      expect(denyDetail.runs[0].status).toBe('succeeded');
+      expect(denyDetail.comments.find((c) => c.author_type === 'agent')!.body).toContain('allowed=false');
+      expect(store.listRunEvents(denyRun.id).some((e) => e.type === 'status' && e.content.includes('denied'))).toBe(true);
+    } finally {
+      delete process.env.LITECODE_CODEBUDDY_PATH;
+    }
+  });
+
+  test('refuses to start from review/done and only restarts after rejection', async () => {
+    const runner = makeRunner();
+    const script = makeScript('quick.sh', 'cat > /dev/null\necho "delivered"');
+    const project = store.createProject({ name: 'Gate', key: 'GATE' });
+    const agent = store.createAgent({ name: 'Builder', provider: 'custom', command: script });
+    const issue = store.createIssue({ project_id: project.id, title: 'Deliver', status: 'todo', assignee_agent_id: agent.id });
+
+    await runner.start(issue.id);
+    await runner.waitForIdle();
+    expect(store.getIssue(issue.id)!.status).toBe('in_review');
+
+    await expect(runner.start(issue.id)).rejects.toThrow(/waiting for review/);
+    expect(store.listRuns(issue.id)).toHaveLength(1);
+
+    store.updateIssue(issue.id, { status: 'done' });
+    await expect(runner.start(issue.id)).rejects.toThrow(/done/i);
+    expect(store.listRuns(issue.id)).toHaveLength(1);
+
+    store.updateIssue(issue.id, { status: 'todo' });
+    await runner.start(issue.id);
+    await runner.waitForIdle();
+    expect(store.listRuns(issue.id)).toHaveLength(2);
+    expect(store.getIssue(issue.id)!.status).toBe('in_review');
+  });
+
+  test('passes rejection feedback and screenshot paths into the next run prompt', async () => {
+    const promptFile = join(tmp, 'prompt.txt');
+    const runner = makeRunner([], { env: { LITECODE_TEST_PROMPT: promptFile } });
+    const script = makeScript('capture.sh', 'cat > "$LITECODE_TEST_PROMPT"\necho "done"');
+    const project = store.createProject({ name: 'Feedback', key: 'FB' });
+    const agent = store.createAgent({ name: 'Builder', provider: 'custom', command: script });
+    const issue = store.createIssue({ project_id: project.id, title: 'Adjust UI', status: 'todo', assignee_agent_id: agent.id });
+    const attachment = store.saveAttachment({
+      name: 'screen.png',
+      mime: 'image/png',
+      data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    });
+
+    await runner.start(issue.id);
+    await runner.waitForIdle();
+    expect(store.getIssue(issue.id)!.status).toBe('in_review');
+
+    store.rejectIssue(issue.id, 'Adjust buttons as shown in the screenshot', [attachment.id]);
+    await runner.start(issue.id);
+    await runner.waitForIdle();
+
+    const prompt = await Bun.file(promptFile).text();
+    expect(prompt).toContain('Adjust buttons as shown in the screenshot');
+    expect(prompt).toContain('screen.png');
+    expect(prompt).toContain(store.attachmentPath(attachment.id)!);
+    expect(store.getIssue(issue.id)!.status).toBe('in_review');
   });
 });

@@ -4,30 +4,38 @@ import { AgentModal } from './components/AgentModal';
 import { AgentsView } from './components/AgentsView';
 import { Board } from './components/Board';
 import { BrandMark } from './components/BrandMark';
-import { IssueDrawer } from './components/IssueDrawer';
+import { IssuePage } from './components/IssuePage';
 import { IssueModal } from './components/IssueModal';
 import { ConfirmModal } from './components/Modal';
 import { ProjectModal } from './components/ProjectModal';
 import { ProjectsView } from './components/ProjectsView';
-import { Sidebar, type View } from './components/Sidebar';
+import { Sidebar, type AgentFilter, type View } from './components/Sidebar';
+import { SkillsModal } from './components/SkillsModal';
 import { DaemonClient, openLocalPath, waitForDaemon } from './lib/daemon';
+import type { IssueCreateStatus } from './lib/format';
 import type {
   Agent,
+  Attachment,
   Bootstrap,
   DaemonInfo,
+  GitFileDiff,
   IssueDetail,
   IssueStatus,
+  LocalSkill,
   Project,
+  ProjectChanges,
   RunEvent,
+  Skill,
   WSMessage,
 } from './lib/types';
 
 type ModalState =
-  | { kind: 'new-issue'; status: IssueStatus }
+  | { kind: 'new-issue'; status: IssueCreateStatus }
   | { kind: 'new-project' }
   | { kind: 'edit-project'; project: Project }
   | { kind: 'new-agent' }
   | { kind: 'edit-agent'; agent: Agent }
+  | { kind: 'skills' }
   | { kind: 'confirm-delete-project'; project: Project }
   | { kind: 'confirm-delete-agent'; agent: Agent }
   | { kind: 'confirm-delete-issue'; issue: IssueDetail }
@@ -58,6 +66,7 @@ export default function App() {
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [bootError, setBootError] = useState('');
   const [view, setView] = useState<View>('board');
+  const [agentFilter, setAgentFilter] = useState<AgentFilter>('all');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [openIssueId, setOpenIssueId] = useState<string | null>(null);
   const [issueDetail, setIssueDetail] = useState<IssueDetail | null>(null);
@@ -66,7 +75,6 @@ export default function App() {
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const clientRef = useRef<DaemonClient | null>(null);
@@ -330,7 +338,7 @@ export default function App() {
 
   const requireClient = (): DaemonClient => {
     const client = clientRef.current;
-    if (!client) throw new Error('本地 daemon 尚未就绪，请稍等片刻');
+    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
     return client;
   };
 
@@ -346,7 +354,7 @@ export default function App() {
     await refreshBootstrap();
     setSelectedProjectId(project.id);
     setView('board');
-    pushToast('success', `项目「${project.name}」已创建`);
+    pushToast('success', `Project "${project.name}" created`);
   };
 
   const handleUpdateProject = async (
@@ -355,7 +363,7 @@ export default function App() {
   ) => {
     await requireClient().updateProject(project.id, input);
     await refreshBootstrap();
-    pushToast('success', '项目已更新');
+    pushToast('success', 'Project updated');
   };
 
   const handleCreateAgent = async (input: {
@@ -366,10 +374,11 @@ export default function App() {
     args: string[];
     description: string;
     auto_approve: boolean;
+    skill_ids: string[];
   }) => {
     await requireClient().createAgent(input);
     await refreshBootstrap();
-    pushToast('success', `Agent「${input.name}」已创建`);
+    pushToast('success', `Agent "${input.name}" created`);
   };
 
   const handleUpdateAgent = async (
@@ -382,18 +391,49 @@ export default function App() {
       args: string[];
       description: string;
       auto_approve: boolean;
+      skill_ids: string[];
     },
   ) => {
     await requireClient().updateAgent(agent.id, input);
     await refreshBootstrap();
-    pushToast('success', 'Agent 已更新');
+    pushToast('success', 'Agent updated');
+  };
+
+  const handleLoadLocalSkills = useCallback(async (): Promise<LocalSkill[]> => {
+    const client = clientRef.current;
+    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    return client.listLocalSkills();
+  }, []);
+
+  const handleCreateSkill = async (input: { name: string; description: string; content: string }) => {
+    const created = await requireClient().createSkill(input);
+    await refreshBootstrap();
+    pushToast('success', `Skill "${created.name}" created`);
+  };
+
+  const handleUpdateSkill = async (id: string, input: { name: string; description: string; content: string }) => {
+    await requireClient().updateSkill(id, input);
+    await refreshBootstrap();
+    pushToast('success', 'Skill updated');
+  };
+
+  const handleDeleteSkill = async (id: string) => {
+    await requireClient().deleteSkill(id);
+    await refreshBootstrap();
+    pushToast('success', 'Skill deleted');
+  };
+
+  const handleImportSkill = async (sourcePath: string) => {
+    const imported = await requireClient().importSkill(sourcePath);
+    await refreshBootstrap();
+    pushToast('success', `Imported Skill "${imported.name}"`);
   };
 
   const handleCreateIssue = async (input: {
     project_id: string;
     title: string;
     description: string;
-    status: IssueStatus;
+    status: IssueCreateStatus;
     priority: string;
     assignee_agent_id: string | null;
     auto_start: boolean;
@@ -402,7 +442,7 @@ export default function App() {
     await refreshBootstrap();
     setSelectedProjectId(created.project_id);
     setView('board');
-    pushToast('success', `${created.identifier} 已创建`);
+    pushToast('success', `${created.identifier} created`);
     await openIssue(created.id);
   };
 
@@ -426,11 +466,33 @@ export default function App() {
     }
   };
 
-  const handleAddComment = async (id: string, body: string) => {
-    await requireClient().addComment(id, body);
+  const handleAddComment = async (id: string, body: string, attachmentIds: string[] = []) => {
+    await requireClient().addComment(id, body, attachmentIds);
     await refreshIssue(id);
     await refreshBootstrap();
   };
+
+  const handleUploadAttachment = useCallback(async (file: File): Promise<Attachment> => {
+    const client = clientRef.current;
+    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    return client.uploadAttachment(file);
+  }, []);
+
+  const attachmentUrl = useCallback((id: string): string => {
+    return clientRef.current?.attachmentUrl(id) ?? '';
+  }, []);
+
+  const handleLoadChanges = useCallback(async (projectId: string): Promise<ProjectChanges> => {
+    const client = clientRef.current;
+    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    return client.getProjectChanges(projectId);
+  }, []);
+
+  const handleLoadFileDiff = useCallback(async (projectId: string, path: string): Promise<GitFileDiff> => {
+    const client = clientRef.current;
+    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    return client.getProjectFileDiff(projectId, path);
+  }, []);
 
   const handleStartRun = async (id: string) => {
     const run = await requireClient().startRun(id);
@@ -447,6 +509,20 @@ export default function App() {
     await refreshBootstrap();
   };
 
+  const handleAcceptIssue = async (id: string) => {
+    const updated = await requireClient().acceptIssue(id);
+    await applyDetail(updated, false);
+    await refreshBootstrap();
+    pushToast('success', 'Task accepted');
+  };
+
+  const handleRejectIssue = async (id: string, comment?: string, attachmentIds: string[] = []) => {
+    const updated = await requireClient().rejectIssue(id, comment, attachmentIds);
+    await applyDetail(updated, false);
+    await refreshBootstrap();
+    pushToast('info', 'Sent back for changes; task returned to To Do');
+  };
+
   const confirmDelete = async () => {
     if (!modal || !modal.kind.startsWith('confirm-delete-')) return;
     setConfirmBusy(true);
@@ -456,16 +532,16 @@ export default function App() {
         await client.deleteProject(modal.project.id);
         if (selectedProjectId === modal.project.id) setSelectedProjectId(null);
         if (issueDetail?.project_id === modal.project.id) closeIssue();
-        pushToast('success', `项目「${modal.project.name}」已删除`);
+        pushToast('success', `Project "${modal.project.name}" deleted`);
       } else if (modal.kind === 'confirm-delete-agent') {
         await client.deleteAgent(modal.agent.id);
-        pushToast('success', `Agent「${modal.agent.name}」已删除`);
+        pushToast('success', `Agent "${modal.agent.name}" deleted`);
         if (openIssueIdRef.current) await refreshIssue();
       } else if (modal.kind === 'confirm-delete-issue') {
         const identifier = modal.issue.identifier;
         await client.deleteIssue(modal.issue.id);
         if (openIssueIdRef.current === modal.issue.id) closeIssue();
-        pushToast('success', `${identifier} 已删除`);
+        pushToast('success', `${identifier} deleted`);
       }
       await refreshBootstrap();
       setModal(null);
@@ -476,72 +552,35 @@ export default function App() {
     }
   };
 
-  const seedDemo = async () => {
-    setSeeding(true);
-    try {
-      const client = requireClient();
-      const project = await client.createProject({
-        name: 'Litecode Demo',
-        description: '用来体验 Issue → Agent → 验收流程的示例项目',
-      });
-      const agent = await client.createAgent({
-        name: 'Demo Builder',
-        provider: 'demo',
-        description: '本地模拟 Agent，不调用真实模型，演示完整工作流。',
-      });
-      await client.createIssue({
-        project_id: project.id,
-        title: '搭建项目基础结构',
-        description: '初始化仓库、目录结构和基础配置。',
-        status: 'done',
-        priority: 'high',
-        assignee_agent_id: agent.id,
-        auto_start: false,
-      });
-      await client.createIssue({
-        project_id: project.id,
-        title: '给 README 补充快速开始章节',
-        description: '写清楚安装、启动和第一个 Agent 的使用步骤。\n\n验收标准：\n- 包含环境要求\n- 有可执行的命令示例',
-        status: 'todo',
-        priority: 'medium',
-        assignee_agent_id: agent.id,
-        auto_start: true,
-      });
-      await client.createIssue({
-        project_id: project.id,
-        title: '整理下周的迭代计划',
-        description: '列出候选需求，排一下优先级。',
-        status: 'backlog',
-        priority: 'low',
-      });
-      await refreshBootstrap();
-      setSelectedProjectId(project.id);
-      setView('board');
-      pushToast('success', '演示工作区已就绪，Demo Agent 正在处理第一个任务');
-    } catch (err) {
-      toastError(err);
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   const projects = bootstrap?.projects ?? [];
   const agents = bootstrap?.agents ?? [];
   const issues = bootstrap?.issues ?? [];
   const providers = bootstrap?.providers ?? [];
+  const skills = bootstrap?.skills ?? [];
 
   const selectedProject = selectedProjectId ? projects.find((project) => project.id === selectedProjectId) ?? null : null;
   const ready = Boolean(daemonInfo && bootstrap);
 
   return (
     <div className="app-shell">
-      <div className="bg-grain" aria-hidden="true" />
       <Sidebar
         view={view}
-        onView={setView}
+        onView={(next) => {
+          if (issueDetail) closeIssue();
+          setView(next);
+        }}
         projects={projects}
         selectedProjectId={selectedProjectId}
-        onSelectProject={setSelectedProjectId}
+        onSelectProject={(id) => {
+          if (issueDetail) closeIssue();
+          setSelectedProjectId(id);
+          if (view !== 'board') setView('board');
+        }}
+        agents={agents}
+        providers={providers}
+        agentFilter={agentFilter}
+        onAgentFilter={setAgentFilter}
+        onNewAgent={() => setModal({ kind: 'new-agent' })}
         connected={connected}
         version={daemonInfo?.version ?? bootstrap?.version ?? ''}
         dataDir={daemonInfo?.dataDir ?? ''}
@@ -551,29 +590,52 @@ export default function App() {
         onNewProject={() => setModal({ kind: 'new-project' })}
       />
 
-      <main className="main">
-        {!ready ? (
+      <main className={`main ${issueDetail ? 'main-detail' : ''}`}>
+        {issueDetail ? (
+          <IssuePage
+            issue={issueDetail}
+            projects={projects}
+            agents={agents}
+            selectedRunId={selectedRunId}
+            runEvents={runEvents}
+            loadingEvents={loadingEvents}
+            onClose={closeIssue}
+            onUpdate={handleUpdateIssue}
+            onDelete={(issue) => setModal({ kind: 'confirm-delete-issue', issue })}
+            onAddComment={handleAddComment}
+            onStartRun={handleStartRun}
+            onCancelRun={handleCancelRun}
+            onAccept={handleAcceptIssue}
+            onReject={handleRejectIssue}
+            onUploadAttachment={handleUploadAttachment}
+            attachmentUrl={attachmentUrl}
+            onLoadChanges={handleLoadChanges}
+            onLoadFileDiff={handleLoadFileDiff}
+            onOpenPath={(path) => void openLocalPath(path).catch((err) => toastError(err))}
+            onSelectRun={selectRun}
+          />
+        ) : !ready ? (
           <div className="boot-screen">
             <BrandMark size={64} />
             {daemonError ? (
               <>
                 <div className="eyebrow">DAEMON ERROR</div>
-                <h1>本地 daemon 没有启动</h1>
+                <h1>The local daemon failed to start</h1>
                 <p className="boot-error">{daemonError}</p>
                 <button className="btn primary" onClick={() => window.location.reload()} type="button">
-                  <RefreshCw size={15} /> 重新加载
+                  <RefreshCw size={15} /> Reload
                 </button>
               </>
             ) : (
               <>
                 <div className="eyebrow">STARTING LOCAL DAEMON</div>
-                <h1>正在唤醒你的工作台</h1>
+                <h1>Waking up your workspace</h1>
                 <p className="boot-sub">
-                  <Loader2 size={15} className="spin" /> 连接本地 daemon 与 SQLite 数据库…
+                  <Loader2 size={15} className="spin" /> Connecting to the local daemon and SQLite database…
                 </p>
                 {bootSlow && (
                   <p className="boot-hint">
-                    首次启动或系统较慢时可能需要几秒。如果一直停在这里，请查看终端输出，或重新打开应用。
+                    First launch or a slow machine may take a few seconds. If it stays here, check the terminal output or reopen the app.
                   </p>
                 )}
               </>
@@ -583,43 +645,39 @@ export default function App() {
           <div className="onboarding">
             <div className="eyebrow">WELCOME TO LITECODE</div>
             <h1>
-              把想法放上桌面，
+              Put the idea on the table.
               <br />
-              剩下的交给 Agent。
+              Let the Agent handle the rest.
             </h1>
             <p className="onboarding-sub">
-              一个只属于你的本地 code 办公台：项目、Issue、Agent，没有登录、没有云端、没有多余功能。
-              先建一个项目，或者用演示工作区快速体验完整流程。
+              A personal, local Agent workbench for projects, tasks, and Agents — no login, no cloud, no clutter.
+              Create a project first, then create an Agent using your signed-in Agent Runtime.
             </p>
             <div className="onboarding-actions">
               <button className="btn primary big" onClick={() => setModal({ kind: 'new-project' })} type="button">
-                <Plus size={17} /> 新建第一个项目
-              </button>
-              <button className="btn ghost big" onClick={() => void seedDemo()} disabled={seeding} type="button">
-                {seeding ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
-                {seeding ? '正在创建演示工作区…' : '一键载入演示工作区'}
+                <Plus size={17} /> Create your first project
               </button>
             </div>
             <div className="onboarding-steps">
               <div className="onboarding-step">
                 <span className="step-num">01</span>
                 <div>
-                  <strong>建项目</strong>
-                  <span>绑定本地代码目录，或让 Litecode 使用内部工作区。</span>
+                  <strong>Create a project</strong>
+                  <span>Bind a local project directory, or let Litecode use its internal workspace.</span>
                 </div>
               </div>
               <div className="onboarding-step">
                 <span className="step-num">02</span>
                 <div>
-                  <strong>写 Issue</strong>
-                  <span>描述背景与验收标准，像给同事派活一样。</span>
+                  <strong>Write a task</strong>
+                  <span>Describe the context and acceptance criteria like you would to a teammate.</span>
                 </div>
               </div>
               <div className="onboarding-step">
                 <span className="step-num">03</span>
                 <div>
-                  <strong>交给 Agent</strong>
-                  <span>实时看日志，完成后结果自动回到评论与待验收。</span>
+                  <strong>Hand it to an Agent</strong>
+                  <span>Watch live logs, then accept the delivered result or send it back for changes.</span>
                 </div>
               </div>
             </div>
@@ -656,31 +714,16 @@ export default function App() {
             agents={agents}
             providers={providers}
             issues={issues}
+            filter={agentFilter}
+            onFilterChange={setAgentFilter}
             onNew={() => setModal({ kind: 'new-agent' })}
+            onManageSkills={() => setModal({ kind: 'skills' })}
             onEdit={(agent) => setModal({ kind: 'edit-agent', agent })}
             onDelete={(agent) => setModal({ kind: 'confirm-delete-agent', agent })}
             onOpenIssue={(id) => void openIssue(id)}
           />
         )}
       </main>
-
-      {issueDetail && (
-        <IssueDrawer
-          issue={issueDetail}
-          projects={projects}
-          agents={agents}
-          selectedRunId={selectedRunId}
-          runEvents={runEvents}
-          loadingEvents={loadingEvents}
-          onClose={closeIssue}
-          onUpdate={handleUpdateIssue}
-          onDelete={(issue) => setModal({ kind: 'confirm-delete-issue', issue })}
-          onAddComment={handleAddComment}
-          onStartRun={handleStartRun}
-          onCancelRun={handleCancelRun}
-          onSelectRun={selectRun}
-        />
-      )}
 
       {modal?.kind === 'new-issue' && (
         <IssueModal
@@ -703,21 +746,48 @@ export default function App() {
         />
       )}
       {modal?.kind === 'new-agent' && (
-        <AgentModal providers={providers} onClose={() => setModal(null)} onSubmit={handleCreateAgent} />
+        <AgentModal
+          providers={providers}
+          skills={skills}
+          onClose={() => setModal(null)}
+          onSubmit={handleCreateAgent}
+          onCreateSkill={handleCreateSkill}
+          onUpdateSkill={handleUpdateSkill}
+          onDeleteSkill={handleDeleteSkill}
+          onLoadLocalSkills={handleLoadLocalSkills}
+          onImportSkill={handleImportSkill}
+        />
       )}
       {modal?.kind === 'edit-agent' && (
         <AgentModal
           agent={modal.agent}
           providers={providers}
+          skills={skills}
           onClose={() => setModal(null)}
           onSubmit={(input) => handleUpdateAgent(modal.agent, input)}
+          onCreateSkill={handleCreateSkill}
+          onUpdateSkill={handleUpdateSkill}
+          onDeleteSkill={handleDeleteSkill}
+          onLoadLocalSkills={handleLoadLocalSkills}
+          onImportSkill={handleImportSkill}
+        />
+      )}
+      {modal?.kind === 'skills' && (
+        <SkillsModal
+          skills={skills}
+          onClose={() => setModal(null)}
+          onCreate={handleCreateSkill}
+          onUpdate={handleUpdateSkill}
+          onDelete={handleDeleteSkill}
+          onLoadLocal={handleLoadLocalSkills}
+          onImport={handleImportSkill}
         />
       )}
       {modal?.kind === 'confirm-delete-project' && (
         <ConfirmModal
-          title="删除项目"
-          message={`确定删除项目「${modal.project.name}」吗？它下面的所有 Issue、评论和运行记录都会一起删除，且无法恢复。`}
-          confirmLabel="删除项目"
+          title="Delete Project"
+          message={`Delete project "${modal.project.name}"? All of its tasks, comments, and run history will be permanently removed.`}
+          confirmLabel="Delete Project"
           busy={confirmBusy}
           onCancel={() => setModal(null)}
           onConfirm={() => void confirmDelete()}
@@ -725,9 +795,9 @@ export default function App() {
       )}
       {modal?.kind === 'confirm-delete-agent' && (
         <ConfirmModal
-          title="删除 Agent"
-          message={`确定删除 Agent「${modal.agent.name}」吗？已经指派给它的 Issue 会变成未指派，历史运行记录会保留。`}
-          confirmLabel="删除 Agent"
+          title="Delete Agent"
+          message={`Delete Agent "${modal.agent.name}"? Tasks assigned to it will become unassigned; run history will be kept.`}
+          confirmLabel="Delete Agent"
           busy={confirmBusy}
           onCancel={() => setModal(null)}
           onConfirm={() => void confirmDelete()}
@@ -735,9 +805,9 @@ export default function App() {
       )}
       {modal?.kind === 'confirm-delete-issue' && (
         <ConfirmModal
-          title="删除 Issue"
-          message={`确定删除 ${modal.issue.identifier}「${modal.issue.title}」吗？评论和运行记录会一并删除。`}
-          confirmLabel="删除 Issue"
+          title="Delete Task"
+          message={`Delete ${modal.issue.identifier} "${modal.issue.title}"? Comments and run history will also be removed.`}
+          confirmLabel="Delete Task"
           busy={confirmBusy}
           onCancel={() => setModal(null)}
           onConfirm={() => void confirmDelete()}
@@ -752,7 +822,7 @@ export default function App() {
             <button
               className="toast-close"
               onClick={() => setToasts((prev) => prev.filter((item) => item.id !== toast.id))}
-              aria-label="关闭提示"
+              aria-label="Dismiss notification"
               type="button"
             >
               <X size={13} />

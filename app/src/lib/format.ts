@@ -2,30 +2,51 @@ import type { IssuePriority, IssueStatus, ProviderId, RunStatus } from './types'
 
 export const ISSUE_STATUS_ORDER: IssueStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'done'];
 
+export type IssueCreateStatus = 'backlog' | 'todo';
+
+export const ISSUE_CREATE_STATUSES: IssueCreateStatus[] = ['backlog', 'todo'];
+
 export const ISSUE_STATUS_META: Record<IssueStatus, { label: string; en: string; hint: string }> = {
-  backlog: { label: '待规划', en: 'BACKLOG', hint: '先记下来，还没准备开始' },
-  todo: { label: '待办', en: 'TO DO', hint: '已就绪，等待 Agent 接单' },
-  in_progress: { label: '进行中', en: 'IN PROGRESS', hint: 'Agent 正在工作' },
-  in_review: { label: '待验收', en: 'IN REVIEW', hint: 'Agent 已交付，等待你确认' },
-  done: { label: '已完成', en: 'DONE', hint: '已验收完成' },
+  backlog: { label: 'Backlog', en: 'BACKLOG', hint: 'Captured for later, not ready to start yet' },
+  todo: { label: 'To Do', en: 'TO DO', hint: 'Ready and waiting for an Agent to pick it up' },
+  in_progress: { label: 'In Progress', en: 'IN PROGRESS', hint: 'The Agent is working on it' },
+  in_review: { label: 'To Review', en: 'TO REVIEW', hint: 'Delivered by the Agent, waiting for your review' },
+  done: { label: 'Done', en: 'DONE', hint: 'Reviewed and accepted' },
 };
+
+/** Mirrors daemon/src/state-machine.ts for UI guards; server still validates authoritatively. */
+export const MANUAL_ISSUE_TRANSITIONS: Record<IssueStatus, IssueStatus[]> = {
+  backlog: ['todo'],
+  todo: ['backlog'],
+  in_progress: [],
+  in_review: ['done', 'todo'],
+  done: ['todo'],
+};
+
+export function manualIssueTargets(status: IssueStatus): IssueStatus[] {
+  return MANUAL_ISSUE_TRANSITIONS[status] ?? [];
+}
+
+export function canCreateIssueInStatus(status: IssueStatus): boolean {
+  return (ISSUE_CREATE_STATUSES as IssueStatus[]).includes(status);
+}
 
 export const ISSUE_PRIORITIES: IssuePriority[] = ['none', 'low', 'medium', 'high', 'urgent'];
 
 export const PRIORITY_META: Record<IssuePriority, { label: string; en: string }> = {
-  none: { label: '无', en: 'NONE' },
-  low: { label: '低', en: 'LOW' },
-  medium: { label: '中', en: 'MED' },
-  high: { label: '高', en: 'HIGH' },
-  urgent: { label: '紧急', en: 'URGENT' },
+  none: { label: 'None', en: 'NONE' },
+  low: { label: 'Low', en: 'LOW' },
+  medium: { label: 'Medium', en: 'MED' },
+  high: { label: 'High', en: 'HIGH' },
+  urgent: { label: 'Urgent', en: 'URGENT' },
 };
 
 export const RUN_STATUS_META: Record<RunStatus, { label: string; en: string }> = {
-  queued: { label: '排队中', en: 'QUEUED' },
-  running: { label: '运行中', en: 'RUNNING' },
-  succeeded: { label: '成功', en: 'SUCCEEDED' },
-  failed: { label: '失败', en: 'FAILED' },
-  canceled: { label: '已取消', en: 'CANCELED' },
+  queued: { label: 'Queued', en: 'QUEUED' },
+  running: { label: 'Running', en: 'RUNNING' },
+  succeeded: { label: 'Succeeded', en: 'SUCCEEDED' },
+  failed: { label: 'Failed', en: 'FAILED' },
+  canceled: { label: 'Canceled', en: 'CANCELED' },
 };
 
 export const PROVIDER_LABEL: Record<ProviderId, string> = {
@@ -33,8 +54,7 @@ export const PROVIDER_LABEL: Record<ProviderId, string> = {
   codex: 'Codex',
   codebuddy: 'CodeBuddy',
   opencode: 'OpenCode',
-  custom: '自定义命令',
-  demo: 'Demo Agent',
+  custom: 'Custom Command',
 };
 
 export function isActiveRunStatus(status: RunStatus | undefined): boolean {
@@ -51,19 +71,19 @@ export function initials(name: string): string {
 
 export function timeAgo(ts: number): string {
   const diff = Date.now() - ts;
-  if (diff < 60_000) return '刚刚';
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
-  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)} 天前`;
-  return new Date(ts).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+  if (diff < 60_000) return 'just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d ago`;
+  return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 export function formatClock(ts: number): string {
-  return new Date(ts).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return new Date(ts).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 export function formatDateTime(ts: number): string {
-  return new Date(ts).toLocaleString('zh-CN', {
+  return new Date(ts).toLocaleString('en-US', {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -99,4 +119,10 @@ export function truncateMiddle(text: string, max = 48): string {
 
 export function plural(count: number, unit: string): string {
   return `${count} ${unit}`;
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

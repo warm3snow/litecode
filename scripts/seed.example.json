@@ -1,0 +1,44 @@
+{
+  "agents": [
+    {
+      "name": "CodeBuddy",
+      "provider": "codebuddy",
+      "description": "Local CodeBuddy Agent Runtime"
+    }
+  ],
+  "projects": [
+    {
+      "name": "My Project",
+      "key": "MINE",
+      "description": "Custom seed example project",
+      "repo_path": "",
+      "issues": [
+        {
+          "title": "Organize requirements docs",
+          "description": "Turn requirements into a clear checklist.",
+          "status": "todo",
+          "priority": "high",
+          "assignee": "CodeBuddy",
+          "comments": [
+            {
+              "body": "Start with an outline, then fill in details."
+            }
+          ]
+        },
+        {
+          "title": "Generate a first image draft",
+          "description": "Generate an image draft based on feedback and save it to the project directory.",
+          "status": "in_review",
+          "priority": "medium",
+          "assignee": "CodeBuddy",
+          "output": "Generated the first image draft; ready for review.",
+          "comments": [
+            {
+              "body": "Please adjust the colors based on the feedback."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

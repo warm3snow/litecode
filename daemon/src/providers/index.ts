@@ -23,55 +23,47 @@ export interface Invocation {
   cmd: string[];
   env?: Record<string, string>;
   stdin?: string;
-  parser: 'claude' | 'codex' | 'opencode' | 'plain' | 'demo';
+  parser: 'claude' | 'codex' | 'opencode' | 'plain';
 }
 
 export const PROVIDERS: ProviderMeta[] = [
   {
     id: 'claude',
     displayName: 'Claude Code',
-    description: 'Anthropic 官方 coding agent CLI，支持 stream-json 流式输出。',
-    installHint: '安装并登录 Claude Code，确保终端可执行 claude --version',
+    description: 'Official Anthropic coding agent runtime with streaming stream-json output.',
+    installHint: 'Install and sign in to Claude Code so `claude --version` works in the terminal',
     commands: ['claude'],
     models: ['sonnet', 'opus', 'haiku'],
   },
   {
     id: 'codex',
     displayName: 'OpenAI Codex',
-    description: 'OpenAI Codex CLI，通过 codex exec --json 非交互执行。',
-    installHint: '安装并登录 Codex CLI，确保终端可执行 codex --version',
+    description: 'OpenAI Codex runtime, executed non-interactively via codex exec --json.',
+    installHint: 'Install and sign in to Codex so `codex --version` works in the terminal',
     commands: ['codex'],
     models: [],
   },
   {
     id: 'codebuddy',
     displayName: 'CodeBuddy',
-    description: 'CodeBuddy Code CLI，支持 stream-json 流式输出。',
-    installHint: '安装并登录 CodeBuddy，确保终端可执行 codebuddy --version',
+    description: 'CodeBuddy Code runtime with streaming stream-json output.',
+    installHint: 'Install and sign in to CodeBuddy so `codebuddy --version` works in the terminal',
     commands: ['codebuddy', 'cbc'],
     models: [],
   },
   {
     id: 'opencode',
     displayName: 'OpenCode',
-    description: 'OpenCode CLI，通过 opencode run --format json 执行。',
-    installHint: '安装并登录 OpenCode，确保终端可执行 opencode --version',
+    description: 'OpenCode runtime, executed via opencode run --format json.',
+    installHint: 'Install and sign in to OpenCode so `opencode --version` works in the terminal',
     commands: ['opencode'],
     models: [],
   },
   {
     id: 'custom',
-    displayName: '自定义命令',
-    description: '执行任意命令：prompt 从 stdin 传入，工作目录为项目目录。',
-    installHint: '填写可执行文件与参数即可',
-    commands: [],
-    models: [],
-  },
-  {
-    id: 'demo',
-    displayName: 'Demo Agent',
-    description: '内置本地模拟 Agent，不调用任何模型，用于体验流程与测试。',
-    installHint: '无需安装',
+    displayName: 'Custom Command',
+    description: 'Run any command: the prompt is passed on stdin, with the project directory as cwd.',
+    installHint: 'Provide an executable and optional args',
     commands: [],
     models: [],
   },
@@ -90,7 +82,6 @@ export function detectProviders(fresh = false): ProviderDetection[] {
     return detectionCache.data;
   }
   const data = PROVIDERS.map((meta) => {
-    if (meta.id === 'demo') return { ...meta, installed: true };
     if (meta.id === 'custom') return { ...meta, installed: true };
     const override = process.env[`LITECODE_${meta.id.toUpperCase()}_PATH`]?.trim();
     const bin = (override && findExecutable(override)) || findExecutable(meta.commands);
@@ -140,27 +131,27 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
   switch (agent.provider) {
     case 'claude': {
       const bin = resolveBin('claude', ['claude']);
-      if (!bin) throw new Error('未找到 claude 命令，请先安装并登录 Claude Code');
+      if (!bin) throw new Error('claude command not found; install and sign in to Claude Code first');
       const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose'];
       if (agent.auto_approve) args.push('--dangerously-skip-permissions');
-      else args.push('--permission-mode', 'acceptEdits');
+      else args.push('--permission-mode', 'auto', '--permission-prompts', 'none');
       if (model) args.push('--model', model);
       args.push(...extra);
       return { cmd: [bin, ...args], stdin: claudeStylePrompt(ctx.prompt), parser: 'claude' };
     }
     case 'codebuddy': {
       const bin = resolveBin('codebuddy', ['codebuddy', 'cbc']);
-      if (!bin) throw new Error('未找到 codebuddy 命令，请先安装并登录 CodeBuddy');
+      if (!bin) throw new Error('codebuddy command not found; install and sign in to CodeBuddy first');
       const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose'];
       if (agent.auto_approve) args.push('-y');
-      else args.push('--permission-mode', 'acceptEdits');
+      else args.push('--permission-mode', 'auto');
       if (model) args.push('--model', model);
       args.push(...extra);
       return { cmd: [bin, ...args], stdin: claudeStylePrompt(ctx.prompt), parser: 'claude' };
     }
     case 'codex': {
       const bin = resolveBin('codex', ['codex']);
-      if (!bin) throw new Error('未找到 codex 命令，请先安装并登录 Codex CLI');
+      if (!bin) throw new Error('codex command not found; install and sign in to Codex first');
       const args = ['exec', '--json', '--skip-git-repo-check', '-C', ctx.cwd];
       if (model) args.push('--model', model);
       if (agent.auto_approve) {
@@ -173,7 +164,7 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
     }
     case 'opencode': {
       const bin = resolveBin('opencode', ['opencode']);
-      if (!bin) throw new Error('未找到 opencode 命令，请先安装并登录 OpenCode');
+      if (!bin) throw new Error('opencode command not found; install and sign in to OpenCode first');
       const args = ['run', '--format', 'json'];
       if (agent.auto_approve) args.push('--auto');
       if (model) args.push('--model', model);
@@ -182,16 +173,14 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
     }
     case 'custom': {
       const command = agent.command.trim();
-      if (!command) throw new Error('自定义 Agent 未配置命令');
+      if (!command) throw new Error('Custom Agent has no command configured');
       const candidate = command.includes('/') && !isAbsolute(command) ? join(ctx.cwd, command) : command;
       const bin = findExecutable(candidate);
-      if (!bin) throw new Error(`未找到自定义命令: ${command}`);
+      if (!bin) throw new Error(`Custom command not found: ${command}`);
       return { cmd: [bin, ...extra], stdin: ctx.prompt, parser: 'plain' };
     }
-    case 'demo':
-      return { cmd: [], parser: 'demo' };
     default:
-      throw new Error(`不支持的 Provider: ${agent.provider}`);
+      throw new Error(`Unsupported Provider: ${agent.provider}`);
   }
 }
 
@@ -201,16 +190,27 @@ export function buildIssuePrompt(input: {
   comments: Comment[];
   agent: Agent;
   cwd: string;
+  skills?: Array<{ name: string; description: string; path: string }>;
+  attachmentPath?: (id: string) => string | null;
 }): string {
-  const { issue, project, comments, agent, cwd } = input;
+  const { issue, project, comments, agent, cwd, skills = [], attachmentPath } = input;
   const recent = comments
-    .slice(-8)
-    .map((c) => `- ${c.author_name} (${c.author_type}): ${c.body.replace(/\s+/g, ' ').trim().slice(0, 1200)}`)
+    .slice(-20)
+    .map((c) => {
+      const body = c.body.replace(/\s+/g, ' ').trim().slice(0, 1600);
+      const attachments = (c.attachments ?? [])
+        .map((attachment) => {
+          const path = attachmentPath?.(attachment.id) ?? null;
+          return `[Screenshot attachment: ${attachment.name}${path ? ` (local path: ${path})` : ''}]`;
+        })
+        .join(' ');
+      return `- ${c.author_name} (${c.author_type}): ${[body, attachments].filter(Boolean).join(' ') || '(empty)'}`;
+    })
     .join('\n');
   return [
-    `You are ${agent.name}, a coding agent working on an issue in the project "${project.name}" (${project.key}).`,
+    `You are ${agent.name}, an agent working on an issue in the project "${project.name}" (${project.key}).`,
     '',
-    `Issue ${issue.identifier}: ${issue.title}`,
+    `Task ${issue.identifier}: ${issue.title}`,
     `Status: ${issue.status}`,
     `Priority: ${issue.priority}`,
     '',
@@ -220,13 +220,25 @@ export function buildIssuePrompt(input: {
     '## Working directory',
     cwd,
     '',
-    '## Recent comments',
+    ...(skills.length > 0
+      ? [
+          '## Skills',
+          "The following skills are bound to this agent. When a task matches a skill's description, read its SKILL.md first and follow its instructions. Resolve any supporting-file references relative to the skill directory:",
+          ...skills.map((skill) => {
+            const description = skill.description.replace(/\s+/g, ' ').trim();
+            return `- **${skill.name}**${description ? ` — ${description}` : ''} (SKILL.md: ${skill.path})`;
+          }),
+          '',
+        ]
+      : []),
+    '## Recent comments (oldest to newest, includes user feedback and screenshots)',
     recent || '(none)',
     '',
     '## Instructions',
-    '- Work directly in the current working directory.',
-    '- Investigate the codebase, make the necessary changes, and verify them.',
+    '- Work in the current working directory. Follow the issue description and recent comments as the source of truth.',
+    '- The newest comments are the latest user feedback. Read them before making changes, including any screenshot attachments referenced by their local file paths.',
+    '- Use the tools available for the task: for code, inspect and modify files and verify the changes; for other deliverables such as images, video, or documents, create the output files in the working directory and state where they are.',
     '- You are running non-interactively: do not ask the user questions. Make reasonable assumptions and state them in your summary.',
-    '- Finish with a concise summary of what you changed and anything the user should check.',
+    '- Finish with a concise summary of the deliverable and what the user should check.',
   ].join('\n');
 }

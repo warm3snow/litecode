@@ -1,6 +1,23 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { Agent, Bootstrap, Comment, DaemonInfo, Issue, IssueDetail, Project, Run, RunDetail, RunEvent, WSMessage } from './types';
+import type {
+  Agent,
+  Attachment,
+  Bootstrap,
+  Comment,
+  DaemonInfo,
+  GitFileDiff,
+  Issue,
+  IssueDetail,
+  LocalSkill,
+  Project,
+  ProjectChanges,
+  Run,
+  RunDetail,
+  RunEvent,
+  Skill,
+  WSMessage,
+} from './types';
 
 function devFallbackInfo(): DaemonInfo | null {
   const params = new URLSearchParams(window.location.search);
@@ -83,7 +100,7 @@ export class DaemonClient {
     try {
       res = await fetch(`${this.info.url}${path}`, { method: options.method ?? 'GET', headers, body });
     } catch {
-      throw new Error('无法连接本地 daemon，请确认应用已重新启动');
+      throw new Error('Unable to reach the local daemon. Make sure the app has been restarted.');
     }
     const text = await res.text();
     let data: unknown = null;
@@ -96,7 +113,7 @@ export class DaemonClient {
       const message =
         data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
           ? (data as { error: string }).error
-          : `请求失败 (${res.status})`;
+          : `Request failed (${res.status})`;
       throw new Error(message);
     }
     return data as T;
@@ -134,6 +151,7 @@ export class DaemonClient {
     args?: string[];
     description?: string;
     auto_approve?: boolean;
+    skill_ids?: string[];
   }): Promise<Agent> {
     return this.request<Agent>('/api/agents', { method: 'POST', body: input });
   }
@@ -148,6 +166,7 @@ export class DaemonClient {
       args: string[];
       description: string;
       auto_approve: boolean;
+      skill_ids: string[];
     }>,
   ): Promise<Agent> {
     return this.request<Agent>(`/api/agents/${encodeURIComponent(id)}`, { method: 'PATCH', body: input });
@@ -155,6 +174,26 @@ export class DaemonClient {
 
   deleteAgent(id: string): Promise<{ ok: boolean }> {
     return this.request(`/api/agents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  listLocalSkills(): Promise<LocalSkill[]> {
+    return this.request<LocalSkill[]>('/api/skills/local');
+  }
+
+  createSkill(input: { name: string; description?: string; content?: string }): Promise<Skill> {
+    return this.request<Skill>('/api/skills', { method: 'POST', body: input });
+  }
+
+  updateSkill(id: string, input: Partial<{ name: string; description: string; content: string }>): Promise<Skill> {
+    return this.request<Skill>(`/api/skills/${encodeURIComponent(id)}`, { method: 'PATCH', body: input });
+  }
+
+  deleteSkill(id: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/skills/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  importSkill(sourcePath: string): Promise<Skill> {
+    return this.request<Skill>('/api/skills/import', { method: 'POST', body: { source_path: sourcePath } });
   }
 
   createIssue(input: {
@@ -178,7 +217,6 @@ export class DaemonClient {
       status: string;
       priority: string;
       assignee_agent_id: string | null;
-      auto_start: boolean;
     }>,
   ): Promise<IssueDetail> {
     return this.request<IssueDetail>(`/api/issues/${encodeURIComponent(id)}`, { method: 'PATCH', body: input });
@@ -188,10 +226,54 @@ export class DaemonClient {
     return this.request(`/api/issues/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
-  addComment(issueId: string, body: string): Promise<Comment> {
+  async uploadAttachment(file: File): Promise<Attachment> {
+    const form = new FormData();
+    form.append('file', file, file.name || 'screenshot.png');
+    let res: Response;
+    try {
+      res = await fetch(`${this.info.url}/api/attachments`, {
+        method: 'POST',
+        headers: { 'X-Litecode-Token': this.info.token },
+        body: form,
+      });
+    } catch {
+      throw new Error('Unable to reach the local daemon. Make sure the app has been restarted.');
+    }
+    const text = await res.text();
+    let data: unknown = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = text;
+    }
+    if (!res.ok) {
+      const message =
+        data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
+          ? (data as { error: string }).error
+          : `Image upload failed (${res.status})`;
+      throw new Error(message);
+    }
+    return data as Attachment;
+  }
+
+  attachmentUrl(id: string): string {
+    return `${this.info.url}/api/attachments/${encodeURIComponent(id)}?token=${encodeURIComponent(this.info.token)}`;
+  }
+
+  getProjectChanges(projectId: string): Promise<ProjectChanges> {
+    return this.request<ProjectChanges>(`/api/projects/${encodeURIComponent(projectId)}/changes`);
+  }
+
+  getProjectFileDiff(projectId: string, path: string): Promise<GitFileDiff> {
+    return this.request<GitFileDiff>(
+      `/api/projects/${encodeURIComponent(projectId)}/changes/file?path=${encodeURIComponent(path)}`,
+    );
+  }
+
+  addComment(issueId: string, body: string, attachmentIds: string[] = []): Promise<Comment> {
     return this.request<Comment>(`/api/issues/${encodeURIComponent(issueId)}/comments`, {
       method: 'POST',
-      body: { body },
+      body: { body, attachment_ids: attachmentIds },
     });
   }
 
@@ -204,6 +286,20 @@ export class DaemonClient {
 
   cancelRun(issueId: string): Promise<{ canceled: boolean }> {
     return this.request(`/api/issues/${encodeURIComponent(issueId)}/cancel`, { method: 'POST', body: {} });
+  }
+
+  acceptIssue(issueId: string): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`/api/issues/${encodeURIComponent(issueId)}/accept`, { method: 'POST', body: {} });
+  }
+
+  rejectIssue(issueId: string, comment?: string, attachmentIds: string[] = []): Promise<IssueDetail> {
+    const payload: { comment?: string; attachment_ids?: string[] } = {};
+    if (comment?.trim()) payload.comment = comment.trim();
+    if (attachmentIds.length > 0) payload.attachment_ids = attachmentIds;
+    return this.request<IssueDetail>(`/api/issues/${encodeURIComponent(issueId)}/reject`, {
+      method: 'POST',
+      body: payload,
+    });
   }
 
   connect(onMessage: (message: WSMessage) => void, onStatus: (connected: boolean) => void): () => void {
@@ -282,6 +378,6 @@ export async function openLocalPath(path: string): Promise<void> {
 export async function pickDirectory(): Promise<string | null> {
   if (!isTauri()) return null;
   const { open } = await import('@tauri-apps/plugin-dialog');
-  const result = await open({ directory: true, multiple: false, title: '选择项目工作目录' });
+  const result = await open({ directory: true, multiple: false, title: 'Select project working directory' });
   return typeof result === 'string' ? result : null;
 }

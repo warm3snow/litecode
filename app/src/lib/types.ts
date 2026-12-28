@@ -1,7 +1,7 @@
 export type IssueStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done';
 export type IssuePriority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled';
-export type ProviderId = 'claude' | 'codex' | 'codebuddy' | 'opencode' | 'custom' | 'demo';
+export type ProviderId = 'claude' | 'codex' | 'codebuddy' | 'opencode' | 'custom';
 
 export interface Project {
   id: string;
@@ -13,6 +13,12 @@ export interface Project {
   updated_at: number;
   issue_count: number;
   open_count: number;
+}
+
+export interface AgentSkill {
+  id: string;
+  name: string;
+  description: string;
 }
 
 export interface Agent {
@@ -28,6 +34,32 @@ export interface Agent {
   updated_at: number;
   status: 'idle' | 'working';
   current_issue_id: string | null;
+  skills: AgentSkill[];
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  description: string;
+  content: string;
+  file_count: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface SkillFile {
+  path: string;
+  content: string;
+}
+
+export interface LocalSkill {
+  key: string;
+  name: string;
+  description: string;
+  source_path: string;
+  provider: string;
+  root: 'provider' | 'universal';
+  file_count: number;
 }
 
 export interface Issue {
@@ -47,6 +79,14 @@ export interface Issue {
   active_run?: Run | null;
 }
 
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  created_at: number;
+}
+
 export interface Comment {
   id: string;
   issue_id: string;
@@ -55,6 +95,37 @@ export interface Comment {
   author_name: string;
   body: string;
   created_at: number;
+  attachments: Attachment[];
+}
+
+export interface GitChangeFile {
+  path: string;
+  status: string;
+  index_status: string;
+  worktree_status: string;
+  staged: boolean;
+  unstaged: boolean;
+  untracked: boolean;
+}
+
+export interface GitFileDiff {
+  path: string;
+  available: boolean;
+  diff: string;
+  truncated: boolean;
+  binary: boolean;
+  message?: string;
+}
+
+export interface ProjectChanges {
+  available: boolean;
+  reason?: 'not_configured' | 'missing_dir' | 'not_git_repo' | 'git_error';
+  message?: string;
+  root?: string;
+  branch?: string | null;
+  has_head?: boolean;
+  files: GitChangeFile[];
+  generated_at: number;
 }
 
 export interface Run {
@@ -113,6 +184,7 @@ export interface Bootstrap {
   projects: Project[];
   agents: Agent[];
   issues: Issue[];
+  skills: Skill[];
 }
 
 export interface DaemonInfo {

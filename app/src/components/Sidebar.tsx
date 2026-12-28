@@ -1,8 +1,9 @@
-import { Bot, FolderKanban, LayoutGrid, Plus, Radio } from 'lucide-react';
-import type { Project } from '../lib/types';
+import { Bot, Circle, Folder, FolderKanban, Layers, LayoutGrid, Plus, Radio, Zap } from 'lucide-react';
+import type { Agent, Project, ProviderDetection } from '../lib/types';
 import { BrandMark } from './BrandMark';
 
 export type View = 'board' | 'projects' | 'agents';
+export type AgentFilter = 'all' | 'working' | 'idle';
 
 interface SidebarProps {
   view: View;
@@ -10,6 +11,11 @@ interface SidebarProps {
   projects: Project[];
   selectedProjectId: string | null;
   onSelectProject: (id: string | null) => void;
+  agents: Agent[];
+  providers: ProviderDetection[];
+  agentFilter: AgentFilter;
+  onAgentFilter: (filter: AgentFilter) => void;
+  onNewAgent: () => void;
   connected: boolean;
   version: string;
   dataDir: string;
@@ -17,11 +23,23 @@ interface SidebarProps {
   onNewProject: () => void;
 }
 
-const NAV: Array<{ id: View; label: string; en: string; icon: typeof LayoutGrid }> = [
-  { id: 'board', label: '任务看板', en: 'BOARD', icon: LayoutGrid },
-  { id: 'projects', label: '项目', en: 'PROJECTS', icon: FolderKanban },
-  { id: 'agents', label: 'Agent', en: 'AGENTS', icon: Bot },
+const NAV: Array<{ id: View; label: string; icon: typeof LayoutGrid }> = [
+  { id: 'board', label: 'Tasks', icon: LayoutGrid },
+  { id: 'projects', label: 'Projects', icon: FolderKanban },
+  { id: 'agents', label: 'Agent', icon: Bot },
 ];
+
+const VIEW_TITLE: Record<View, string> = {
+  board: 'Tasks',
+  projects: 'Projects',
+  agents: 'Agent',
+};
+
+const VIEW_SUB: Record<View, string> = {
+  board: 'Filter tasks by project',
+  projects: 'Manage working directories',
+  agents: 'Agent Runtimes and execution status',
+};
 
 export function Sidebar({
   view,
@@ -29,90 +47,197 @@ export function Sidebar({
   projects,
   selectedProjectId,
   onSelectProject,
+  agents,
+  providers,
+  agentFilter,
+  onAgentFilter,
+  onNewAgent,
   connected,
   version,
   dataDir,
   onOpenDataDir,
   onNewProject,
 }: SidebarProps) {
+  const openTotal = projects.reduce((sum, project) => sum + project.open_count, 0);
+  const linkedCount = projects.filter((project) => project.repo_path.trim()).length;
+  const workingCount = agents.filter((agent) => agent.status === 'working').length;
+  const idleCount = agents.length - workingCount;
+  const filters: Array<{ id: AgentFilter; label: string; count: number; icon: typeof Bot }> = [
+    { id: 'all', label: 'All Agents', count: agents.length, icon: Bot },
+    { id: 'working', label: 'Working', count: workingCount, icon: Zap },
+    { id: 'idle', label: 'Idle', count: idleCount, icon: Circle },
+  ];
+
   return (
-    <aside className="sidebar">
-      <div className="brand">
-        <BrandMark size={38} />
-        <div>
-          <div className="brand-name">Litecode</div>
-          <div className="brand-sub">PERSONAL CODE DESK</div>
+    <aside className="shell-side">
+      <nav className="rail" aria-label="Main navigation">
+        <div className="rail-brand" title="Litecode">
+          <BrandMark size={34} />
         </div>
-      </div>
-
-      <nav className="nav">
-        <div className="side-label">工作台 / WORKBENCH</div>
-        {NAV.map((item) => {
-          const Icon = item.icon;
-          const active = view === item.id;
-          return (
-            <button
-              key={item.id}
-              className={`nav-item ${active ? 'active' : ''}`}
-              onClick={() => onView(item.id)}
-              type="button"
-            >
-              <Icon size={17} strokeWidth={1.8} />
-              <span className="nav-label">{item.label}</span>
-              <span className="nav-en">{item.en}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="side-projects">
-        <div className="side-label-row">
-          <span className="side-label">项目 / PROJECTS</span>
-          <button className="mini-btn" onClick={onNewProject} title="新建项目" type="button">
-            <Plus size={13} />
-          </button>
+        <div className="rail-nav">
+          {NAV.map((item) => {
+            const Icon = item.icon;
+            const active = view === item.id;
+            return (
+              <button
+                key={item.id}
+                className={`rail-item ${active ? 'active' : ''}`}
+                onClick={() => onView(item.id)}
+                title={item.label}
+                type="button"
+              >
+                <span className="rail-icon">
+                  <Icon size={19} strokeWidth={1.8} />
+                </span>
+                <span className="rail-label">{item.label}</span>
+              </button>
+            );
+          })}
         </div>
-        <button
-          className={`project-link ${selectedProjectId === null ? 'active' : ''}`}
-          onClick={() => {
-            onSelectProject(null);
-            onView('board');
-          }}
-          type="button"
-        >
-          <span className="project-key all">ALL</span>
-          <span className="project-link-name">全部任务</span>
-        </button>
-        {projects.map((project) => (
+        <div className="rail-foot">
           <button
-            key={project.id}
-            className={`project-link ${selectedProjectId === project.id ? 'active' : ''}`}
-            onClick={() => {
-              onSelectProject(project.id);
-              onView('board');
-            }}
+            className="rail-status"
+            onClick={onOpenDataDir}
+            title={`${connected ? 'Local daemon online' : 'Reconnecting to local daemon'} · Click to open data directory`}
             type="button"
           >
-            <span className="project-key">{project.key}</span>
-            <span className="project-link-name">{project.name}</span>
-            <span className="project-count">{project.open_count}</span>
-          </button>
-        ))}
-        {projects.length === 0 && <div className="side-empty">还没有项目，先建一个。</div>}
-      </div>
-
-      <div className="sidebar-foot">
-        <button className="daemon-card" onClick={onOpenDataDir} title={dataDir || '数据目录'} type="button">
-          <div className="daemon-row">
             <span className={`status-dot ${connected ? 'online' : 'offline'}`} />
-            <span className="daemon-title">{connected ? 'DAEMON ONLINE' : 'RECONNECTING'}</span>
-            <span className="daemon-ver">v{version || '…'}</span>
+            <span className="rail-label">Local</span>
+          </button>
+        </div>
+      </nav>
+
+      <div className="sidebar">
+        <div className="sidebar-head">
+          <div className="sidebar-title">{VIEW_TITLE[view]}</div>
+          <div className="sidebar-sub">{VIEW_SUB[view]}</div>
+        </div>
+
+        {view === 'board' && (
+          <>
+            <div className="side-section">
+              <div className="side-label-row">
+                <span className="side-label">Views</span>
+              </div>
+              <button
+                className={`project-link ${selectedProjectId === null ? 'active' : ''}`}
+                onClick={() => onSelectProject(null)}
+                type="button"
+              >
+                <Layers size={15} strokeWidth={1.8} className="project-icon" />
+                <span className="project-link-name">All Tasks</span>
+                <span className="project-count">{openTotal}</span>
+              </button>
+            </div>
+            <div className="side-section side-grow">
+              <div className="side-label-row">
+                <span className="side-label">Projects</span>
+                <button className="mini-btn" onClick={onNewProject} title="New project" type="button">
+                  <Plus size={14} />
+                </button>
+              </div>
+              {projects.map((project) => (
+                <button
+                  key={project.id}
+                  className={`project-link ${selectedProjectId === project.id ? 'active' : ''}`}
+                  onClick={() => onSelectProject(project.id)}
+                  type="button"
+                >
+                  <Folder size={15} strokeWidth={1.8} className="project-icon" />
+                  <span className="project-link-name">{project.name}</span>
+                  <span className="project-count">{project.open_count}</span>
+                </button>
+              ))}
+              {projects.length === 0 && <div className="side-empty">No projects yet. Create one first.</div>}
+            </div>
+          </>
+        )}
+
+        {view === 'projects' && (
+          <div className="side-section side-grow">
+            <div className="side-label-row">
+              <span className="side-label">Overview</span>
+            </div>
+            <div className="side-stat-list">
+              <div className="side-stat-row">
+                <span>All projects</span>
+                <strong>{projects.length}</strong>
+              </div>
+              <div className="side-stat-row">
+                <span>Bound directories</span>
+                <strong>{linkedCount}</strong>
+              </div>
+              <div className="side-stat-row">
+                <span>Using workspace</span>
+                <strong>{projects.length - linkedCount}</strong>
+              </div>
+            </div>
+            <button className="btn primary side-action" onClick={onNewProject} type="button">
+              <Plus size={14} /> New Project
+            </button>
+            <div className="side-tip">Edit details, bind a local directory, or open a project board from the cards on the right.</div>
           </div>
-          <div className="daemon-meta">
-            <Radio size={12} />
-            <span>{dataDir ? dataDir.replace(/^\/Users\/[^/]+/, '~') : '本地数据'}</span>
-          </div>
-        </button>
+        )}
+
+        {view === 'agents' && (
+          <>
+            <div className="side-section">
+              <div className="side-label-row">
+                <span className="side-label">Filter</span>
+                <button className="mini-btn" onClick={onNewAgent} title="New Agent" type="button">
+                  <Plus size={14} />
+                </button>
+              </div>
+              {filters.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    className={`project-link ${agentFilter === item.id ? 'active' : ''}`}
+                    onClick={() => onAgentFilter(item.id)}
+                    type="button"
+                  >
+                    <Icon size={15} strokeWidth={1.8} className="project-icon" />
+                    <span className="project-link-name">{item.label}</span>
+                    <span className="project-count">{item.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="side-section side-grow">
+              <div className="side-label-row">
+                <span className="side-label">Agent Runtime</span>
+              </div>
+              {providers.map((provider) => (
+                <div
+                  key={provider.id}
+                  className={`side-runtime-row ${provider.installed ? '' : 'missing'}`}
+                  title={provider.path ?? provider.installHint}
+                >
+                  <span className={`status-dot ${provider.installed ? 'online' : 'offline'}`} />
+                  <span className="side-runtime-name">{provider.displayName}</span>
+                  <span className="side-runtime-meta">
+                    {provider.installed ? (provider.version ? `v${provider.version}` : 'Configurable') : 'Not installed'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        <div className="sidebar-foot">
+          <button className="daemon-card" onClick={onOpenDataDir} title={dataDir || 'Data directory'} type="button">
+            <div className="daemon-row">
+              <span className={`status-dot ${connected ? 'online' : 'offline'}`} />
+              <span className="daemon-title">{connected ? 'Local daemon online' : 'Reconnecting to daemon'}</span>
+              <span className="daemon-ver">v{version || '…'}</span>
+            </div>
+            <div className="daemon-meta">
+              <Radio size={12} />
+              <span>{dataDir ? dataDir.replace(/^\/Users\/[^/]+/, '~') : 'Local data'}</span>
+            </div>
+          </button>
+        </div>
       </div>
     </aside>
   );

@@ -37,12 +37,12 @@ export function describeTool(name: string, input: Record<string, unknown>): stri
     input.description ??
     '';
   const targetText = snippet(String(target), 160);
-  if (lower.includes('read')) return `读取文件 · ${targetText || tool}`;
-  if (lower.includes('write') || lower.includes('edit') || lower.includes('patch')) return `编辑文件 · ${targetText || tool}`;
-  if (lower === 'bash' || lower.includes('shell') || lower.includes('command')) return `运行命令 · ${targetText || tool}`;
-  if (lower.includes('glob') || lower.includes('grep') || lower.includes('search')) return `搜索 · ${targetText || tool}`;
-  if (lower.includes('webfetch') || lower.includes('websearch') || lower.includes('fetch')) return `联网 · ${targetText || tool}`;
-  return `${tool} · ${targetText || snippet(JSON.stringify(input), 120) || '执行中'}`;
+  if (lower.includes('read')) return `Read file · ${targetText || tool}`;
+  if (lower.includes('write') || lower.includes('edit') || lower.includes('patch')) return `Edit file · ${targetText || tool}`;
+  if (lower === 'bash' || lower.includes('shell') || lower.includes('command')) return `Run command · ${targetText || tool}`;
+  if (lower.includes('glob') || lower.includes('grep') || lower.includes('search')) return `Search · ${targetText || tool}`;
+  if (lower.includes('webfetch') || lower.includes('websearch') || lower.includes('fetch')) return `Network · ${targetText || tool}`;
+  return `${tool} · ${targetText || snippet(JSON.stringify(input), 120) || 'running'}`;
 }
 
 function parseJson(line: string): Record<string, unknown> | null {
@@ -65,7 +65,7 @@ export function parseClaudeLine(line: string): AgentEvent[] {
   if (type === 'system') {
     if (msg.subtype === 'init') {
       const sid = typeof msg.session_id === 'string' ? msg.session_id : '';
-      return [{ type: 'status', content: sid ? `会话已建立 · ${sid}` : '会话已建立' }];
+      return [{ type: 'status', content: sid ? `Session started · ${sid}` : 'Session started' }];
     }
     return [];
   }
@@ -100,7 +100,7 @@ export function parseClaudeLine(line: string): AgentEvent[] {
         events.push({
           type: 'tool_result',
           ok: !isError,
-          content: isError ? `失败 · ${snippet(text, 280) || '工具执行失败'}` : snippet(text, 280) || '完成',
+          content: isError ? `Failed · ${snippet(text, 280) || 'Tool execution failed'}` : snippet(text, 280) || 'Done',
         });
       }
     }
@@ -111,12 +111,69 @@ export function parseClaudeLine(line: string): AgentEvent[] {
     const isError = msg.is_error === true;
     const text = typeof msg.result === 'string' ? msg.result.trim() : '';
     if (isError) {
-      return [{ type: 'result', ok: false, content: text || String(msg.error ?? msg.subtype ?? '运行失败') }];
+      return [{ type: 'result', ok: false, content: text || String(msg.error ?? msg.subtype ?? 'Run failed') }];
     }
     return [{ type: 'result', ok: true, content: text }];
   }
 
   return [];
+}
+
+export interface ControlPermissionRequest {
+  requestId: string;
+  subtype: string;
+  toolName: string;
+  toolUseId: string;
+  input: Record<string, unknown>;
+}
+
+/** Parse a `control_request` emitted by stream-json CLIs (tool permission prompts, etc.). */
+export function parseControlRequestLine(line: string): ControlPermissionRequest | null {
+  const msg = parseJson(line);
+  if (!msg || msg.type !== 'control_request') return null;
+  const requestId = typeof msg.request_id === 'string' ? msg.request_id : '';
+  const request = (msg.request && typeof msg.request === 'object' ? msg.request : {}) as Record<string, unknown>;
+  const subtype = typeof request.subtype === 'string' ? request.subtype : '';
+  if (!requestId || !subtype) return null;
+  return {
+    requestId,
+    subtype,
+    toolName: typeof request.tool_name === 'string' ? request.tool_name : '',
+    toolUseId: typeof request.tool_use_id === 'string' ? request.tool_use_id : '',
+    input: request.input && typeof request.input === 'object' ? (request.input as Record<string, unknown>) : {},
+  };
+}
+
+/** Build the `control_response` line expected by Claude Code / CodeBuddy for a permission request. */
+export function buildControlResponseLine(
+  provider: 'claude' | 'codebuddy',
+  request: ControlPermissionRequest,
+  allowed: boolean,
+  reason: string,
+): Record<string, unknown> {
+  if (request.subtype !== 'can_use_tool') {
+    return {
+      type: 'control_response',
+      response: { subtype: 'error', request_id: request.requestId, error: `Litecode cannot handle control request: ${request.subtype}` },
+    };
+  }
+  if (provider === 'claude') {
+    const response = allowed
+      ? { behavior: 'allow', updatedInput: request.input }
+      : { behavior: 'deny', message: reason };
+    return {
+      type: 'control_response',
+      response: { subtype: 'success', request_id: request.requestId, response },
+    };
+  }
+  return {
+    type: 'control_response',
+    response: {
+      subtype: 'success',
+      request_id: request.requestId,
+      response: { allowed, tool_use_id: request.toolUseId, reason },
+    },
+  };
 }
 
 /** Parser for `codex exec --json`. */
@@ -127,13 +184,13 @@ export function parseCodexLine(line: string): AgentEvent[] {
 
   if (type === 'thread.started') {
     const id = typeof msg.thread_id === 'string' ? msg.thread_id : '';
-    return [{ type: 'status', content: id ? `会话已建立 · ${id}` : '会话已建立' }];
+    return [{ type: 'status', content: id ? `Session started · ${id}` : 'Session started' }];
   }
-  if (type === 'turn.started') return [{ type: 'status', content: '开始执行' }];
+  if (type === 'turn.started') return [{ type: 'status', content: 'Execution started' }];
   if (type === 'turn.completed') return [{ type: 'result', ok: true, content: '' }];
   if (type === 'turn.failed') {
     const error = msg.error as { message?: unknown } | undefined;
-    const text = typeof error?.message === 'string' ? error.message : 'Codex 运行失败';
+    const text = typeof error?.message === 'string' ? error.message : 'Codex run failed';
     return [{ type: 'result', ok: false, content: text }];
   }
   if (type === 'error') {
@@ -142,7 +199,7 @@ export function parseCodexLine(line: string): AgentEvent[] {
       (typeof (msg.error as { message?: unknown } | undefined)?.message === 'string'
         ? String((msg.error as { message: string }).message)
         : '') ||
-      'Codex 运行失败';
+      'Codex run failed';
     return [{ type: 'result', ok: false, content: text }];
   }
 
@@ -157,16 +214,16 @@ export function parseCodexLine(line: string): AgentEvent[] {
       const output = snippet(String(item.aggregated_output ?? ''), 280);
       const exitCode = typeof item.exit_code === 'number' ? item.exit_code : 0;
       const ok = exitCode === 0;
-      return [{ type: 'tool_result', ok, content: ok ? output || '完成' : `退出码 ${exitCode} · ${output || '失败'}` }];
+      return [{ type: 'tool_result', ok, content: ok ? output || 'Done' : `Exit code ${exitCode} · ${output || 'failed'}` }];
     }
 
     if (itemType === 'file_change') {
       const changes = Array.isArray(item.changes) ? (item.changes as Array<Record<string, unknown>>) : [];
       const files = changes.map((c) => String(c.path ?? '')).filter(Boolean);
-      if (!isDone) return [{ type: 'tool', content: `编辑文件 · ${files.join(', ') || '文件'}` }];
+      if (!isDone) return [{ type: 'tool', content: `Edit file · ${files.join(', ') || 'file'}` }];
       const status = String(item.status ?? '');
       const ok = status !== 'failed' && status !== 'declined';
-      return [{ type: 'tool_result', ok, content: ok ? `${files.length || 1} 个文件已更新` : '文件修改失败' }];
+      return [{ type: 'tool_result', ok, content: ok ? `${files.length || 1} file${files.length === 1 ? '' : 's'} updated` : 'File edit failed' }];
     }
 
     if (itemType === 'mcp_tool_call') {
@@ -176,7 +233,7 @@ export function parseCodexLine(line: string): AgentEvent[] {
         return [{ type: 'tool', content: describeTool(tool, args) }];
       }
       const failed = String(item.status ?? '') === 'failed';
-      return [{ type: 'tool_result', ok: !failed, content: failed ? '工具调用失败' : '完成' }];
+      return [{ type: 'tool_result', ok: !failed, content: failed ? 'Tool call failed' : 'Done' }];
     }
 
     if (itemType === 'agent_message') {
@@ -193,7 +250,7 @@ export function parseCodexLine(line: string): AgentEvent[] {
 
     if (itemType === 'error') {
       if (!isDone) return [];
-      const text = String(item.message ?? item.text ?? 'Codex 运行出错');
+      const text = String(item.message ?? item.text ?? 'Codex run error');
       return [{ type: 'error', content: text }];
     }
   }
@@ -215,7 +272,7 @@ export function parseOpencodeLine(line: string): AgentEvent[] {
       (typeof data.message === 'string' && data.message) ||
       (typeof error.message === 'string' && error.message) ||
       (typeof error.name === 'string' && error.name) ||
-      'OpenCode 运行失败';
+      'OpenCode run failed';
     return [{ type: 'result', ok: false, content: text }];
   }
 
@@ -238,7 +295,7 @@ export function parseOpencodeLine(line: string): AgentEvent[] {
     if (status === 'completed' || status === 'error') {
       const output = snippet(String(state.output ?? state.error ?? ''), 280);
       const ok = status === 'completed';
-      events.push({ type: 'tool_result', ok, content: ok ? output || '完成' : `失败 · ${output || '工具执行失败'}` });
+      events.push({ type: 'tool_result', ok, content: ok ? output || 'Done' : `Failed · ${output || 'Tool execution failed'}` });
     }
     return events;
   }

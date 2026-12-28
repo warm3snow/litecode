@@ -32,7 +32,6 @@ async function main(): Promise<void> {
         '  LITECODE_HOME             data directory (default: ~/.litecode)',
         '  LITECODE_TOKEN            auth token (generated when omitted)',
         '  LITECODE_PORT             listen port (default: 0 = random)',
-        '  LITECODE_DEMO_DELAY_MS    delay between demo agent steps (default: 140)',
         '  LITECODE_RUN_TIMEOUT_MS   agent run timeout (default: 1800000)',
         '',
       ].join('\n'),
@@ -42,7 +41,6 @@ async function main(): Promise<void> {
 
   const token = process.env.LITECODE_TOKEN?.trim() || randomBytes(24).toString('base64url');
   const port = parsePositiveInt(process.env.LITECODE_PORT, 0);
-  const demoDelayMs = parsePositiveInt(process.env.LITECODE_DEMO_DELAY_MS, 140);
   const timeoutMs = parsePositiveInt(process.env.LITECODE_RUN_TIMEOUT_MS, 30 * 60 * 1000);
 
   mkdirSync(dataDir(), { recursive: true, mode: 0o700 });
@@ -55,7 +53,6 @@ async function main(): Promise<void> {
   const runner = new Runner({
     store,
     workspaceRoot: workspaceRoot(),
-    demoDelayMs,
     timeoutMs,
     onEvent: (event) => bus.emit(event),
   });

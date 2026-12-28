@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Store } from '../src/store';
 
 let store: Store;
@@ -27,10 +30,10 @@ describe('projects', () => {
   });
 
   test('rejects invalid project input', () => {
-    expect(() => store.createProject({ name: '   ' })).toThrow(/项目名称/);
-    expect(() => store.createProject({ name: 'A', key: 'bad key' })).toThrow(/项目标识/);
+    expect(() => store.createProject({ name: '   ' })).toThrow(/Project name/);
+    expect(() => store.createProject({ name: 'A', key: 'bad key' })).toThrow(/Project key/);
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
-    expect(() => store.createProject({ name: 'Beta', key: 'ALP' })).toThrow(/已存在/);
+    expect(() => store.createProject({ name: 'Beta', key: 'ALP' })).toThrow(/already exists/);
   });
 });
 
@@ -57,8 +60,48 @@ describe('agents', () => {
   });
 
   test('rejects empty name and unknown provider', () => {
-    expect(() => store.createAgent({ name: '', provider: 'claude' })).toThrow(/Agent 名称/);
+    expect(() => store.createAgent({ name: '', provider: 'claude' })).toThrow(/Agent name/);
     expect(() => store.createAgent({ name: 'X', provider: 'nope' })).toThrow(/Provider/);
+  });
+});
+
+describe('skills', () => {
+  test('creates, updates, deduplicates and deletes skills with files', () => {
+    const skill = store.createSkill({
+      name: 'review-helper',
+      description: 'reviews code',
+      content: '# Review',
+      files: [{ path: 'reference.md', content: 'details' }],
+    });
+    expect(skill.name).toBe('review-helper');
+    expect(skill.file_count).toBe(1);
+    expect(skill.files[0].path).toBe('reference.md');
+    expect(store.listSkills().map((item) => item.name)).toEqual(['review-helper']);
+    expect(() => store.createSkill({ name: 'Review-Helper' })).toThrow(/already exists/);
+    expect(() => store.createSkill({ name: '   ' })).toThrow(/name/);
+
+    const updated = store.updateSkill(skill.id, { name: 'review-helper-2', description: 'changed', content: '# New' });
+    expect(updated.name).toBe('review-helper-2');
+    expect(updated.content).toBe('# New');
+    expect(updated.file_count).toBe(1);
+    expect(store.deleteSkill(skill.id)).toBe(true);
+    expect(store.getSkill(skill.id)).toBeNull();
+  });
+
+  test('binds skills to agents and removes them on unbind or delete', () => {
+    const first = store.createSkill({ name: 'first' });
+    const second = store.createSkill({ name: 'second' });
+    const agent = store.createAgent({ name: 'Builder', provider: 'claude', skill_ids: [first.id, second.id] });
+    expect(agent.skills.map((skill) => skill.name)).toEqual(['first', 'second']);
+
+    const updated = store.updateAgent(agent.id, { skill_ids: [second.id] });
+    expect(updated.skills.map((skill) => skill.name)).toEqual(['second']);
+    expect(() => store.updateAgent(agent.id, { skill_ids: ['missing'] })).toThrow(/Skill not found/);
+    expect(store.getAgent(agent.id)!.skills.map((skill) => skill.name)).toEqual(['second']);
+
+    store.deleteSkill(second.id);
+    expect(store.getAgent(agent.id)!.skills).toEqual([]);
+    expect(store.listAgents()[0].skills).toEqual([]);
   });
 });
 
@@ -76,16 +119,16 @@ describe('issues', () => {
 
   test('validates issue relations and fields', () => {
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
-    expect(() => store.createIssue({ project_id: 'missing', title: 'x' })).toThrow(/项目不存在/);
-    expect(() => store.createIssue({ project_id: p.id, title: '  ' })).toThrow(/标题/);
-    expect(() => store.createIssue({ project_id: p.id, title: 'x', status: 'weird' as never })).toThrow(/状态/);
-    expect(() => store.createIssue({ project_id: p.id, title: 'x', priority: 'weird' as never })).toThrow(/优先级/);
-    expect(() => store.createIssue({ project_id: p.id, title: 'x', assignee_agent_id: 'missing' })).toThrow(/Agent 不存在/);
+    expect(() => store.createIssue({ project_id: 'missing', title: 'x' })).toThrow(/Project not found/);
+    expect(() => store.createIssue({ project_id: p.id, title: '  ' })).toThrow(/title/);
+    expect(() => store.createIssue({ project_id: p.id, title: 'x', status: 'weird' as never })).toThrow(/status/);
+    expect(() => store.createIssue({ project_id: p.id, title: 'x', priority: 'weird' as never })).toThrow(/priority/);
+    expect(() => store.createIssue({ project_id: p.id, title: 'x', assignee_agent_id: 'missing' })).toThrow(/Agent not found/);
   });
 
   test('filters issues and hydrates project, assignee and active run', () => {
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
-    const agent = store.createAgent({ name: 'Builder', provider: 'demo' });
+    const agent = store.createAgent({ name: 'Builder', provider: 'codebuddy' });
     const issue = store.createIssue({ project_id: p.id, title: 'Build it', assignee_agent_id: agent.id, status: 'todo' });
     store.createIssue({ project_id: p.id, title: 'Later' });
 
@@ -109,12 +152,61 @@ describe('issues', () => {
     const b = store.createProject({ name: 'Beta', key: 'BET' });
     store.createIssue({ project_id: b.id, title: 'existing' });
     const issue = store.createIssue({ project_id: a.id, title: 'Move me' });
-    const updated = store.updateIssue(issue.id, { project_id: b.id, status: 'in_review', priority: 'high' });
+    const updated = store.updateIssue(issue.id, { project_id: b.id, status: 'todo', priority: 'high' });
     expect(updated.project_id).toBe(b.id);
     expect(updated.number).toBe(2);
     expect(updated.identifier).toBe('BET-2');
-    expect(updated.status).toBe('in_review');
+    expect(updated.status).toBe('todo');
     expect(updated.priority).toBe('high');
+  });
+
+  test('enforces issue transitions and the active-run lock', () => {
+    const p = store.createProject({ name: 'Alpha', key: 'ALP' });
+    const agent = store.createAgent({ name: 'Builder', provider: 'codebuddy' });
+    const issue = store.createIssue({ project_id: p.id, title: 'State', status: 'todo', assignee_agent_id: agent.id });
+    expect(() => store.updateIssue(issue.id, { status: 'in_review' })).toThrow(/To Review/);
+    expect(() => store.updateIssue(issue.id, { status: 'in_progress' })).toThrow(/Start an Agent run/);
+    expect(() => store.updateIssue(issue.id, { status: 'done' })).toThrow(/Cannot move task/);
+    expect(store.updateIssue(issue.id, { status: 'backlog' }).status).toBe('backlog');
+    expect(store.updateIssue(issue.id, { status: 'todo' }).status).toBe('todo');
+
+    const run = store.createRun({ issue_id: issue.id, agent_id: agent.id, prompt: 'p' });
+    store.updateRun(run.id, { status: 'running', started_at: 1 });
+    store.updateIssue(issue.id, { status: 'in_progress' }, 'run');
+    expect(() => store.updateIssue(issue.id, { status: 'todo' })).toThrow(/running/);
+    expect(() => store.updateIssue(issue.id, { assignee_agent_id: null })).toThrow(/running/);
+    expect(store.updateIssue(issue.id, { title: 'Renamed' }).title).toBe('Renamed');
+    store.updateRun(run.id, { status: 'succeeded', finished_at: 2 });
+    expect(() => store.updateIssue(issue.id, { status: 'in_review' })).toThrow();
+    expect(store.updateIssue(issue.id, { status: 'in_review' }, 'run').status).toBe('in_review');
+  });
+
+  test('accepts or rejects delivered issues and records feedback', () => {
+    const p = store.createProject({ name: 'Alpha', key: 'ALP' });
+    const issue = store.createIssue({ project_id: p.id, title: 'Delivered', status: 'todo' });
+    store.updateIssue(issue.id, { status: 'in_progress' }, 'run');
+    store.updateIssue(issue.id, { status: 'in_review' }, 'run');
+
+    const rejected = store.rejectIssue(issue.id, 'Please add tests');
+    expect(rejected.status).toBe('todo');
+    expect(rejected.comments[rejected.comments.length - 1]).toMatchObject({
+      author_type: 'user',
+      body: 'Please add tests',
+    });
+
+    store.updateIssue(issue.id, { status: 'in_progress' }, 'run');
+    store.updateIssue(issue.id, { status: 'in_review' }, 'run');
+    const accepted = store.acceptIssue(issue.id);
+    expect(accepted.status).toBe('done');
+    expect(() => store.acceptIssue(issue.id)).toThrow(/To Review/);
+    expect(store.updateIssue(issue.id, { status: 'todo' }).status).toBe('todo');
+  });
+
+  test('rejects creating an issue directly in a system state', () => {
+    const p = store.createProject({ name: 'Alpha', key: 'ALP' });
+    expect(() => store.createIssue({ project_id: p.id, title: 'Bad', status: 'in_progress' })).toThrow(/Backlog/);
+    expect(() => store.createIssue({ project_id: p.id, title: 'Bad', status: 'in_review' })).toThrow(/Backlog/);
+    expect(() => store.createIssue({ project_id: p.id, title: 'Bad', status: 'done' })).toThrow(/Backlog/);
   });
 
   test('adds comments and lists them in chronological order', () => {
@@ -126,12 +218,12 @@ describe('issues', () => {
     expect(c1.author_name).toBe('You');
     expect(c2.author_type).toBe('agent');
     expect(store.getIssue(issue.id)!.comments.map((c) => c.body)).toEqual(['hello', 'done']);
-    expect(() => store.addComment(issue.id, { body: '   ' })).toThrow(/评论/);
+    expect(() => store.addComment(issue.id, { body: '   ' })).toThrow(/Comment/);
   });
 
   test('deleting a project cascades issues, comments, runs and events', () => {
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
-    const agent = store.createAgent({ name: 'Builder', provider: 'demo' });
+    const agent = store.createAgent({ name: 'Builder', provider: 'codebuddy' });
     const issue = store.createIssue({ project_id: p.id, title: 'Doomed', assignee_agent_id: agent.id });
     store.addComment(issue.id, { body: 'comment' });
     const run = store.createRun({ issue_id: issue.id, agent_id: agent.id, prompt: 'p' });
@@ -144,18 +236,74 @@ describe('issues', () => {
 
   test('deleting an agent clears issue assignment', () => {
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
-    const agent = store.createAgent({ name: 'Builder', provider: 'demo' });
+    const agent = store.createAgent({ name: 'Builder', provider: 'codebuddy' });
     const issue = store.createIssue({ project_id: p.id, title: 'Work', assignee_agent_id: agent.id });
     store.deleteAgent(agent.id);
     expect(store.getIssue(issue.id)!.assignee_agent_id).toBeNull();
     expect(store.getIssue(issue.id)!.assignee).toBeNull();
+  });
+
+  test('stores image attachments with comments and supports attachment-only comments', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'litecode-store-att-'));
+    const attachedStore = new Store(':memory:', { attachmentsDir: dir });
+    try {
+      const p = attachedStore.createProject({ name: 'Alpha', key: 'ALP' });
+      const issue = attachedStore.createIssue({ project_id: p.id, title: 'Screenshots' });
+      const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const attachment = attachedStore.saveAttachment({ name: 'screen.png', mime: 'image/png', data: png });
+      expect(attachment.name).toBe('screen.png');
+      expect(attachment.size).toBe(png.length);
+      expect(Array.from(attachedStore.getAttachmentFile(attachment.id)!.data)).toEqual(Array.from(png));
+      expect(attachedStore.attachmentPath(attachment.id)).toBe(join(dir, attachment.id));
+
+      const comment = attachedStore.addComment(issue.id, { body: '', attachment_ids: [attachment.id] });
+      expect(comment.body).toBe('');
+      expect(comment.attachments.map((item) => item.id)).toEqual([attachment.id]);
+      expect(attachedStore.getIssue(issue.id)!.comments[0].attachments[0].name).toBe('screen.png');
+
+      expect(() => attachedStore.addComment(issue.id, { body: 'x', attachment_ids: ['missing'] })).toThrow(/screenshot/);
+      expect(() => attachedStore.addComment(issue.id, { body: '   ' })).toThrow(/Comment/);
+      expect(() => attachedStore.saveAttachment({ name: 'a.txt', mime: 'text/plain', data: png })).toThrow(/Only PNG/);
+
+      attachedStore.deleteIssue(issue.id);
+      expect(attachedStore.getAttachment(attachment.id)).toBeNull();
+      expect(existsSync(join(dir, attachment.id))).toBe(false);
+    } finally {
+      attachedStore.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('keeps attachments when rejecting with feedback', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'litecode-store-att-'));
+    const attachedStore = new Store(':memory:', { attachmentsDir: dir });
+    try {
+      const p = attachedStore.createProject({ name: 'Alpha', key: 'ALP' });
+      const issue = attachedStore.createIssue({ project_id: p.id, title: 'Delivered', status: 'todo' });
+      attachedStore.updateIssue(issue.id, { status: 'in_progress' }, 'run');
+      attachedStore.updateIssue(issue.id, { status: 'in_review' }, 'run');
+      const attachment = attachedStore.saveAttachment({
+        name: 'feedback.png',
+        mime: 'image/png',
+        data: new Uint8Array([1, 2, 3]),
+      });
+      const rejected = attachedStore.rejectIssue(issue.id, 'Please check the screenshot', [attachment.id]);
+      expect(rejected.status).toBe('todo');
+      const feedback = rejected.comments[rejected.comments.length - 1];
+      expect(feedback.author_type).toBe('user');
+      expect(feedback.body).toBe('Please check the screenshot');
+      expect(feedback.attachments.map((item) => item.id)).toEqual([attachment.id]);
+    } finally {
+      attachedStore.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
 describe('runs and recovery', () => {
   test('appends run events with monotonic sequence numbers', () => {
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
-    const agent = store.createAgent({ name: 'Builder', provider: 'demo' });
+    const agent = store.createAgent({ name: 'Builder', provider: 'codebuddy' });
     const issue = store.createIssue({ project_id: p.id, title: 'Work' });
     const run = store.createRun({ issue_id: issue.id, agent_id: agent.id, prompt: 'p' });
     const e1 = store.addRunEvent(run.id, 'status', 'one');
@@ -163,22 +311,34 @@ describe('runs and recovery', () => {
     const e3 = store.addRunEvent(run.id, 'text', 'three');
     expect([e1.seq, e2.seq, e3.seq]).toEqual([1, 2, 3]);
     expect(store.listRunEvents(run.id, 1).map((e) => e.content)).toEqual(['two', 'three']);
-    expect(() => store.addRunEvent('missing', 'log', 'x')).toThrow(/Run 不存在/);
+    expect(() => store.addRunEvent('missing', 'log', 'x')).toThrow(/Run not found/);
   });
 
   test('recovers stale queued/running runs as failed', () => {
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
-    const agent = store.createAgent({ name: 'Builder', provider: 'demo' });
-    const issue = store.createIssue({ project_id: p.id, title: 'Interrupted', status: 'in_progress', assignee_agent_id: agent.id });
+    const agent = store.createAgent({ name: 'Builder', provider: 'codebuddy' });
+    const issue = store.createIssue({ project_id: p.id, title: 'Interrupted', status: 'todo', assignee_agent_id: agent.id });
+    store.updateIssue(issue.id, { status: 'in_progress' }, 'run');
     const run = store.createRun({ issue_id: issue.id, agent_id: agent.id, prompt: 'p' });
     store.updateRun(run.id, { status: 'running', started_at: 10 });
     const recovered = store.recoverStaleRuns();
     expect(recovered).toHaveLength(1);
     expect(recovered[0].status).toBe('failed');
-    expect(recovered[0].error).toMatch(/重启/);
+    expect(recovered[0].error).toMatch(/Daemon restarted/);
     expect(store.getIssue(issue.id)!.status).toBe('todo');
     expect(store.getAgent(agent.id)!.status).toBe('idle');
     const events = store.listRunEvents(run.id);
     expect(events.some((e) => e.type === 'error')).toBe(true);
+  });
+
+  test('rejects illegal run state transitions', () => {
+    const p = store.createProject({ name: 'Alpha', key: 'ALP' });
+    const agent = store.createAgent({ name: 'Builder', provider: 'codebuddy' });
+    const issue = store.createIssue({ project_id: p.id, title: 'Run state', status: 'todo' });
+    const run = store.createRun({ issue_id: issue.id, agent_id: agent.id, prompt: 'p' });
+    expect(() => store.updateRun(run.id, { status: 'succeeded' })).toThrow(/Run status/);
+    store.updateRun(run.id, { status: 'running', started_at: 1 });
+    store.updateRun(run.id, { status: 'succeeded', finished_at: 2 });
+    expect(() => store.updateRun(run.id, { status: 'running' })).toThrow(/Run status/);
   });
 });

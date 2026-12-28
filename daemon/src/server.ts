@@ -1,6 +1,8 @@
 import type { ServerWebSocket } from 'bun';
 import type { EventBus } from './bus';
+import { collectFileDiff, collectProjectChanges } from './git';
 import { detectProviders } from './providers';
+import { discoverLocalSkills, readLocalSkillBundle } from './skills';
 import type { Runner, RunnerEvent } from './runner';
 import { NotFoundError, Store, ValidationError } from './store';
 import { VERSION } from './version';
@@ -68,10 +70,10 @@ async function readBody(req: Request): Promise<Body> {
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new ValidationError('请求体不是有效的 JSON');
+    throw new ValidationError('Request body is not valid JSON');
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new ValidationError('请求体必须是 JSON 对象');
+    throw new ValidationError('Request body must be a JSON object');
   }
   return parsed as Body;
 }
@@ -79,14 +81,14 @@ async function readBody(req: Request): Promise<Body> {
 function optionalString(body: Body, key: string): string | undefined {
   const value = body[key];
   if (value === undefined) return undefined;
-  if (typeof value !== 'string') throw new ValidationError(`${key} 必须是字符串`);
+  if (typeof value !== 'string') throw new ValidationError(`${key} must be a string`);
   return value;
 }
 
 function optionalBoolean(body: Body, key: string): boolean | undefined {
   const value = body[key];
   if (value === undefined) return undefined;
-  if (typeof value !== 'boolean') throw new ValidationError(`${key} 必须是布尔值`);
+  if (typeof value !== 'boolean') throw new ValidationError(`${key} must be a boolean`);
   return value;
 }
 
@@ -94,7 +96,7 @@ function optionalArgs(body: Body, key: string): string[] | undefined {
   const value = body[key];
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
-    throw new ValidationError(`${key} 必须是字符串数组`);
+    throw new ValidationError(`${key} must be an array of strings`);
   }
   return value;
 }
@@ -103,7 +105,7 @@ function optionalNullableString(body: Body, key: string): string | null | undefi
   const value = body[key];
   if (value === undefined) return undefined;
   if (value === null) return null;
-  if (typeof value !== 'string') throw new ValidationError(`${key} 必须是字符串或 null`);
+  if (typeof value !== 'string') throw new ValidationError(`${key} must be a string or null`);
   return value;
 }
 
@@ -112,7 +114,7 @@ function errorResponse(err: unknown): Response {
   if (err instanceof NotFoundError) return json({ error: err.message }, 404);
   const message = err instanceof Error ? err.message : String(err);
   console.error('[server] unexpected error:', err);
-  return json({ error: message || '服务器内部错误' }, 500);
+  return json({ error: message || 'Internal server error' }, 500);
 }
 
 export function startServer(options: ServerOptions): ServerHandle {
@@ -146,7 +148,7 @@ export function startServer(options: ServerOptions): ServerHandle {
         store.addComment(issueId, {
           author_type: 'system',
           author_name: 'Litecode',
-          body: `自动运行未能启动：${err.message}`,
+          body: `Auto-run could not start: ${err.message}`,
         });
         broadcast({ type: 'issue.updated', issueId });
         return;
@@ -166,6 +168,7 @@ export function startServer(options: ServerOptions): ServerHandle {
   async function handleApi(req: Request, url: URL): Promise<Response> {
     const method = req.method.toUpperCase();
     const path = url.pathname;
+    let match: RegExpMatchArray | null;
 
     if (method === 'GET' && path === '/api/bootstrap') {
       return json({
@@ -174,11 +177,109 @@ export function startServer(options: ServerOptions): ServerHandle {
         projects: store.listProjects(),
         agents: store.listAgents(),
         issues: store.listIssues(),
+        skills: store.listSkills(),
       });
     }
 
     if (method === 'GET' && path === '/api/providers') {
       return json(detectProviders());
+    }
+
+    /* ---------- attachments ---------- */
+    if (path === '/api/attachments') {
+      if (method === 'POST') {
+        const form = await req.formData().catch(() => {
+          throw new ValidationError('Request body must be multipart/form-data');
+        });
+        const file = form.get('file');
+        if (!file || typeof file === 'string') throw new ValidationError('Missing image file');
+        const data = new Uint8Array(await file.arrayBuffer());
+        const attachment = store.saveAttachment({
+          name: file.name || 'screenshot.png',
+          mime: file.type || '',
+          data,
+        });
+        return json(attachment, 201);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/attachments\/([^/]+)$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const found = store.getAttachmentFile(id);
+        if (!found) throw new NotFoundError('Attachment not found');
+        return new Response(found.data, {
+          status: 200,
+          headers: {
+            'Content-Type': found.attachment.mime,
+            'Content-Length': String(found.data.length),
+            'Cache-Control': 'private, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+
+    /* ---------- skills ---------- */
+    if (path === '/api/skills') {
+      if (method === 'GET') return json(store.listSkills());
+      if (method === 'POST') {
+        const body = await readBody(req);
+        const skill = store.createSkill({
+          name: String(body.name ?? ''),
+          description: optionalString(body, 'description'),
+          content: optionalString(body, 'content'),
+        });
+        return json(skill, 201);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    if (path === '/api/skills/local') {
+      if (method === 'GET') return json(discoverLocalSkills());
+      return json({ error: 'method not allowed' }, 405);
+    }
+    if (path === '/api/skills/import') {
+      if (method === 'POST') {
+        const body = await readBody(req);
+        const sourcePath = optionalString(body, 'source_path') ?? '';
+        const discovered = discoverLocalSkills().find((item) => item.source_path === sourcePath);
+        if (!discovered) throw new ValidationError('Only locally discovered Skill directories can be imported');
+        const bundle = readLocalSkillBundle(discovered.source_path);
+        if (!bundle) throw new ValidationError('Unable to read SKILL.md from the Skill directory');
+        const skill = store.createSkill({
+          name: bundle.name,
+          description: bundle.description,
+          content: bundle.content,
+          files: bundle.files,
+        });
+        return json(skill, 201);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/skills\/([^/]+)$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const skill = store.getSkill(id);
+        if (!skill) throw new NotFoundError('Skill not found');
+        return json(skill);
+      }
+      if (method === 'PATCH') {
+        const body = await readBody(req);
+        const skill = store.updateSkill(id, {
+          name: optionalString(body, 'name'),
+          description: optionalString(body, 'description'),
+          content: optionalString(body, 'content'),
+        });
+        return json(skill);
+      }
+      if (method === 'DELETE') {
+        if (!store.deleteSkill(id)) throw new NotFoundError('Skill not found');
+        return json({ ok: true });
+      }
+      return json({ error: 'method not allowed' }, 405);
     }
 
     /* ---------- agents ---------- */
@@ -194,18 +295,19 @@ export function startServer(options: ServerOptions): ServerHandle {
           args: optionalArgs(body, 'args'),
           description: optionalString(body, 'description'),
           auto_approve: optionalBoolean(body, 'auto_approve'),
+          skill_ids: optionalArgs(body, 'skill_ids'),
         });
         broadcast({ type: 'agent.updated' });
         return json(agent, 201);
       }
       return json({ error: 'method not allowed' }, 405);
     }
-    let match = path.match(/^\/api\/agents\/([^/]+)$/);
+    match = path.match(/^\/api\/agents\/([^/]+)$/);
     if (match) {
       const id = decodeURIComponent(match[1]);
       if (method === 'GET') {
         const agent = store.getAgent(id);
-        if (!agent) throw new NotFoundError('Agent 不存在');
+        if (!agent) throw new NotFoundError('Agent not found');
         return json(agent);
       }
       if (method === 'PATCH') {
@@ -218,13 +320,14 @@ export function startServer(options: ServerOptions): ServerHandle {
           args: optionalArgs(body, 'args'),
           description: optionalString(body, 'description'),
           auto_approve: optionalBoolean(body, 'auto_approve'),
+          skill_ids: optionalArgs(body, 'skill_ids'),
         });
         broadcast({ type: 'agent.updated' });
         return json(agent);
       }
       if (method === 'DELETE') {
         const existing = store.getAgent(id);
-        if (!existing) throw new NotFoundError('Agent 不存在');
+        if (!existing) throw new NotFoundError('Agent not found');
         if (existing.current_issue_id) cancelActiveForIssue(existing.current_issue_id);
         store.deleteAgent(id);
         broadcast({ type: 'agent.updated' });
@@ -255,7 +358,7 @@ export function startServer(options: ServerOptions): ServerHandle {
       const id = decodeURIComponent(match[1]);
       if (method === 'GET') {
         const project = store.getProject(id);
-        if (!project) throw new NotFoundError('项目不存在');
+        if (!project) throw new NotFoundError('Project not found');
         return json(project);
       }
       if (method === 'PATCH') {
@@ -271,11 +374,33 @@ export function startServer(options: ServerOptions): ServerHandle {
       }
       if (method === 'DELETE') {
         const existing = store.getProject(id);
-        if (!existing) throw new NotFoundError('项目不存在');
+        if (!existing) throw new NotFoundError('Project not found');
         for (const issue of store.listIssues({ project_id: id })) cancelActiveForIssue(issue.id);
         store.deleteProject(id);
         broadcast({ type: 'project.updated' });
         return json({ ok: true });
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/projects\/([^/]+)\/changes$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const project = store.getProject(id);
+        if (!project) throw new NotFoundError('Project not found');
+        return json(await collectProjectChanges(project.repo_path));
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/projects\/([^/]+)\/changes\/file$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const project = store.getProject(id);
+        if (!project) throw new NotFoundError('Project not found');
+        const filePath = url.searchParams.get('path') ?? '';
+        if (!filePath.trim()) throw new ValidationError('Missing file path');
+        return json(await collectFileDiff(project.repo_path, filePath));
       }
       return json({ error: 'method not allowed' }, 405);
     }
@@ -294,19 +419,25 @@ export function startServer(options: ServerOptions): ServerHandle {
       if (method === 'POST') {
         const body = await readBody(req);
         const assignee = optionalNullableString(body, 'assignee_agent_id');
+        const status = optionalString(body, 'status');
+        const autoStart = optionalBoolean(body, 'auto_start') ?? false;
+        if (autoStart) {
+          if ((status ?? 'backlog') !== 'todo') {
+            throw new ValidationError('Only tasks in To Do can start running immediately after creation');
+          }
+          if (!assignee) {
+            throw new ValidationError('Assign an Agent to the task before choosing to start immediately');
+          }
+        }
         const issue = store.createIssue({
           project_id: String(body.project_id ?? ''),
           title: String(body.title ?? ''),
           description: optionalString(body, 'description'),
-          status: optionalString(body, 'status'),
+          status,
           priority: optionalString(body, 'priority'),
           assignee_agent_id: assignee,
         });
-        const shouldStart =
-          body.auto_start !== false &&
-          Boolean(issue.assignee_agent_id) &&
-          (issue.status === 'todo' || issue.status === 'in_progress');
-        if (shouldStart) await maybeAutoStart(issue.id);
+        if (autoStart) await maybeAutoStart(issue.id);
         broadcast({ type: 'issue.updated', issueId: issue.id });
         return json(store.getIssue(issue.id), 201);
       }
@@ -317,14 +448,12 @@ export function startServer(options: ServerOptions): ServerHandle {
       const id = decodeURIComponent(match[1]);
       if (method === 'GET') {
         const issue = store.getIssue(id);
-        if (!issue) throw new NotFoundError('Issue 不存在');
+        if (!issue) throw new NotFoundError('Task not found');
         return json(issue);
       }
       if (method === 'PATCH') {
         const body = await readBody(req);
-        const before = store.getIssue(id);
-        if (!before) throw new NotFoundError('Issue 不存在');
-        const issue = store.updateIssue(id, {
+        store.updateIssue(id, {
           project_id: optionalString(body, 'project_id'),
           title: optionalString(body, 'title'),
           description: optionalString(body, 'description'),
@@ -332,28 +461,12 @@ export function startServer(options: ServerOptions): ServerHandle {
           priority: optionalString(body, 'priority'),
           assignee_agent_id: optionalNullableString(body, 'assignee_agent_id'),
         });
-        const statusStarts =
-          body.status !== undefined &&
-          body.status !== before.status &&
-          (body.status === 'todo' || body.status === 'in_progress');
-        const assigneeStarts =
-          body.assignee_agent_id !== undefined &&
-          body.assignee_agent_id !== before.assignee_agent_id &&
-          Boolean(body.assignee_agent_id);
-        if (
-          body.auto_start !== false &&
-          (statusStarts || assigneeStarts) &&
-          issue.assignee_agent_id &&
-          !store.getActiveRun(id)
-        ) {
-          await maybeAutoStart(id);
-        }
         broadcast({ type: 'issue.updated', issueId: id });
         return json(store.getIssue(id));
       }
       if (method === 'DELETE') {
         const existing = store.getIssue(id);
-        if (!existing) throw new NotFoundError('Issue 不存在');
+        if (!existing) throw new NotFoundError('Task not found');
         cancelActiveForIssue(id);
         store.deleteIssue(id);
         broadcast({ type: 'issue.updated', issueId: id });
@@ -370,6 +483,7 @@ export function startServer(options: ServerOptions): ServerHandle {
           author_type: 'user',
           author_name: 'You',
           body: String(body.body ?? ''),
+          attachment_ids: optionalArgs(body, 'attachment_ids'),
         });
         broadcast({ type: 'issue.updated', issueId: id });
         return json(comment, 201);
@@ -391,10 +505,31 @@ export function startServer(options: ServerOptions): ServerHandle {
     if (match) {
       const id = decodeURIComponent(match[1]);
       if (method === 'POST') {
-        if (!store.getIssue(id)) throw new NotFoundError('Issue 不存在');
+        if (!store.getIssue(id)) throw new NotFoundError('Task not found');
         const canceled = runner.cancelIssue(id);
-        if (!canceled) throw new ValidationError('该 Issue 当前没有运行中的 Agent');
+        if (!canceled) throw new ValidationError('This task has no running Agent');
         return json({ canceled: true });
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/issues\/([^/]+)\/accept$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        store.acceptIssue(id);
+        broadcast({ type: 'issue.updated', issueId: id });
+        return json(store.getIssue(id));
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/issues\/([^/]+)\/reject$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        const body = await readBody(req);
+        store.rejectIssue(id, optionalString(body, 'comment'), optionalArgs(body, 'attachment_ids') ?? []);
+        broadcast({ type: 'issue.updated', issueId: id });
+        return json(store.getIssue(id));
       }
       return json({ error: 'method not allowed' }, 405);
     }
@@ -405,7 +540,7 @@ export function startServer(options: ServerOptions): ServerHandle {
       const id = decodeURIComponent(match[1]);
       if (method === 'GET') {
         const detail = store.getRunDetail(id);
-        if (!detail) throw new NotFoundError('Run 不存在');
+        if (!detail) throw new NotFoundError('Run not found');
         return json(detail);
       }
       return json({ error: 'method not allowed' }, 405);
@@ -414,7 +549,7 @@ export function startServer(options: ServerOptions): ServerHandle {
     if (match) {
       const id = decodeURIComponent(match[1]);
       if (method === 'GET') {
-        if (!store.getRun(id)) throw new NotFoundError('Run 不存在');
+        if (!store.getRun(id)) throw new NotFoundError('Run not found');
         const after = Number(url.searchParams.get('after') ?? '0') || 0;
         return json(store.listRunEvents(id, after));
       }
@@ -446,7 +581,11 @@ export function startServer(options: ServerOptions): ServerHandle {
       }
 
       if (!url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
-      if (!hasValidToken(req, token)) return json({ error: 'unauthorized' }, 401);
+      const isAttachmentRead = req.method === 'GET' && /^\/api\/attachments\/[^/]+$/.test(url.pathname);
+      const queryToken = url.searchParams.get('token') ?? '';
+      if (!hasValidToken(req, token) && !(isAttachmentRead && queryToken && safeEqual(queryToken, token))) {
+        return json({ error: 'unauthorized' }, 401);
+      }
 
       try {
         return await handleApi(req, url);

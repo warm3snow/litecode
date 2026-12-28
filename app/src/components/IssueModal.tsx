@@ -1,20 +1,26 @@
 import { useState } from 'react';
 import { Bot, Play, Sparkles } from 'lucide-react';
-import { ISSUE_PRIORITIES, ISSUE_STATUS_META, ISSUE_STATUS_ORDER, PRIORITY_META } from '../lib/format';
-import type { Agent, IssueStatus, Project } from '../lib/types';
+import {
+  ISSUE_CREATE_STATUSES,
+  ISSUE_PRIORITIES,
+  ISSUE_STATUS_META,
+  PRIORITY_META,
+  type IssueCreateStatus,
+} from '../lib/format';
+import type { Agent, Project } from '../lib/types';
 import { Modal } from './Modal';
 
 interface IssueModalProps {
   projects: Project[];
   agents: Agent[];
   defaultProjectId: string | null;
-  defaultStatus: IssueStatus;
+  defaultStatus: IssueCreateStatus;
   onClose: () => void;
   onSubmit: (input: {
     project_id: string;
     title: string;
     description: string;
-    status: IssueStatus;
+    status: IssueCreateStatus;
     priority: string;
     assignee_agent_id: string | null;
     auto_start: boolean;
@@ -32,22 +38,22 @@ export function IssueModal({
   const [projectId, setProjectId] = useState(defaultProjectId || projects[0]?.id || '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [status, setStatus] = useState<IssueStatus>(defaultStatus);
+  const [status, setStatus] = useState<IssueCreateStatus>(defaultStatus);
   const [priority, setPriority] = useState('medium');
   const [assigneeId, setAssigneeId] = useState('');
   const [autoStart, setAutoStart] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const canAutoStart = Boolean(assigneeId) && (status === 'todo' || status === 'in_progress');
+  const canAutoStart = Boolean(assigneeId) && status === 'todo';
 
   const submit = async () => {
     if (!title.trim()) {
-      setError('请填写 Issue 标题');
+      setError('Please enter a task title');
       return;
     }
     if (!projectId) {
-      setError('请选择项目');
+      setError('Please select a project');
       return;
     }
     setSaving(true);
@@ -60,7 +66,7 @@ export function IssueModal({
         status,
         priority,
         assignee_agent_id: assigneeId || null,
-        auto_start: autoStart,
+        auto_start: autoStart && canAutoStart,
       });
       onClose();
     } catch (err) {
@@ -71,17 +77,17 @@ export function IssueModal({
 
   return (
     <Modal
-      title="新建 Issue"
-      eyebrow="NEW ISSUE / 记下一件事"
+      title="New Task"
+      eyebrow="NEW TASK / CAPTURE SOMETHING TO DO"
       onClose={onClose}
       width={620}
       footer={
         <>
           <button className="btn ghost" onClick={onClose} type="button" disabled={saving}>
-            取消
+            Cancel
           </button>
           <button className="btn primary" onClick={() => void submit()} type="button" disabled={saving}>
-            <Sparkles size={15} /> {saving ? '创建中…' : '创建 Issue'}
+            <Sparkles size={15} /> {saving ? 'Creating…' : 'Create Task'}
           </button>
         </>
       }
@@ -96,30 +102,30 @@ export function IssueModal({
         {error && <div className="form-error">{error}</div>}
 
         <label className="field">
-          <span className="field-label">标题 / TITLE</span>
+          <span className="field-label">Title</span>
           <input
             className="input input-lg"
             autoFocus
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="例如：给登录页加上记住我选项"
+            placeholder="e.g. Add a Remember Me option to the login page"
           />
         </label>
 
         <label className="field">
-          <span className="field-label">描述 / DESCRIPTION</span>
+          <span className="field-label">Description</span>
           <textarea
             className="textarea"
             rows={5}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="背景、验收标准、相关文件或约束。写得越清楚，Agent 做得越准。支持 Markdown。"
+            placeholder="Context, acceptance criteria, relevant files or constraints. The clearer the brief, the better the result. Markdown supported."
           />
         </label>
 
         <div className="form-row three">
           <label className="field">
-            <span className="field-label">项目 / PROJECT</span>
+            <span className="field-label">Project</span>
             <select className="select" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>
@@ -129,9 +135,13 @@ export function IssueModal({
             </select>
           </label>
           <label className="field">
-            <span className="field-label">状态 / STATUS</span>
-            <select className="select" value={status} onChange={(event) => setStatus(event.target.value as IssueStatus)}>
-              {ISSUE_STATUS_ORDER.map((item) => (
+            <span className="field-label">Status</span>
+            <select
+              className="select"
+              value={status}
+              onChange={(event) => setStatus(event.target.value as IssueCreateStatus)}
+            >
+              {ISSUE_CREATE_STATUSES.map((item) => (
                 <option key={item} value={item}>
                   {ISSUE_STATUS_META[item].label}
                 </option>
@@ -139,7 +149,7 @@ export function IssueModal({
             </select>
           </label>
           <label className="field">
-            <span className="field-label">优先级 / PRIORITY</span>
+            <span className="field-label">Priority</span>
             <select className="select" value={priority} onChange={(event) => setPriority(event.target.value)}>
               {ISSUE_PRIORITIES.map((item) => (
                 <option key={item} value={item}>
@@ -151,9 +161,9 @@ export function IssueModal({
         </div>
 
         <label className="field">
-          <span className="field-label">指派给 / ASSIGNEE</span>
+          <span className="field-label">Assignee</span>
           <select className="select" value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)}>
-            <option value="">暂不指派</option>
+            <option value="">Unassigned</option>
             {agents.map((agent) => (
               <option key={agent.id} value={agent.id}>
                 {agent.name} · {agent.provider}
@@ -164,7 +174,7 @@ export function IssueModal({
 
         {agents.length === 0 && (
           <div className="form-hint">
-            <Bot size={14} /> 还没有 Agent。创建后可以到「Agent」页添加，再把 Issue 指派给它。
+            <Bot size={14} /> No Agents yet. Create one on the Agent page, then assign tasks to it.
           </div>
         )}
 
@@ -177,11 +187,11 @@ export function IssueModal({
           />
           <span className="check-box" />
           <span>
-            <Play size={13} /> 创建后立即让 Agent 开始
+            <Play size={13} /> Start the Agent immediately after creating
             <small>
               {canAutoStart
-                ? 'Issue 会进入「进行中」，Agent 完成后自动回到「待验收」'
-                : '需要指派 Agent，且状态为「待办」或「进行中」'}
+                ? 'The task moves to In Progress, then To Review when the Agent finishes; you can accept or send it back'
+                : 'Assign an Agent and set status to To Do to start immediately'}
             </small>
           </span>
         </label>

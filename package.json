@@ -5,6 +5,7 @@
   "scripts": {
     "test": "cd daemon && bun test",
     "typecheck": "cd daemon && bunx tsc --noEmit && cd ../app && bunx tsc --noEmit",
+    "seed": "bun run scripts/seed.ts",
     "dev:daemon": "cd daemon && bun run src/main.ts",
     "dev:app": "bash scripts/dev.sh",
     "build:daemon": "cd daemon && bun run build",

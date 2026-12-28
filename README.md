@@ -1,156 +1,195 @@
 # Litecode
 
-一个免登录、纯本地的个人 code 办公台。**Tauri 2 桌面应用 + 本地 Bun/TypeScript daemon**，只保留三件事：
+[![License: MIT](https://img.shields.io/github/license/warm3snow/litecode?color=7ddc9a)](LICENSE)
 
-- **Project**：项目与本地代码目录
-- **Issue**：看板、详情、评论、优先级、指派、验收
-- **Agent**：驱动本机已登录的 coding agent CLI，接单执行、实时日志、结果回写评论
+[Website](https://warm3snow.github.io/litecode/) · [GitHub](https://github.com/warm3snow/litecode) · [License](LICENSE)
 
-没有账号、没有云端、没有团队权限、聊天渠道、定时任务、移动端或 Git 平台集成。所有数据都在 `~/.litecode/litecode.db`。
+A local-first, no-login personal Agent workbench. **Tauri 2 desktop app + local Bun/TypeScript daemon**, focused on three things:
 
-## 功能
+- **Projects**: projects and local working directories (code, documents, images, video — every deliverable lives in the working directory)
+- **Tasks**: kanban board, task detail page, comments, priority, assignment, review
+- **Agents**: drive the Agent Runtimes already installed and signed in on your machine, run tasks, stream logs, and write results back as comments
 
-- 五列看板：待规划 / 待办 / 进行中 / 待验收 / 已完成，支持拖拽流转
-- 新建 Issue 时可指派 Agent；状态为「待办 / 进行中」时自动开始运行
-- Agent 运行中实时推送日志（工具调用、工具结果、思考、输出、stderr）
-- 成功后自动把 Agent 输出写入评论，并把 Issue 移到「待验收」；失败或取消退回「待办」
-- 同一 Issue 同时只允许一个活跃运行；支持手动停止、超时终止、重启恢复
-- 本机 CLI 自动探测：Claude Code、Codex、CodeBuddy、OpenCode
-- 自定义命令 Agent：prompt 从 stdin 传入，工作目录为项目目录
-- 内置 Demo Agent：不调用任何模型，用于体验完整流程
-- 执行记录可回看：每次运行的最终输出、错误、退出码与完整日志
+No accounts, no cloud, no team permissions, chat channels, cron jobs, mobile apps, or Git platform integrations. All data lives in `~/.litecode/litecode.db`.
 
-## 支持的 Agent CLI
+## Features
 
-| Provider | 可执行文件 | 调用方式 |
+- Five-column board: Backlog / To Do / In Progress / To Review / Done. Drag-and-drop only allows transitions accepted by the state machine
+- New tasks start in Backlog or To Do; auto-run only happens when you explicitly check "Start the Agent immediately" with status To Do and an assigned Agent
+- Changing assignee, project, or status never implicitly starts a run; "Start Agent" is always an explicit action
+- Live streaming logs while an Agent runs (tool calls, tool results, thinking, output, stderr)
+- On success, the Agent output is posted as a comment and the task moves to To Review; failure, cancellation, or timeout returns it to To Do
+- To Review is a general-purpose deliverable review step (not just code review): accept → Done, request changes → To Do, and view repository changes in a dedicated side panel
+- For projects bound to a Git repository, the task page includes a Changes panel: a directory tree of changed files, loading and rendering only the selected file's colored unified diff on click (including untracked text files); clear messages appear for non-Git or unbound directories
+- Screenshot support in comments: paste images directly (PNG / JPG / GIF / WebP / BMP, up to 10 MB each), stored with the comment, shown as thumbnails, and clickable for a lightbox preview
+- Request Changes, Reopen, and Start Agent automatically submit unsent comment text and screenshots; run prompts include the latest 20 comments and local screenshot paths so the Agent sees the newest feedback
+- Done tasks can be reopened; To Review tasks cannot start another run until accepted or sent back, avoiding state loops
+- Only one active run per task; status, project, and assignee changes are locked while a run is active; supports manual stop, timeout termination, and recovery after restart
+- Skills: manage a local Skill library from the Agent page (create/edit/delete SKILL.md documents, or import SKILL.md and supporting files from `~/.agents/skills`); search and multi-select Skills when creating or editing an Agent; at runtime, bound Skills are materialized into a run directory and referenced in the prompt with name, description, and local SKILL.md path
+- Agent Runtime auto-detection: Claude Code, Codex, CodeBuddy, OpenCode
+- Custom command Agents: prompt is passed on stdin, working directory is the project directory
+- Run history: final output, error, exit code, and full logs for every run
+
+State machine design: `docs/plans/2026-12-28-litecode-state-machine.md`.
+
+## Supported Agent Runtimes
+
+| Provider | Executable | Invocation |
 |---|---|---|
-| Claude Code | `claude` | `claude -p --output-format stream-json --input-format stream-json --verbose`，prompt 走 stdin |
+| Claude Code | `claude` | `claude -p --output-format stream-json --input-format stream-json --verbose`, prompt via stdin |
 | Codex | `codex` | `codex exec --json --skip-git-repo-check -C <cwd> ... <prompt>` |
-| CodeBuddy | `codebuddy` / `cbc` | 与 Claude Code 相同的 stream-json 协议 |
+| CodeBuddy | `codebuddy` / `cbc` | Same stream-json protocol as Claude Code |
 | OpenCode | `opencode` | `opencode run --format json ... <prompt>` |
-| 自定义命令 | 任意可执行文件 | 执行命令 + 额外参数，prompt 写入 stdin |
-| Demo Agent | 内置 | 本地模拟流式事件，不调用模型 |
+| Custom Command | Any executable | Run command + extra args, prompt written to stdin |
 
-Agent 默认**不会**跳过 CLI 的权限确认；创建 Agent 时可显式开启「自动批准工具调用」，此时会传入各 CLI 的跳过权限参数（例如 Claude/CodeBuddy 的 `--dangerously-skip-permissions` / `-y`，Codex 的 `--dangerously-bypass-approvals-and-sandbox`，OpenCode 的 `--auto`）。请只在信任的项目里开启。
+Agents use the `auto` permission mode by default so regular reads, writes, and commands are evaluated automatically during non-interactive runs; Claude Code additionally uses `--permission-prompts none`, and if CodeBuddy still sends a `control_request` permission request, Litecode automatically allows or denies it based on the Agent config and continues without waiting for a human. You can explicitly enable "Auto-approve tool calls" when creating an Agent to pass each Runtime's skip-permission flags (for example `--dangerously-skip-permissions` / `-y` for Claude/CodeBuddy, `--dangerously-bypass-approvals-and-sandbox` for Codex, `--auto` for OpenCode). Only enable this for projects you trust.
 
-也可用环境变量覆盖可执行文件路径：`LITECODE_CLAUDE_PATH`、`LITECODE_CODEX_PATH`、`LITECODE_CODEBUDDY_PATH`、`LITECODE_OPENCODE_PATH`。
+Executable paths can also be overridden with environment variables: `LITECODE_CLAUDE_PATH`, `LITECODE_CODEX_PATH`, `LITECODE_CODEBUDDY_PATH`, `LITECODE_OPENCODE_PATH`.
 
-## 架构
+## Architecture
 
 ```
-Tauri 窗口（React 19 + Vite，构建后内嵌进应用）
+Tauri window (React 19 + Vite, embedded static assets)
         │ invoke("daemon_info") / listen("daemon-ready")
         ▼
-Rust 壳：生成随机 token，拉起 sidecar daemon，退出时清理子进程
-        │ HTTP API + WebSocket（127.0.0.1 随机端口，X-Litecode-Token 鉴权）
+Rust shell: generates a random token, launches the sidecar daemon, cleans it up on exit
+        │ HTTP API + WebSocket (127.0.0.1 random port, X-Litecode-Token auth)
         ▼
-Bun daemon（编译为单二进制）
-  ├─ SQLite（~/.litecode/litecode.db，WAL）
-  ├─ Store：projects / issues / comments / agents / runs / run_events
-  ├─ Runner：启动 CLI、解析事件流、超时/取消、回写评论与状态
-  └─ Providers：claude / codex / codebuddy / opencode / custom / demo
+Bun daemon (compiled to a single binary)
+  ├─ SQLite (~/.litecode/litecode.db, WAL)
+  ├─ Store: projects / issues / comments / agents / skills / runs / run_events
+  ├─ Runner: starts Agent Runtimes, parses event streams, timeouts/cancellation, writes comments and status
+  └─ Providers: claude / codex / codebuddy / opencode / custom
 ```
 
-开发模式下 Rust 壳用 `bun run daemon/src/main.ts` 直接运行源码；发布模式下运行打包在 `Contents/Resources/bin/litecode-daemon`（Windows 为 `bin\litecode-daemon.exe`）的编译产物。
+In development, the Rust shell runs `bun run daemon/src/main.ts` directly. In release builds it runs the compiled `Contents/Resources/bin/litecode-daemon` (or `bin\litecode-daemon.exe` on Windows).
 
-### 数据目录
+### Data directory
 
-默认 `~/.litecode/`，可用 `LITECODE_HOME` 覆盖：
+Defaults to `~/.litecode/`, overridable with `LITECODE_HOME`:
 
-- `litecode.db`：SQLite 数据库
-- `workspaces/<project-id>/`：未绑定代码目录的项目使用的工作区
+- `litecode.db`: SQLite database
+- `attachments/`: comment screenshot files (served through an authenticated local API)
+- `workspaces/<project-id>/`: workspace used by projects without a bound directory
+- `run-skills/`: temporary per-run Skill directories (cleaned up after each run)
 
-daemon 重启时会把遗留的 `queued` / `running` 运行标记为失败，并将对应 Issue 退回「待办」。
+When the daemon restarts, leftover `queued` / `running` runs are marked failed and the corresponding In Progress tasks are returned to To Do.
 
-## 开发
+## Development
 
-环境要求：macOS（x86_64 / arm64）、Linux 或 Windows，**Bun 1.5+**、**Rust stable**；macOS 需要 Xcode Command Line Tools。
+Requirements: macOS (x86_64 / arm64), Linux, or Windows, **Bun 1.5+**, and **Rust stable**; macOS also needs Xcode Command Line Tools.
 
 ```bash
-# 安装依赖
+# Install dependencies
 (cd daemon && bun install)
 (cd app && bun install)
 
-# 运行 daemon 测试（Store / 解析器 / Runner / HTTP+WS 服务）
+# Run daemon tests (Store / parsers / Runner / HTTP+WS server)
 cd daemon && bun test
 bunx tsc --noEmit
 
-# 启动桌面端开发模式（自动 stage sidecar 并运行 tauri dev）
+# Start desktop dev mode (stages the sidecar and runs tauri dev)
 cd .. && bun run dev:app
 ```
 
-单独调试 daemon：
+Run the daemon standalone:
 
 ```bash
 LITECODE_HOME=/tmp/litecode-dev LITECODE_TOKEN=dev bun run daemon/src/main.ts
-# stdout 输出一行 LITECODE_READY={...}，包含 url / wsUrl / token
+# stdout prints one line: LITECODE_READY={...} with url / wsUrl / token
 ```
 
-## 构建与安装
+## Build & Install
 
-优先 macOS amd64（Intel）：
+macOS amd64 (Intel) is the primary target:
 
 ```bash
 bun run build:mac-x64
 ```
 
-其他平台：
+Other targets:
 
 ```bash
 bun run build:mac-arm64
 bash scripts/build.sh x86_64-unknown-linux-gnu   # .deb / .AppImage
-bash scripts/build.sh x86_64-pc-windows-msvc     # NSIS 安装包
+bash scripts/build.sh x86_64-pc-windows-msvc     # NSIS installer
 ```
 
-构建脚本会：运行 daemon 测试 → 用 `bun build --compile` 生成对应平台的 daemon 单二进制 → 放到 `app/src-tauri/resources/bin/` → 调用 `tauri build` → 把产物收集到 `release/`。
+The build script runs daemon tests → compiles a platform daemon binary with `bun build --compile` → copies it to `app/src-tauri/resources/bin/` → runs `tauri build` → collects artifacts into `release/`.
 
-macOS 产物：
+macOS artifacts:
 
 - `release/litecode-0.1.0-macos-x64.dmg`
 - `release/litecode-0.1.0-macos-x64.app.zip`
 
-macOS 构建默认使用 ad-hoc 签名（`signingIdentity: "-"`），首次打开如遇 Gatekeeper 提示，请右键应用选择「打开」。正式分发需要配置 Apple Developer 签名与公证。
+macOS builds are ad-hoc signed by default (`signingIdentity: "-"`). On first launch, if Gatekeeper warns, right-click the app and choose Open. Public distribution requires Apple Developer signing and notarization.
 
-## 使用流程
+## Seed Data
 
-1. 打开应用，新建项目（可绑定一个本地代码目录；留空则使用内部工作区）。
-2. 到「Agent」页新建 Agent：选一个已安装的 CLI，或 Demo Agent。
-3. 回到看板新建 Issue，指派 Agent 并保持状态为「待办 / 进行中」——保存后自动开始运行。
-4. 点击卡片打开详情，查看实时日志、最终输出与评论；完成后 Issue 自动进入「待验收」。
-5. 验收通过后拖到「已完成」，或继续在评论里补充意见后再次运行。
+For development or demos, the seed script can write sample local data (to `LITECODE_HOME` or `~/.litecode/litecode.db`):
 
-## HTTP API 摘要
+```bash
+bun run seed                         # write default sample data
+bun run seed --file seed.json        # use custom JSON
+bun run seed --reset                 # clear existing projects and Agents first
+bun run seed --file seed.json --reset
+```
 
-所有 `/api/*` 请求需要 `X-Litecode-Token` 或 `Authorization: Bearer <token>`；`GET /health` 无需鉴权。WebSocket 为 `/ws?token=<token>`。
+- Re-running skips projects/Agents with the same name and tasks with the same title.
+- Quit Litecode completely before running the seed script, then reopen the app to see the data.
+- See `scripts/seed.example.json` for the custom JSON format; `issues[].status` supports `backlog` / `todo` / `in_review` / `done` (the last two generate a sample run and require an `assignee`).
+- Comments can reference local images with `"attachments": ["/path/to/screenshot.png"]` (relative paths resolve from the JSON file directory); the script stores them as comment screenshot attachments.
+
+## Usage Workflow
+
+1. Open the app and create a project (optionally bind a local project directory for code, video, image, or other deliverables; leave empty to use the internal workspace).
+2. Go to the Agent page and create an Agent: pick an installed Agent Runtime or configure a custom command, and optionally bind Skills.
+3. Return to the board and create a task in Backlog or To Do. To start right away, choose To Do, assign an Agent, and check "Start the Agent immediately after creating". Or create it first, open the task page, and click Start Agent.
+4. Click a card to open the full task page and inspect live logs, final output, comments, and the Changes entry; for Git projects, open the Changes panel to browse changed files by directory tree and inspect one file's diff at a time.
+5. Paste screenshots directly in the comment box and add text. When done, the task moves to To Review: click Accept to finish, or add feedback plus screenshots and click Request Changes to return it to To Do, then Start Agent again — comments and screenshots are included in the new run.
+6. Reopen a Done task anytime; unsent text and screenshots in the comment box are saved first and passed to the Agent on the next run.
+
+## HTTP API Summary
+
+All `/api/*` requests require `X-Litecode-Token` or `Authorization: Bearer <token>`; `GET /health` is public. WebSocket: `/ws?token=<token>`.
 
 - `GET /api/bootstrap`
-- `GET|POST /api/projects`、`PATCH|DELETE /api/projects/:id`
-- `GET|POST /api/agents`、`PATCH|DELETE /api/agents/:id`
-- `GET|POST /api/issues`、`GET|PATCH|DELETE /api/issues/:id`
-- `POST /api/issues/:id/comments`
-- `POST /api/issues/:id/run`、`POST /api/issues/:id/cancel`
-- `GET /api/runs/:id`、`GET /api/runs/:id/events`
+- `GET|POST /api/projects`, `PATCH|DELETE /api/projects/:id`
+- `GET /api/projects/:id/changes` (changed file list), `GET /api/projects/:id/changes/file?path=...` (single-file diff)
+- `GET|POST /api/agents`, `PATCH|DELETE /api/agents/:id` (supports `skill_ids` to bind Skills)
+- `GET|POST /api/skills`, `GET|PATCH|DELETE /api/skills/:id`, `GET /api/skills/local` (discover shared Skills), `POST /api/skills/import`
+- `GET|POST /api/issues`, `GET|PATCH|DELETE /api/issues/:id`
+- `POST /api/issues/:id/comments` (supports `attachment_ids`)
+- `POST /api/issues/:id/run`, `POST /api/issues/:id/cancel`
+- `POST /api/issues/:id/accept`, `POST /api/issues/:id/reject` (`{ comment, attachment_ids }` optional)
+- `POST /api/attachments` (multipart image upload), `GET /api/attachments/:id` (header or `?token=` auth)
+- `GET /api/runs/:id`, `GET /api/runs/:id/events`
 - `GET /api/providers`
 
-## 目录结构
+## Repository Structure
 
 ```
-daemon/                 Bun + TypeScript 本地 daemon
-  src/store.ts          SQLite 数据层
-  src/runner.ts         Agent 运行器（子进程、流式解析、超时/取消）
-  src/providers/        CLI 探测、调用参数与事件流解析
-  src/server.ts         本地 HTTP API + WebSocket 事件广播
-  src/main.ts           启动入口
-  test/                 bun:test 测试
-app/                    Tauri 2 桌面端
-  src/                  React + Vite 界面
-  src-tauri/            Rust 壳、配置、图标与 sidecar 资源
-scripts/                构建与开发脚本
-docs/plans/             设计与实现计划
+daemon/                 Bun + TypeScript local daemon
+  src/store.ts          SQLite data layer (including attachment storage)
+  src/state-machine.ts  Task / Run state machines and transition validation
+  src/git.ts            Git status and diff collection for bound repositories
+  src/skills.ts         Local Skill discovery, import, and run directory materialization
+  src/seed.ts           Core seed data writer
+  src/runner.ts         Agent runner (subprocess, stream parsing, timeout/cancel)
+  src/providers/        Agent Runtime detection, invocation args, and event stream parsers
+  src/server.ts         Local HTTP API + WebSocket event broadcasting
+  src/main.ts           Entry point
+  test/                 bun:test suite
+app/                    Tauri 2 desktop app
+  src/                  React + Vite UI
+  src-tauri/            Rust shell, config, icons, and sidecar resources
+scripts/                Build and dev scripts (including scripts/seed.ts)
+docs/plans/             Design and implementation plans
+site/                   Marketing landing page (static)
 ```
 
-## 致谢与许可
+## Acknowledgements & License
 
-- 架构参考了 MIT 许可的 [litebuddy](https://github.com/warm3snow/litebuddy)，详见 `THIRD_PARTY_NOTICES.md`。
-- 未使用 Multica 的 Go 代码、界面或品牌素材。
-- Litecode 自身以 MIT 许可发布，见 `LICENSE`。
+- Architecture inspired by the MIT-licensed [litebuddy](https://github.com/warm3snow/litebuddy). See `THIRD_PARTY_NOTICES.md`.
+- No Go code, UI assets, or branding from Multica are used.
+- Litecode is released under the MIT License. See `LICENSE`.

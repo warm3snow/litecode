@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { parseClaudeLine, parseCodexLine, parseOpencodeLine } from '../src/providers/parse';
+import {
+  buildControlResponseLine,
+  parseClaudeLine,
+  parseCodexLine,
+  parseControlRequestLine,
+  parseOpencodeLine,
+} from '../src/providers/parse';
 
 describe('Claude Code / CodeBuddy stream-json parser', () => {
   test('maps system init to a status event', () => {
@@ -25,7 +31,7 @@ describe('Claude Code / CodeBuddy stream-json parser', () => {
     expect(events.map((e) => e.type)).toEqual(['text', 'tool', 'tool']);
     expect(events[0].content).toBe('I will inspect the repo.');
     expect(events[1].content).toContain('/repo/README.md');
-    expect(events[1].content).toContain('读取文件');
+    expect(events[1].content).toContain('Read file');
     expect(events[2].content).toContain('ls -la');
   });
 
@@ -53,6 +59,72 @@ describe('Claude Code / CodeBuddy stream-json parser', () => {
     expect(parseClaudeLine('')).toEqual([]);
     expect(parseClaudeLine('not json')).toEqual([]);
     expect(parseClaudeLine('{"type":"something_else"}')).toEqual([]);
+  });
+});
+
+describe('stream-json permission control protocol', () => {
+  const raw = JSON.stringify({
+    type: 'control_request',
+    request_id: 'perm_1',
+    request: {
+      subtype: 'can_use_tool',
+      tool_name: 'Bash',
+      input: { command: 'ls -la' },
+      tool_use_id: 'tu_1',
+    },
+  });
+
+  test('parses can_use_tool control requests', () => {
+    expect(parseControlRequestLine(raw)).toEqual({
+      requestId: 'perm_1',
+      subtype: 'can_use_tool',
+      toolName: 'Bash',
+      toolUseId: 'tu_1',
+      input: { command: 'ls -la' },
+    });
+    expect(parseControlRequestLine('{"type":"assistant"}')).toBeNull();
+    expect(parseControlRequestLine('not json')).toBeNull();
+  });
+
+  test('builds CodeBuddy and Claude responses', () => {
+    const request = parseControlRequestLine(raw)!;
+    expect(buildControlResponseLine('codebuddy', request, true, 'ok')).toEqual({
+      type: 'control_response',
+      response: {
+        subtype: 'success',
+        request_id: 'perm_1',
+        response: { allowed: true, tool_use_id: 'tu_1', reason: 'ok' },
+      },
+    });
+    expect(buildControlResponseLine('codebuddy', request, false, 'no')).toMatchObject({
+      response: { response: { allowed: false, reason: 'no' } },
+    });
+    expect(buildControlResponseLine('claude', request, true, 'ok')).toEqual({
+      type: 'control_response',
+      response: {
+        subtype: 'success',
+        request_id: 'perm_1',
+        response: { behavior: 'allow', updatedInput: { command: 'ls -la' } },
+      },
+    });
+    expect(buildControlResponseLine('claude', request, false, 'no')).toEqual({
+      type: 'control_response',
+      response: {
+        subtype: 'success',
+        request_id: 'perm_1',
+        response: { behavior: 'deny', message: 'no' },
+      },
+    });
+  });
+
+  test('returns an error response for unsupported control subtypes', () => {
+    const request = parseControlRequestLine(
+      JSON.stringify({ type: 'control_request', request_id: 'r1', request: { subtype: 'hook_callback' } }),
+    )!;
+    expect(buildControlResponseLine('codebuddy', request, true, 'ok')).toMatchObject({
+      type: 'control_response',
+      response: { subtype: 'error', request_id: 'r1' },
+    });
   });
 });
 

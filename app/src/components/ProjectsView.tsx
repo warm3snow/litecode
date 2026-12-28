@@ -15,25 +15,24 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
     <div className="view projects-view">
       <header className="page-head">
         <div className="page-head-copy">
-          <div className="eyebrow">PROJECTS / WORKSPACES</div>
-          <h1>项目</h1>
-          <p className="page-sub">每个项目是一组 Issue、一个代码目录和愿意为它干活的 Agent。</p>
+          <div className="eyebrow">Workspace</div>
+          <h1>Projects</h1>
+          <p className="page-sub">Each project groups tasks, a local working directory, and the Agents that work on them.</p>
         </div>
         <div className="page-head-side">
           <button className="btn primary" onClick={onNew} type="button">
-            <Plus size={16} /> 新建项目
+            <Plus size={16} /> New Project
           </button>
         </div>
       </header>
 
       {projects.length === 0 ? (
         <div className="empty-panel">
-          <div className="empty-glyph">∅</div>
-          <h3>还没有项目</h3>
-          <p>创建第一个项目，把本地代码目录挂上来，Agent 就会在那个目录里工作。</p>
-          <button className="btn primary" onClick={onNew} type="button">
-            <Plus size={16} /> 新建项目
-          </button>
+          <div className="empty-glyph">
+            <FolderGit2 size={34} strokeWidth={1.4} />
+          </div>
+          <h3>No projects yet</h3>
+          <p>Create your first project and point it at a local directory — Agents will work right there.</p>
         </div>
       ) : (
         <div className="project-grid">
@@ -48,7 +47,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                   <div className="project-actions">
                     <button
                       className="icon-btn small"
-                      title="编辑项目"
+                      title="Edit project"
                       onClick={(event) => {
                         event.stopPropagation();
                         onEdit(project);
@@ -59,7 +58,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                     </button>
                     <button
                       className="icon-btn small danger-hover"
-                      title="删除项目"
+                      title="Delete project"
                       onClick={(event) => {
                         event.stopPropagation();
                         onDelete(project);
@@ -72,7 +71,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                 </div>
 
                 <h2 className="project-name">{project.name}</h2>
-                <p className="project-desc">{project.description || '这个项目还没有描述。'}</p>
+                <p className="project-desc">{project.description || 'This project has no description yet.'}</p>
 
                 <div className="project-repo">
                   <FolderGit2 size={14} />
@@ -89,18 +88,18 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                         }}
                         type="button"
                       >
-                        <FolderOpen size={13} /> 打开
+                        <FolderOpen size={13} /> Open
                       </button>
                     </>
                   ) : (
-                    <span className="muted-note">未绑定目录 · 使用内部工作区</span>
+                    <span className="muted-note">No directory bound · Using workspace</span>
                   )}
                 </div>
 
                 <div className="project-progress">
                   <div className="project-progress-head">
                     <span>
-                      <strong>{project.open_count}</strong> 个进行中 / 共 {project.issue_count} 个 Issue
+                      <strong>{project.open_count}</strong> open / {project.issue_count} total task{project.issue_count === 1 ? '' : 's'}
                     </span>
                     <span className="mono-dim">{progress}%</span>
                   </div>
@@ -111,18 +110,13 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
 
                 <footer className="project-card-foot">
                   <span className="open-board">
-                    打开看板 <ArrowRight size={14} />
+                    Open Board <ArrowRight size={14} />
                   </span>
                 </footer>
               </article>
             );
           })}
 
-          <button className="project-card new-card" onClick={onNew} type="button">
-            <div className="new-card-plus">+</div>
-            <div className="new-card-title">新建项目</div>
-            <div className="new-card-sub">绑定一个本地代码目录</div>
-          </button>
         </div>
       )}
     </div>

@@ -1,0 +1,1959 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>Litecode — Local-first Agent workbench</title>
+    <meta
+      name="description"
+      content="Litecode is a local-first desktop workbench for projects, tasks, Agents, and Skills. Bring your own Agent Runtime, keep every file on your machine."
+    />
+    <meta name="keywords" content="local AI agent, desktop workbench, agent runtime, Claude Code, Codex, CodeBuddy, OpenCode, skills, Tauri, macOS, Linux, Windows, MIT" />
+    <meta name="author" content="warm3snow" />
+    <meta name="theme-color" content="#f7f7f8" />
+    <link rel="canonical" href="https://warm3snow.github.io/litecode/" />
+    <link rel="sitemap" type="application/xml" href="./sitemap.xml" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <meta property="og:site_name" content="Litecode" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="Litecode — local-first Agent workbench" />
+    <meta property="og:description" content="Projects, tasks, Agents, and Skills in a small local desktop workbench. Bring your own Agent Runtime — no accounts, no cloud, MIT licensed." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://warm3snow.github.io/litecode/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@warm2snow" />
+    <meta name="twitter:creator" content="@warm2snow" />
+    <meta name="twitter:title" content="Litecode — local-first Agent workbench" />
+    <meta name="twitter:description" content="Projects, tasks, Agents, and Skills in a small local desktop workbench. Bring your own Agent Runtime." />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Litecode",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "macOS, Linux, Windows",
+        "softwareVersion": "0.1.0",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "codeRepository": "https://github.com/warm3snow/litecode",
+        "url": "https://warm3snow.github.io/litecode/",
+        "description": "A local-first, no-login personal Agent workbench for projects, tasks, Agents, and Skills."
+      }
+    </script>
+    <style>
+      :root {
+        --bg: #f7f7f8;
+        --surface: #ffffff;
+        --surface-2: #fafafa;
+        --surface-3: #f2f2f4;
+        --line: #e7e7ea;
+        --line-soft: #f0f0f2;
+        --line-strong: #d9d9de;
+        --text: #18181b;
+        --text-dim: #52525b;
+        --text-mute: #8b8b94;
+        --accent: #18181b;
+        --green: #15803d;
+        --green-soft: #e9f7ee;
+        --amber: #a16207;
+        --amber-soft: #fdf4e3;
+        --red: #b91c1c;
+        --red-soft: #fdecec;
+        --blue: #1d4ed8;
+        --blue-soft: #eaf0ff;
+        --radius: 12px;
+        --sans: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        font-size: 15px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      button {
+        font-family: inherit;
+      }
+
+      .container {
+        width: min(1160px, calc(100vw - 48px));
+        margin: 0 auto;
+      }
+
+      /* ---------- nav ---------- */
+
+      .nav {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        border-bottom: 1px solid rgba(231, 231, 234, 0.8);
+        background: rgba(247, 247, 248, 0.86);
+        backdrop-filter: blur(14px);
+      }
+
+      .nav-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        height: 64px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 680;
+        font-size: 16px;
+        letter-spacing: -0.02em;
+      }
+
+      .brand-mark {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 26px;
+        font-size: 13px;
+        color: var(--text-dim);
+      }
+
+      .nav-links a:hover {
+        color: var(--text);
+      }
+
+      .nav-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      /* ---------- buttons ---------- */
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 38px;
+        padding: 0 16px;
+        border: 1px solid var(--line-strong);
+        border-radius: 9px;
+        background: var(--surface);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 550;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+        transition: background 0.15s, border-color 0.15s, transform 0.15s;
+      }
+
+      .btn:hover {
+        background: var(--surface-2);
+        border-color: #c6c6cd;
+      }
+
+      .btn.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: #fff;
+        box-shadow: 0 8px 20px rgba(24, 24, 27, 0.16);
+      }
+
+      .btn.primary:hover {
+        background: #2c2c31;
+      }
+
+      .btn.large {
+        height: 44px;
+        padding: 0 20px;
+        font-size: 14px;
+      }
+
+      .btn.small {
+        height: 32px;
+        padding: 0 12px;
+        font-size: 12px;
+      }
+
+      /* ---------- hero ---------- */
+
+      .hero {
+        position: relative;
+        padding: 76px 0 40px;
+        overflow: hidden;
+      }
+
+      .hero::before {
+        content: "";
+        position: absolute;
+        inset: -30% 20% auto;
+        height: 620px;
+        background: radial-gradient(closest-side, rgba(99, 102, 241, 0.08), transparent 72%);
+        pointer-events: none;
+      }
+
+      .hero-copy {
+        position: relative;
+        max-width: 780px;
+        margin: 0 auto;
+        text-align: center;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 18px;
+        padding: 5px 11px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.72);
+        color: var(--text-dim);
+        font-size: 11px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .eyebrow .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--green);
+        box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.12);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(40px, 6.2vw, 68px);
+        line-height: 1.04;
+        letter-spacing: -0.045em;
+        font-weight: 700;
+      }
+
+      .hero-sub {
+        max-width: 620px;
+        margin: 22px auto 0;
+        color: var(--text-dim);
+        font-size: 17px;
+        line-height: 1.65;
+      }
+
+      .hero-actions {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 30px;
+      }
+
+      .hero-meta {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 22px;
+        color: var(--text-mute);
+        font-size: 12px;
+      }
+
+      .hero-meta span {
+        padding: 4px 10px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.65);
+      }
+
+      /* ---------- product mock ---------- */
+
+      .preview {
+        position: relative;
+        margin-top: 54px;
+      }
+
+      .preview-tabs {
+        display: flex;
+        justify-content: center;
+        gap: 6px;
+        margin-bottom: 16px;
+      }
+
+      .preview-tab {
+        padding: 7px 14px;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--text-mute);
+        font-size: 12.5px;
+        font-weight: 550;
+        cursor: pointer;
+        transition: all 0.15s;
+      }
+
+      .preview-tab:hover {
+        color: var(--text);
+      }
+
+      .preview-tab.active {
+        border-color: var(--line);
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: 0 2px 8px rgba(16, 24, 40, 0.06);
+      }
+
+      .app-window {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--surface);
+        box-shadow: 0 34px 80px rgba(16, 24, 40, 0.12), 0 2px 0 rgba(255, 255, 255, 0.6) inset;
+        overflow: hidden;
+      }
+
+      .window-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 38px;
+        padding: 0 14px;
+        border-bottom: 1px solid var(--line);
+        background: var(--surface-2);
+      }
+
+      .window-dots {
+        display: flex;
+        gap: 6px;
+      }
+
+      .window-dots i {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #e2e2e6;
+      }
+
+      .window-title {
+        margin-left: 8px;
+        color: var(--text-mute);
+        font-size: 11px;
+        font-family: var(--mono);
+      }
+
+      .mock-screen {
+        display: none;
+        min-height: 430px;
+      }
+
+      .mock-screen.active {
+        display: grid;
+      }
+
+      /* board mock */
+
+      .mock-board {
+        grid-template-columns: 180px minmax(0, 1fr);
+        background: var(--bg);
+      }
+
+      .mock-side {
+        padding: 14px 10px;
+        border-right: 1px solid var(--line);
+        background: #fbfbfc;
+      }
+
+      .mock-side-logo {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 8px 14px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .mock-side-logo i {
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        background: var(--accent);
+      }
+
+      .mock-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .mock-nav span {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+        border-radius: 7px;
+        color: var(--text-dim);
+        font-size: 11px;
+      }
+
+      .mock-nav span.active {
+        background: var(--surface-3);
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .mock-side-label {
+        margin: 18px 8px 6px;
+        color: var(--text-mute);
+        font-size: 9.5px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .mock-side-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 5px 8px;
+        color: var(--text-dim);
+        font-size: 11px;
+      }
+
+      .mock-board-main {
+        padding: 18px 20px 22px;
+        min-width: 0;
+      }
+
+      .mock-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .mock-kicker {
+        color: var(--text-mute);
+        font-size: 9.5px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .mock-h1 {
+        margin-top: 3px;
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+
+      .mock-h1-sub {
+        margin-top: 3px;
+        color: var(--text-mute);
+        font-size: 11px;
+      }
+
+      .mock-mini-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--accent);
+        border-radius: 7px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 10.5px;
+        font-weight: 600;
+      }
+
+      .mock-columns {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(120px, 1fr));
+        gap: 10px;
+        margin-top: 14px;
+        overflow: hidden;
+      }
+
+      .mock-col {
+        min-width: 0;
+      }
+
+      .mock-col-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 8px;
+        color: var(--text-dim);
+        font-size: 10px;
+        font-weight: 650;
+      }
+
+      .mock-col-head i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #a1a1aa;
+      }
+
+      .mock-col-head b {
+        margin-left: auto;
+        color: var(--text-mute);
+        font-weight: 500;
+      }
+
+      .mock-card {
+        margin-bottom: 7px;
+        padding: 9px 9px 8px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--surface);
+        box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+      }
+
+      .mock-card-tag {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--text-mute);
+        font-family: var(--mono);
+        font-size: 8.5px;
+        font-weight: 600;
+      }
+
+      .mock-card-tag i {
+        width: 3px;
+        height: 9px;
+        border-radius: 1px;
+        background: #f59e0b;
+      }
+
+      .mock-card-tag i.high {
+        background: #ef4444;
+      }
+
+      .mock-card-tag i.low {
+        background: #a1a1aa;
+      }
+
+      .mock-card-title {
+        margin: 6px 0 8px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1.4;
+        color: var(--text);
+      }
+
+      .mock-card-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--text-mute);
+        font-size: 8.5px;
+      }
+
+      .mock-avatar {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .mock-avatar i {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: #d4d4d8;
+      }
+
+      .mock-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 1px 5px;
+        border-radius: 999px;
+        background: var(--amber-soft);
+        color: var(--amber);
+        font-size: 8px;
+        font-weight: 600;
+      }
+
+      /* detail mock */
+
+      .mock-detail {
+        grid-template-columns: minmax(0, 1fr) 190px;
+        background: var(--surface);
+      }
+
+      .mock-detail-main {
+        padding: 14px 22px 22px;
+        min-width: 0;
+      }
+
+      .mock-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--line);
+        color: var(--text-mute);
+        font-size: 10px;
+      }
+
+      .mock-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--text-dim);
+        font-weight: 600;
+      }
+
+      .mock-detail-title {
+        margin: 18px 0 12px;
+        font-size: 23px;
+        line-height: 1.18;
+        font-weight: 700;
+        letter-spacing: -0.035em;
+      }
+
+      .mock-review {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface-2);
+      }
+
+      .mock-review-copy strong {
+        display: block;
+        font-size: 10.5px;
+      }
+
+      .mock-review-copy span {
+        display: block;
+        margin-top: 2px;
+        color: var(--text-mute);
+        font-size: 9.5px;
+      }
+
+      .mock-review-actions {
+        display: flex;
+        gap: 5px;
+        flex: none;
+      }
+
+      .mock-btn {
+        padding: 5px 8px;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        background: var(--surface);
+        font-size: 9px;
+        font-weight: 600;
+        color: var(--text-dim);
+        white-space: nowrap;
+      }
+
+      .mock-btn.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .mock-section-label {
+        margin: 18px 0 7px;
+        color: var(--text-mute);
+        font-size: 9px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .mock-paragraph {
+        color: var(--text-dim);
+        font-size: 10.5px;
+        line-height: 1.65;
+      }
+
+      .mock-comment {
+        display: flex;
+        gap: 8px;
+        padding: 9px 0;
+        border-top: 1px solid var(--line-soft);
+      }
+
+      .mock-comment:first-of-type {
+        border-top: none;
+      }
+
+      .mock-comment-avatar {
+        flex: none;
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        background: var(--surface-3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-dim);
+        font-size: 8px;
+        font-weight: 700;
+      }
+
+      .mock-comment-body {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .mock-comment-head {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 9.5px;
+        font-weight: 600;
+      }
+
+      .mock-comment-head span {
+        color: var(--text-mute);
+        font-weight: 500;
+        font-size: 8.5px;
+      }
+
+      .mock-comment-text {
+        margin-top: 3px;
+        color: var(--text-dim);
+        font-size: 10px;
+        line-height: 1.5;
+      }
+
+      .mock-thumbs {
+        display: flex;
+        gap: 5px;
+        margin-top: 7px;
+      }
+
+      .mock-thumb {
+        width: 64px;
+        height: 42px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background:
+          linear-gradient(135deg, #e4e4e7 0 45%, #f4f4f5 45% 100%);
+      }
+
+      .mock-composer {
+        margin-top: 10px;
+        padding: 9px 10px 8px;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+      }
+
+      .mock-composer-text {
+        color: var(--text-mute);
+        font-size: 10px;
+      }
+
+      .mock-composer-hint {
+        margin-top: 7px;
+        color: #b0b0b8;
+        font-size: 8.5px;
+      }
+
+      .mock-props {
+        padding: 16px 14px;
+        border-left: 1px solid var(--line);
+        background: var(--surface-2);
+      }
+
+      .mock-props-title {
+        margin-bottom: 10px;
+        font-size: 10px;
+        font-weight: 650;
+      }
+
+      .mock-field {
+        margin-bottom: 9px;
+      }
+
+      .mock-field label {
+        display: block;
+        margin-bottom: 3px;
+        color: var(--text-mute);
+        font-size: 8.5px;
+      }
+
+      .mock-field div {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 5px 7px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--surface);
+        font-size: 9.5px;
+        color: var(--text-dim);
+      }
+
+      .mock-kv {
+        display: flex;
+        justify-content: space-between;
+        padding: 4px 0;
+        color: var(--text-mute);
+        font-size: 9px;
+      }
+
+      .mock-kv span:last-child {
+        color: var(--text-dim);
+      }
+
+      /* dependency mock */
+
+      .mock-deps {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+        gap: 0;
+        background: var(--bg);
+      }
+
+      .mock-form {
+        padding: 18px 20px;
+        border-right: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .mock-input {
+        height: 30px;
+        margin-bottom: 10px;
+        padding: 0 9px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        display: flex;
+        align-items: center;
+        color: var(--text-dim);
+        font-size: 10px;
+        background: var(--surface);
+      }
+
+      .mock-input.placeholder {
+        color: var(--text-mute);
+      }
+
+      .mock-dep-label {
+        margin: 14px 0 6px;
+        color: var(--text-mute);
+        font-size: 9px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .mock-dep {
+        margin-bottom: 8px;
+        border: 1px solid var(--line-strong);
+        border-radius: 9px;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .mock-dep-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 9px;
+      }
+
+      .mock-dep-icon {
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        background: var(--surface-2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-dim);
+        font-size: 10px;
+      }
+
+      .mock-dep-main {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .mock-dep-name {
+        display: block;
+        font-size: 10px;
+        font-weight: 650;
+      }
+
+      .mock-dep-sub {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-top: 1px;
+        color: var(--text-mute);
+        font-size: 8.5px;
+      }
+
+      .mock-status-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--green);
+      }
+
+      .mock-dep-body {
+        padding: 8px 9px 9px;
+        border-top: 1px solid var(--line-soft);
+      }
+
+      .mock-runtime-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+      }
+
+      .mock-runtime {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 7px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        font-size: 9px;
+        color: var(--text-dim);
+      }
+
+      .mock-runtime.active {
+        border-color: var(--accent);
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .mock-runtime b {
+        margin-left: auto;
+        color: var(--text-mute);
+        font-weight: 500;
+        font-size: 8px;
+      }
+
+      .mock-skill-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .mock-skill-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 6px;
+        border-radius: 6px;
+        font-size: 9px;
+        color: var(--text-dim);
+      }
+
+      .mock-skill-row.selected {
+        background: var(--surface-3);
+        color: var(--text);
+      }
+
+      .mock-check {
+        width: 11px;
+        height: 11px;
+        border: 1px solid var(--line-strong);
+        border-radius: 3px;
+        flex: none;
+      }
+
+      .mock-check.checked {
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+
+      .mock-deps-side {
+        padding: 26px 26px 22px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 14px;
+        background: var(--bg);
+      }
+
+      .mock-side-card {
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+        box-shadow: 0 8px 26px rgba(16, 24, 40, 0.05);
+      }
+
+      .mock-side-card h4 {
+        margin: 0 0 6px;
+        font-size: 13px;
+        letter-spacing: -0.01em;
+      }
+
+      .mock-side-card p {
+        margin: 0;
+        color: var(--text-dim);
+        font-size: 11px;
+        line-height: 1.55;
+      }
+
+      /* ---------- sections ---------- */
+
+      section {
+        padding: 86px 0;
+      }
+
+      .section-head {
+        max-width: 680px;
+        margin: 0 auto 44px;
+        text-align: center;
+      }
+
+      .section-kicker {
+        color: var(--text-mute);
+        font-size: 11px;
+        font-weight: 650;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      h2 {
+        margin: 10px 0 0;
+        font-size: clamp(30px, 4.2vw, 44px);
+        line-height: 1.1;
+        letter-spacing: -0.04em;
+        font-weight: 700;
+      }
+
+      .section-sub {
+        margin: 14px auto 0;
+        max-width: 560px;
+        color: var(--text-dim);
+        font-size: 15.5px;
+      }
+
+      .feature-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .feature-card {
+        padding: 22px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+        transition: transform 0.18s, box-shadow 0.18s, border-color 0.18s;
+      }
+
+      .feature-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--line-strong);
+        box-shadow: 0 14px 34px rgba(16, 24, 40, 0.07);
+      }
+
+      .feature-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        margin-bottom: 14px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface-2);
+        color: var(--text);
+      }
+
+      .feature-card h3 {
+        margin: 0 0 6px;
+        font-size: 15.5px;
+        letter-spacing: -0.015em;
+      }
+
+      .feature-card p {
+        margin: 0;
+        color: var(--text-dim);
+        font-size: 13.5px;
+        line-height: 1.6;
+      }
+
+      /* workflow */
+
+      .workflow {
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .step {
+        position: relative;
+        padding: 20px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface-2);
+      }
+
+      .step-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        margin-bottom: 12px;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #fff;
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .step h3 {
+        margin: 0 0 5px;
+        font-size: 14.5px;
+      }
+
+      .step p {
+        margin: 0;
+        color: var(--text-dim);
+        font-size: 13px;
+        line-height: 1.58;
+      }
+
+      /* runtimes + skills */
+
+      .split {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+
+      .panel {
+        padding: 26px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--surface);
+      }
+
+      .panel h3 {
+        margin: 0 0 8px;
+        font-size: 19px;
+        letter-spacing: -0.025em;
+      }
+
+      .panel > p {
+        margin: 0 0 18px;
+        color: var(--text-dim);
+        font-size: 13.5px;
+      }
+
+      .runtime-list {
+        display: grid;
+        gap: 8px;
+      }
+
+      .runtime-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface-2);
+      }
+
+      .runtime-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--green);
+        box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.1);
+      }
+
+      .runtime-name {
+        flex: 1;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .runtime-cmd {
+        color: var(--text-mute);
+        font-family: var(--mono);
+        font-size: 11px;
+      }
+
+      .skill-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-bottom: 16px;
+      }
+
+      .skill-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 10px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface-2);
+        font-size: 12px;
+        font-weight: 550;
+      }
+
+      .panel ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 8px;
+      }
+
+      .panel li {
+        display: flex;
+        gap: 9px;
+        color: var(--text-dim);
+        font-size: 13px;
+        line-height: 1.55;
+      }
+
+      .panel li::before {
+        content: "";
+        flex: none;
+        width: 6px;
+        height: 6px;
+        margin-top: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+
+      /* install */
+
+      .install {
+        background: var(--surface);
+        border-top: 1px solid var(--line);
+      }
+
+      .install-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+        gap: 28px;
+        align-items: center;
+      }
+
+      .install-copy p {
+        color: var(--text-dim);
+        font-size: 14.5px;
+        line-height: 1.7;
+      }
+
+      .install-copy p + p {
+        margin-top: 10px;
+      }
+
+      .terminal {
+        border: 1px solid #2a2a30;
+        border-radius: 14px;
+        background: #18181b;
+        color: #e4e4e7;
+        overflow: hidden;
+        box-shadow: 0 24px 60px rgba(16, 24, 40, 0.18);
+      }
+
+      .terminal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        border-bottom: 1px solid #2a2a30;
+        color: #a1a1aa;
+        font-family: var(--mono);
+        font-size: 11px;
+      }
+
+      .copy-btn {
+        padding: 3px 8px;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        background: transparent;
+        color: #d4d4d8;
+        font-size: 10.5px;
+        cursor: pointer;
+      }
+
+      .copy-btn:hover {
+        background: #27272a;
+      }
+
+      .terminal pre {
+        margin: 0;
+        padding: 18px;
+        overflow-x: auto;
+        font-family: var(--mono);
+        font-size: 12px;
+        line-height: 1.75;
+      }
+
+      .terminal .c {
+        color: #71717a;
+      }
+
+      .terminal .g {
+        color: #86efac;
+      }
+
+      /* footer */
+
+      footer {
+        padding: 34px 0 44px;
+        border-top: 1px solid var(--line);
+        background: var(--bg);
+      }
+
+      .footer-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        flex-wrap: wrap;
+        color: var(--text-mute);
+        font-size: 12.5px;
+      }
+
+      .footer-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .footer-links {
+        display: flex;
+        gap: 18px;
+      }
+
+      .footer-links a:hover {
+        color: var(--text);
+      }
+
+      @media (max-width: 900px) {
+        .feature-grid,
+        .steps {
+          grid-template-columns: 1fr 1fr;
+        }
+
+        .split,
+        .install-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .mock-board {
+          grid-template-columns: 1fr;
+        }
+
+        .mock-side {
+          display: none;
+        }
+
+        .mock-detail {
+          grid-template-columns: 1fr;
+        }
+
+        .mock-props {
+          display: none;
+        }
+
+        .mock-deps {
+          grid-template-columns: 1fr;
+        }
+
+        .mock-form {
+          border-right: none;
+        }
+
+        .mock-deps-side {
+          display: none;
+        }
+      }
+
+      @media (max-width: 720px) {
+        .nav-links {
+          display: none;
+        }
+
+        .hero {
+          padding-top: 52px;
+        }
+
+        .feature-grid,
+        .steps {
+          grid-template-columns: 1fr;
+        }
+
+        .mock-columns {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .mock-columns .mock-col:nth-child(n + 3) {
+          display: none;
+        }
+
+        section {
+          padding: 64px 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="nav">
+      <div class="container nav-inner">
+        <a class="brand" href="#top" aria-label="Litecode home">
+          <span class="brand-mark">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M2.5 3.5h2.2v7.3H10v1.7H2.5V3.5Z" fill="currentColor" />
+              <path d="M9.4 6.3a3 3 0 1 1 0 5.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+          </span>
+          Litecode
+        </a>
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#workflow">Workflow</a>
+          <a href="#runtimes">Agent Runtimes</a>
+          <a href="#skills">Skills</a>
+          <a href="#install">Install</a>
+        </div>
+        <div class="nav-actions">
+          <a class="btn small" href="#install">Get started</a>
+        </div>
+      </div>
+    </nav>
+
+    <main id="top">
+      <section class="hero" style="padding-bottom: 10px">
+        <div class="container">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="dot"></span>Local-first Agent workbench</div>
+            <h1>Your Agents.<br />Your machine.<br />Your files.</h1>
+            <p class="hero-sub">
+              Litecode is a lightweight desktop workbench that turns tasks into deliverables using the Agent
+              Runtimes you already trust. No accounts, no cloud, no noise — just projects, tasks, Agents, and
+              Skills.
+            </p>
+            <div class="hero-actions">
+              <a class="btn primary large" href="#install">
+                Install Litecode
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </a>
+              <a class="btn large" href="#features">Explore features</a>
+            </div>
+            <div class="hero-meta">
+              <span>Tauri 2 desktop</span>
+              <span>Local Bun daemon</span>
+              <span>SQLite storage</span>
+              <span>MIT licensed</span>
+            </div>
+          </div>
+
+          <div class="preview">
+            <div class="preview-tabs" role="tablist" aria-label="Product preview">
+              <button class="preview-tab active" data-tab="board" type="button" role="tab" aria-selected="true">Task board</button>
+              <button class="preview-tab" data-tab="detail" type="button" role="tab" aria-selected="false">Task page</button>
+              <button class="preview-tab" data-tab="deps" type="button" role="tab" aria-selected="false">Agent dependencies</button>
+            </div>
+            <div class="app-window">
+              <div class="window-bar">
+                <div class="window-dots"><i></i><i></i><i></i></div>
+                <span class="window-title">Litecode — Local Agent Workbench</span>
+              </div>
+
+              <div class="mock-screen mock-board active" data-screen="board">
+                <aside class="mock-side">
+                  <div class="mock-side-logo"><i></i>Litecode</div>
+                  <div class="mock-nav">
+                    <span class="active">Tasks</span>
+                    <span>Projects</span>
+                    <span>Agents</span>
+                  </div>
+                  <div class="mock-side-label">Projects</div>
+                  <div class="mock-side-item"><span>Website Redesign</span><span>4</span></div>
+                  <div class="mock-side-item"><span>Productivity Tools</span><span>2</span></div>
+                  <div class="mock-side-label">Agent Runtime</div>
+                  <div class="mock-side-item"><span>Claude Code</span><span>v2.1</span></div>
+                  <div class="mock-side-item"><span>CodeBuddy</span><span>v1.9</span></div>
+                </aside>
+                <div class="mock-board-main">
+                  <div class="mock-head">
+                    <div>
+                      <div class="mock-kicker">Project · WEB</div>
+                      <div class="mock-h1">Website Redesign</div>
+                      <div class="mock-h1-sub">Homepage and docs site redesign for content, visuals, and frontend.</div>
+                    </div>
+                    <span class="mock-mini-btn">+ New Task</span>
+                  </div>
+                  <div class="mock-columns">
+                    <div class="mock-col">
+                      <div class="mock-col-head"><i></i>Backlog<b>1</b></div>
+                      <div class="mock-card">
+                        <div class="mock-card-tag"><i class="low"></i>WEB-4</div>
+                        <div class="mock-card-title">Evaluate a blog section</div>
+                        <div class="mock-card-foot"><span>Unassigned</span><span>2d ago</span></div>
+                      </div>
+                    </div>
+                    <div class="mock-col">
+                      <div class="mock-col-head"><i></i>To Do<b>2</b></div>
+                      <div class="mock-card">
+                        <div class="mock-card-tag"><i class="high"></i>WEB-1</div>
+                        <div class="mock-card-title">Refactor the homepage hero section</div>
+                        <div class="mock-card-foot"><span class="mock-avatar"><i></i>CodeBuddy</span><span>5m ago</span></div>
+                      </div>
+                      <div class="mock-card">
+                        <div class="mock-card-tag"><i></i>WEB-5</div>
+                        <div class="mock-card-title">Organize common directory shortcuts</div>
+                        <div class="mock-card-foot"><span>Unassigned</span><span>1h ago</span></div>
+                      </div>
+                    </div>
+                    <div class="mock-col">
+                      <div class="mock-col-head"><i></i>In Progress<b>1</b></div>
+                      <div class="mock-card">
+                        <div class="mock-card-tag"><i></i>WEB-2</div>
+                        <div class="mock-card-title">Unify button radii and colors</div>
+                        <div class="mock-card-foot"><span class="mock-pill">Running</span><span>now</span></div>
+                      </div>
+                    </div>
+                    <div class="mock-col">
+                      <div class="mock-col-head"><i></i>To Review<b>1</b></div>
+                      <div class="mock-card">
+                        <div class="mock-card-tag"><i class="high"></i>WEB-3</div>
+                        <div class="mock-card-title">Fix mobile horizontal overflow</div>
+                        <div class="mock-card-foot"><span class="mock-avatar"><i></i>Claude Code</span><span>3m ago</span></div>
+                      </div>
+                    </div>
+                    <div class="mock-col">
+                      <div class="mock-col-head"><i></i>Done<b>2</b></div>
+                      <div class="mock-card">
+                        <div class="mock-card-tag"><i class="low"></i>WEB-7</div>
+                        <div class="mock-card-title">Ship docs navigation polish</div>
+                        <div class="mock-card-foot"><span class="mock-avatar"><i></i>CodeBuddy</span><span>1d ago</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mock-screen mock-detail" data-screen="detail">
+                <div class="mock-detail-main">
+                  <div class="mock-topbar">
+                    <span><span class="mock-back">← Back</span> &nbsp;/&nbsp; WEB &nbsp;/&nbsp; WEB-2</span>
+                    <span>Created 12m ago</span>
+                  </div>
+                  <div class="mock-detail-title">Unify button radii and colors</div>
+                  <div class="mock-review">
+                    <div class="mock-review-copy">
+                      <strong>Waiting for review</strong>
+                      <span>Review comments, run output, and deliverables before accepting or sending back.</span>
+                    </div>
+                    <div class="mock-review-actions">
+                      <span class="mock-btn">View Changes</span>
+                      <span class="mock-btn">Request Changes</span>
+                      <span class="mock-btn primary">Accept</span>
+                    </div>
+                  </div>
+                  <div class="mock-section-label">Description</div>
+                  <div class="mock-paragraph">
+                    Standardize border radius, spacing, and hover states for primary and secondary buttons,
+                    and sync the docs examples.
+                  </div>
+                  <div class="mock-section-label">Discussion</div>
+                  <div class="mock-comment">
+                    <div class="mock-comment-avatar">ME</div>
+                    <div class="mock-comment-body">
+                      <div class="mock-comment-head">Me <span>2m ago</span></div>
+                      <div class="mock-comment-text">Make the primary button hover color a bit darker. See attached screenshot.</div>
+                      <div class="mock-thumbs"><div class="mock-thumb"></div><div class="mock-thumb"></div></div>
+                    </div>
+                  </div>
+                  <div class="mock-composer">
+                    <div class="mock-composer-text">Write a comment…</div>
+                    <div class="mock-composer-hint">Enter to send · Shift + Enter for a new line · Paste images directly</div>
+                  </div>
+                </div>
+                <aside class="mock-props">
+                  <div class="mock-props-title">Properties</div>
+                  <div class="mock-field"><label>Status</label><div>To Review <span>▾</span></div></div>
+                  <div class="mock-field"><label>Priority</label><div>Medium <span>▾</span></div></div>
+                  <div class="mock-field"><label>Project</label><div>WEB <span>▾</span></div></div>
+                  <div class="mock-field"><label>Assignee</label><div>CodeBuddy <span>▾</span></div></div>
+                  <div class="mock-section-label">Details</div>
+                  <div class="mock-kv"><span>Runs</span><span>2</span></div>
+                  <div class="mock-kv"><span>Created</span><span>12/28 10:24</span></div>
+                  <div class="mock-kv"><span>Updated</span><span>2m ago</span></div>
+                </aside>
+              </div>
+
+              <div class="mock-screen mock-deps" data-screen="deps">
+                <div class="mock-form">
+                  <div class="mock-kicker" style="margin-bottom: 10px">New Agent</div>
+                  <div class="mock-input">Builder</div>
+                  <div class="mock-input placeholder">Model (optional)</div>
+                  <div class="mock-dep-label">Dependencies</div>
+                  <div class="mock-dep">
+                    <div class="mock-dep-head">
+                      <span class="mock-dep-icon">◈</span>
+                      <span class="mock-dep-main">
+                        <span class="mock-dep-name">Agent Runtime</span>
+                        <span class="mock-dep-sub"><i class="mock-status-dot"></i>Claude Code · v2.1</span>
+                      </span>
+                      <span style="color: var(--text-mute)">⌃</span>
+                    </div>
+                    <div class="mock-dep-body">
+                      <div class="mock-runtime-grid">
+                        <div class="mock-runtime active"><i class="mock-status-dot"></i>Claude Code<b>v2.1</b></div>
+                        <div class="mock-runtime"><i class="mock-status-dot"></i>Codex<b>v0.9</b></div>
+                        <div class="mock-runtime"><i class="mock-status-dot"></i>CodeBuddy<b>v1.9</b></div>
+                        <div class="mock-runtime"><i class="mock-status-dot"></i>OpenCode<b>v1.2</b></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mock-dep">
+                    <div class="mock-dep-head">
+                      <span class="mock-dep-icon">✦</span>
+                      <span class="mock-dep-main">
+                        <span class="mock-dep-name">Skills</span>
+                        <span class="mock-dep-sub">2 Skills bound</span>
+                      </span>
+                      <span style="color: var(--text-mute)">⌃</span>
+                    </div>
+                    <div class="mock-dep-body">
+                      <div class="mock-skill-list">
+                        <div class="mock-skill-row selected"><span class="mock-check checked"></span>frontend-design</div>
+                        <div class="mock-skill-row selected"><span class="mock-check checked"></span>article-writing</div>
+                        <div class="mock-skill-row"><span class="mock-check"></span>find-skills</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="mock-deps-side">
+                  <div class="mock-side-card">
+                    <h4>Dependencies, together</h4>
+                    <p>
+                      Agent Runtime and Skills are the two things an Agent needs. Click either one to expand its
+                      list and pick what the Agent can use.
+                    </p>
+                  </div>
+                  <div class="mock-side-card">
+                    <h4>Skills are shared, not siloed</h4>
+                    <p>
+                      Import from <code>~/.agents/skills</code> once, bind to any Agent, and Litecode passes each
+                      Skill's description and local SKILL.md path into the run prompt.
+                    </p>
+                  </div>
+                  <div class="mock-side-card">
+                    <h4>Bring your own Runtime</h4>
+                    <p>
+                      Litecode detects Claude Code, Codex, CodeBuddy, and OpenCode locally, or you can wire up
+                      any custom command.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Everything you need, nothing you don't</div>
+            <h2>A small workbench that stays out of the way</h2>
+            <p class="section-sub">
+              Three primitives — Projects, Tasks, Agents — plus the details that make real work reviewable.
+            </p>
+          </div>
+          <div class="feature-grid">
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <rect x="2.5" y="4" width="13" height="10.5" rx="2" stroke="currentColor" stroke-width="1.5" />
+                  <path d="M2.5 7.5h13" stroke="currentColor" stroke-width="1.5" />
+                </svg>
+              </div>
+              <h3>Projects with real directories</h3>
+              <p>Bind a local folder for code, documents, images, or video, or use the built-in workspace. Deliverables stay on your disk.</p>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <rect x="2.5" y="3" width="5" height="12" rx="1.5" stroke="currentColor" stroke-width="1.5" />
+                  <rect x="10.5" y="3" width="5" height="12" rx="1.5" stroke="currentColor" stroke-width="1.5" />
+                </svg>
+              </div>
+              <h3>Tasks on a strict state machine</h3>
+              <p>Backlog → To Do → In Progress → To Review → Done. Manual edits can't skip review, and only explicit actions start a run.</p>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <path d="M3.5 5.5h11M3.5 9h7M3.5 12.5h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h3>Live run logs</h3>
+              <p>Stream tool calls, tool results, thinking, output, and stderr while the Agent works. Replay every run with its exit code and final output.</p>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <path d="M4 14V7.5l5-3 5 3V14" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                  <path d="M7 14v-3.5h4V14" stroke="currentColor" stroke-width="1.5" />
+                </svg>
+              </div>
+              <h3>Changes panel, file by file</h3>
+              <p>For Git projects, browse changed files in a directory tree and load one file's diff at a time. No more truncated walls of diff.</p>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <rect x="3" y="4" width="12" height="9" rx="2" stroke="currentColor" stroke-width="1.5" />
+                  <circle cx="9" cy="8.5" r="1.6" stroke="currentColor" stroke-width="1.5" />
+                </svg>
+              </div>
+              <h3>Feedback that carries context</h3>
+              <p>Paste screenshots straight into comments. Request Changes and Reopen include unsent feedback and screenshot paths in the next run prompt.</p>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">
+                <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                  <path d="M9 2.8 10.9 7l4.3.4-3.3 2.8 1 4.2L9 12.1 5.1 14.4l1-4.2L2.8 7.4 7.1 7 9 2.8Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <h3>Skills library</h3>
+              <p>Create SKILL.md workflows or import them from ~/.agents/skills. Bind them to Agents and Litecode materializes them per run.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="workflow" class="workflow">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">How it works</div>
+            <h2>From idea to reviewed deliverable</h2>
+            <p class="section-sub">Four steps, one local database, zero setup ceremonies.</p>
+          </div>
+          <div class="steps">
+            <div class="step">
+              <span class="step-num">01</span>
+              <h3>Create a project</h3>
+              <p>Bind a local directory or use the internal workspace. Projects hold tasks and the Agents working on them.</p>
+            </div>
+            <div class="step">
+              <span class="step-num">02</span>
+              <h3>Configure an Agent</h3>
+              <p>Pick an Agent Runtime and bind Skills under Dependencies. Mix models, permissions, and workflows per Agent.</p>
+            </div>
+            <div class="step">
+              <span class="step-num">03</span>
+              <h3>Write a task</h3>
+              <p>Describe context and acceptance criteria, assign an Agent, and start it explicitly when you're ready.</p>
+            </div>
+            <div class="step">
+              <span class="step-num">04</span>
+              <h3>Review and iterate</h3>
+              <p>Watch live logs, inspect changes, accept the result, or request changes with screenshots for another run.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="runtimes">
+        <div class="container">
+          <div class="split">
+            <div class="panel">
+              <h3>Agent Runtime</h3>
+              <p>Litecode detects the CLIs already installed and signed in on your machine. No API keys, no model lock-in.</p>
+              <div class="runtime-list">
+                <div class="runtime-row">
+                  <span class="runtime-dot"></span>
+                  <span class="runtime-name">Claude Code</span>
+                  <span class="runtime-cmd">claude</span>
+                </div>
+                <div class="runtime-row">
+                  <span class="runtime-dot"></span>
+                  <span class="runtime-name">OpenAI Codex</span>
+                  <span class="runtime-cmd">codex</span>
+                </div>
+                <div class="runtime-row">
+                  <span class="runtime-dot"></span>
+                  <span class="runtime-name">CodeBuddy</span>
+                  <span class="runtime-cmd">codebuddy</span>
+                </div>
+                <div class="runtime-row">
+                  <span class="runtime-dot"></span>
+                  <span class="runtime-name">OpenCode</span>
+                  <span class="runtime-cmd">opencode</span>
+                </div>
+                <div class="runtime-row">
+                  <span class="runtime-dot"></span>
+                  <span class="runtime-name">Custom Command</span>
+                  <span class="runtime-cmd">stdin prompt</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel" id="skills">
+              <h3>Skills</h3>
+              <p>Reusable workflow instructions kept in a local library and bound per Agent.</p>
+              <div class="skill-chips">
+                <span class="skill-chip">✦ frontend-design</span>
+                <span class="skill-chip">✦ article-writing</span>
+                <span class="skill-chip">✦ zero-skills</span>
+                <span class="skill-chip">✦ find-skills</span>
+              </div>
+              <ul>
+                <li>Create or edit SKILL.md directly in the app, or import from the shared <code>~/.agents/skills</code> directory with supporting files.</li>
+                <li>Bind Skills when creating or editing an Agent — searchable multi-select under Dependencies.</li>
+                <li>At run time, bound Skills are written to a temporary run directory and referenced in the prompt with name, description, and local path.</li>
+                <li>Project workspaces stay clean: Skill files never pollute your bound Git repository.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="install" class="install">
+        <div class="container install-grid">
+          <div class="install-copy">
+            <div class="section-kicker">Get started</div>
+            <h2 style="text-align: left; margin-bottom: 16px">Build it locally. Own it completely.</h2>
+            <p>
+              Litecode ships as a Tauri 2 desktop app with a compiled Bun daemon sidecar. Everything runs on
+              <code>127.0.0.1</code> and stores data in <code>~/.litecode/</code>.
+            </p>
+            <p>
+              Requirements: macOS (x86_64 / arm64), Linux, or Windows, Bun 1.5+, Rust stable, and an Agent
+              Runtime you already use.
+            </p>
+            <div class="hero-actions" style="justify-content: flex-start; margin-top: 22px">
+              <a class="btn primary large" href="#top">Back to top</a>
+              <a class="btn large" href="#features">See features</a>
+            </div>
+          </div>
+          <div class="terminal">
+            <div class="terminal-head">
+              <span>Terminal</span>
+              <button class="copy-btn" id="copy-install" type="button">Copy</button>
+            </div>
+            <pre id="install-code"><span class="c"># Install dependencies</span>
+(cd daemon &amp;&amp; bun install)
+(cd app &amp;&amp; bun install)
+
+<span class="c"># Run tests &amp; typecheck</span>
+bun test
+bun run typecheck
+
+<span class="c"># Build macOS x64 desktop app (.app + .dmg)</span>
+bun run build:mac-x64
+
+<span class="c"># Launch the installed app</span>
+open /Applications/Litecode.app
+
+<span class="g"># Everything stays local → ~/.litecode/litecode.db</span></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-inner">
+        <div class="footer-left">
+          <span class="brand-mark" style="width: 24px; height: 24px; border-radius: 7px">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M2.5 3.5h2.2v7.3H10v1.7H2.5V3.5Z" fill="currentColor" />
+              <path d="M9.4 6.3a3 3 0 1 1 0 5.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span>Litecode — local-first Agent workbench. MIT License © 2026 Litecode contributors.</span>
+        </div>
+        <div class="footer-links">
+          <a href="#features">Features</a>
+          <a href="#runtimes">Agent Runtimes</a>
+          <a href="#install">Install</a>
+          <a href="https://github.com/warm3snow/litecode" target="_blank" rel="noreferrer">GitHub</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const tabs = Array.from(document.querySelectorAll(".preview-tab"));
+      const screens = Array.from(document.querySelectorAll(".mock-screen"));
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const name = tab.getAttribute("data-tab");
+          tabs.forEach((item) => {
+            const active = item === tab;
+            item.classList.toggle("active", active);
+            item.setAttribute("aria-selected", String(active));
+          });
+          screens.forEach((screen) => {
+            screen.classList.toggle("active", screen.getAttribute("data-screen") === name);
+          });
+        });
+      });
+
+      const copyButton = document.getElementById("copy-install");
+      const installCode = document.getElementById("install-code");
+      if (copyButton && installCode) {
+        copyButton.addEventListener("click", async () => {
+          const text = installCode.innerText;
+          try {
+            await navigator.clipboard.writeText(text);
+            copyButton.textContent = "Copied";
+            setTimeout(() => {
+              copyButton.textContent = "Copy";
+            }, 1600);
+          } catch {
+            copyButton.textContent = "Select & copy";
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

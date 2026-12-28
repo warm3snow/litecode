@@ -1,0 +1,5 @@
+# Search and AI answer engines are welcome to crawl and cite Litecode.
+User-agent: *
+Allow: /
+
+Sitemap: https://warm3snow.github.io/litecode/sitemap.xml

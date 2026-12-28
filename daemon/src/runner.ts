@@ -1,11 +1,14 @@
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { augmentedEnv } from './bin-path';
 import { buildInvocation, buildIssuePrompt, parserFor, type Invocation } from './providers';
+import { buildControlResponseLine, describeTool, parseControlRequestLine } from './providers/parse';
 import type { AgentEvent } from './providers/types';
 import { NotFoundError, Store, ValidationError } from './store';
-import type { Agent, IssueDetail, Run, RunEvent, RunStatus } from './types';
+import { materializeSkills } from './skills';
+import { assertRunStartable } from './state-machine';
+import type { Agent, IssueDetail, Run, RunEvent, RunStatus, SkillDetail } from './types';
 
 export type RunnerEvent =
   | { type: 'run.updated'; runId: string; issueId: string; run: Run }
@@ -17,14 +20,20 @@ export type RunnerEvent =
 export interface RunnerOptions {
   store: Store;
   workspaceRoot: string;
+  skillsRoot?: string;
   onEvent?: (event: RunnerEvent) => void;
-  demoDelayMs?: number;
   timeoutMs?: number;
   env?: Record<string, string>;
 }
 
 interface CancellableReader {
   cancel(reason?: unknown): Promise<void>;
+}
+
+interface StdinSink {
+  write(chunk: string): number;
+  flush(): number | Promise<number>;
+  end(): number | Promise<number>;
 }
 
 interface ActiveRun {
@@ -39,19 +48,14 @@ const MAX_OUTPUT_CHARS = 12_000;
 
 function capOutput(text: string, limit = MAX_OUTPUT_CHARS): string {
   if (text.length <= limit) return text;
-  return `${text.slice(0, limit)}\n\n…（输出已截断）`;
-}
-
-function delay(ms: number): Promise<void> {
-  if (ms <= 0) return Promise.resolve();
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return `${text.slice(0, limit)}\n\n… (output truncated)`;
 }
 
 export class Runner {
   private readonly store: Store;
   private readonly workspaceRoot: string;
+  private readonly skillsRoot: string;
   private readonly onEvent?: (event: RunnerEvent) => void;
-  private readonly demoDelayMs: number;
   private readonly timeoutMs: number;
   private readonly env: Record<string, string>;
   private readonly active = new Map<string, ActiveRun>();
@@ -59,8 +63,8 @@ export class Runner {
   constructor(options: RunnerOptions) {
     this.store = options.store;
     this.workspaceRoot = options.workspaceRoot;
+    this.skillsRoot = options.skillsRoot ?? join(dirname(options.workspaceRoot), 'run-skills');
     this.onEvent = options.onEvent;
-    this.demoDelayMs = options.demoDelayMs ?? 120;
     this.timeoutMs = options.timeoutMs ?? 30 * 60 * 1000;
     this.env = options.env ?? {};
   }
@@ -85,7 +89,7 @@ export class Runner {
     const configured = repoPath.trim();
     if (configured) {
       if (!existsSync(configured) || !statSync(configured).isDirectory()) {
-        throw new ValidationError(`项目工作目录不存在: ${configured}`);
+        throw new ValidationError(`Project working directory does not exist: ${configured}`);
       }
       return configured;
     }
@@ -96,22 +100,39 @@ export class Runner {
 
   async start(issueId: string, agentId?: string): Promise<Run> {
     const issue = this.store.getIssue(issueId);
-    if (!issue) throw new NotFoundError('Issue 不存在');
+    if (!issue) throw new NotFoundError('Task not found');
     const activeRun = this.store.getActiveRun(issueId);
-    if (activeRun) throw new ValidationError('该 Issue 已有运行中的 Agent');
+    if (activeRun) throw new ValidationError('This task already has a running Agent');
+    assertRunStartable(issue.status);
     const agent = agentId ? this.store.getAgent(agentId) : issue.assignee;
-    if (!agent) throw new ValidationError('请先为 Issue 指定 Agent');
+    if (!agent) throw new ValidationError('Assign an Agent to the task first');
     const cwd = this.resolveCwd(issue.project.id, issue.project.repo_path);
+    const boundSkills = agent.skills
+      .map((item) => this.store.getSkill(item.id))
+      .filter((skill): skill is SkillDetail => Boolean(skill));
+    let skillDir: string | null = null;
+    let skillEntries: Array<{ name: string; description: string; path: string }> = [];
+    if (boundSkills.length > 0) {
+      const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      skillDir = join(this.skillsRoot, `${issue.id}-${token}`);
+      skillEntries = materializeSkills(boundSkills, skillDir).map((skill) => ({
+        name: skill.name,
+        description: skill.description,
+        path: skill.path,
+      }));
+    }
     const prompt = buildIssuePrompt({
       issue,
       project: issue.project,
       comments: issue.comments,
       agent,
       cwd,
+      skills: skillEntries,
+      attachmentPath: (id) => this.store.attachmentPath(id),
     });
 
     const run = this.store.createRun({ issue_id: issue.id, agent_id: agent.id, prompt });
-    this.store.updateIssue(issue.id, { status: 'in_progress', assignee_agent_id: agent.id });
+    this.store.updateIssue(issue.id, { status: 'in_progress', assignee_agent_id: agent.id }, 'run');
     this.emitIssue(issue.id);
     this.emit({ type: 'agent.updated' });
     this.emitRun(run);
@@ -122,7 +143,7 @@ export class Runner {
       promise: Promise.resolve(),
     };
     this.active.set(run.id, entry);
-    entry.promise = this.execute(run.id, agent, issue, cwd, prompt, entry);
+    entry.promise = this.execute(run.id, agent, issue, cwd, prompt, entry, skillDir);
     return run;
   }
 
@@ -189,6 +210,7 @@ export class Runner {
     cwd: string,
     prompt: string,
     entry: ActiveRun,
+    skillDir: string | null = null,
   ): Promise<void> {
     const issueId = issue.id;
     const push = (type: string, content: string): void => {
@@ -204,27 +226,19 @@ export class Runner {
     let exitCode: number | null = null;
     let timedOut = false;
     let status: RunStatus = 'failed';
+    let closeStdin: (() => void) | undefined;
 
     try {
       const started = this.store.updateRun(runId, { status: 'running', started_at: Date.now() });
       this.emitRun(started);
       this.emit({ type: 'agent.updated' });
-      push('status', `启动 ${agent.name} · ${agent.provider}`);
+      push('status', `Starting ${agent.name} · ${agent.provider}`);
 
       const invocation: Invocation = buildInvocation(agent, { cwd, prompt });
 
       if (entry.canceled) {
         status = 'canceled';
-        errorText = '已取消';
-      } else if (invocation.parser === 'demo') {
-        const demo = await this.runDemo(issue, cwd, entry, push);
-        resultEvent = { type: 'result', ok: true, content: demo };
-        if (entry.canceled) {
-          status = 'canceled';
-          errorText = '已取消';
-        } else {
-          status = 'succeeded';
-        }
+        errorText = 'Canceled';
       } else {
         const env: Record<string, string> = {
           ...augmentedEnv(),
@@ -235,15 +249,42 @@ export class Runner {
           LITECODE_PROJECT_ID: issue.project.id,
           LITECODE_AGENT_ID: agent.id,
         };
+        const interactiveStdin = invocation.parser === 'claude' && invocation.stdin !== undefined;
         const proc = Bun.spawn({
           cmd: invocation.cmd,
           cwd,
           env,
-          stdin: invocation.stdin !== undefined ? new TextEncoder().encode(invocation.stdin) : 'ignore',
+          stdin: interactiveStdin
+            ? 'pipe'
+            : invocation.stdin !== undefined
+              ? new TextEncoder().encode(invocation.stdin)
+              : 'ignore',
           stdout: 'pipe',
           stderr: 'pipe',
         });
         entry.proc = proc;
+
+        const stdinSink = interactiveStdin ? (proc.stdin as unknown as StdinSink) : null;
+        let stdinClosed = false;
+        const writeStdin = (text: string): void => {
+          if (!stdinSink || stdinClosed) return;
+          try {
+            stdinSink.write(text);
+            void Promise.resolve(stdinSink.flush()).catch(() => {});
+          } catch {
+            /* process already exited */
+          }
+        };
+        closeStdin = (): void => {
+          if (!stdinSink || stdinClosed) return;
+          stdinClosed = true;
+          try {
+            void Promise.resolve(stdinSink.end()).catch(() => {});
+          } catch {
+            /* already closed */
+          }
+        };
+        if (interactiveStdin && invocation.stdin !== undefined) writeStdin(invocation.stdin);
 
         if (this.timeoutMs > 0) {
           entry.timer = setTimeout(() => {
@@ -259,6 +300,21 @@ export class Runner {
             push('log', line);
             return;
           }
+          if (interactiveStdin) {
+            const control = parseControlRequestLine(line);
+            if (control) {
+              const allowed = agent.auto_approve;
+              const label = control.toolName ? describeTool(control.toolName, control.input) : control.subtype;
+              push('status', `Permission request · ${label} → ${allowed ? 'auto-approved' : 'denied (auto-approve is off)'}`);
+              const provider = agent.provider === 'claude' ? 'claude' : 'codebuddy';
+              const reason = allowed
+                ? 'Auto-approve tool calls is enabled in Litecode'
+                : 'Auto-approve tool calls is disabled; Litecode runs non-interactively and cannot ask for confirmation';
+              const response = buildControlResponseLine(provider, control, allowed, reason);
+              writeStdin(`${JSON.stringify(response)}\n`);
+              return;
+            }
+          }
           const events = parser(line);
           if (events.length === 0) {
             if (!line.trim().startsWith('{')) push('log', line);
@@ -268,8 +324,9 @@ export class Runner {
             switch (event.type) {
               case 'result':
                 resultEvent = event;
+                closeStdin?.();
                 if (event.ok === false) {
-                  errorText = event.content || 'Agent 运行失败';
+                  errorText = event.content || 'Agent run failed';
                   push('error', errorText);
                 } else if (event.content && assistantParts.length === 0) {
                   push('text', event.content);
@@ -321,19 +378,19 @@ export class Runner {
         const parsedResult = resultEvent as AgentEvent | null;
         if (entry.canceled) {
           status = 'canceled';
-          errorText = '已取消';
+          errorText = 'Canceled';
         } else if (timedOut) {
           status = 'failed';
-          errorText = `运行超时（${Math.round(this.timeoutMs / 1000)}s）`;
+          errorText = `Run timed out after ${Math.round(this.timeoutMs / 1000)}s`;
         } else if (parsedResult && parsedResult.ok === false) {
           status = 'failed';
-          errorText = errorText || 'Agent 运行失败';
+          errorText = errorText || 'Agent run failed';
         } else if (errorText) {
           status = 'failed';
         } else if (exitCode !== 0) {
           status = 'failed';
           const tail = stderrLines.filter(Boolean).slice(-1)[0] ?? '';
-          errorText = tail ? `Agent 进程退出码 ${exitCode}: ${tail.slice(0, 300)}` : `Agent 进程退出码 ${exitCode}`;
+          errorText = tail ? `Agent process exited with code ${exitCode}: ${tail.slice(0, 300)}` : `Agent process exited with code ${exitCode}`;
         } else {
           status = 'succeeded';
         }
@@ -341,7 +398,7 @@ export class Runner {
     } catch (err) {
       status = entry.canceled ? 'canceled' : 'failed';
       errorText = err instanceof Error ? err.message : String(err);
-      if (!errorText) errorText = '运行失败';
+      if (!errorText) errorText = 'Run failed';
       try {
         push('error', errorText);
       } catch {
@@ -350,24 +407,26 @@ export class Runner {
     }
 
     try {
-      if (status === 'canceled') errorText = '已取消';
-      if (status === 'failed' && !errorText) errorText = '运行失败';
+      if (status === 'canceled') errorText = 'Canceled';
+      if (status === 'failed' && !errorText) errorText = 'Run failed';
+      // Assigned from the stdout callback, which control-flow analysis cannot see.
+      const finalResult = resultEvent as AgentEvent | null;
 
       let output = '';
       if (status === 'succeeded') {
         output =
-          (resultEvent?.content ?? '').trim() ||
+          (finalResult?.content ?? '').trim() ||
           assistantParts.join('\n\n').trim() ||
           plainLines.join('\n').trim() ||
-          '执行完成（无文本输出）';
+          'Completed (no text output)';
       } else {
-        output = (resultEvent?.content ?? '').trim() || plainLines.join('\n').trim();
+        output = (finalResult?.content ?? '').trim() || plainLines.join('\n').trim();
       }
       output = capOutput(output);
 
-      if (status === 'succeeded') push('status', '运行完成');
-      else if (status === 'canceled') push('status', '运行已取消');
-      else if (!errorText.startsWith('Agent 进程退出码') || !stderrLines.length) push('error', errorText);
+      if (status === 'succeeded') push('status', 'Run completed');
+      else if (status === 'canceled') push('status', 'Run canceled');
+      else if (!errorText.startsWith('Agent process exited with code') || !stderrLines.length) push('error', errorText);
 
       const finished = this.store.updateRun(runId, {
         status,
@@ -385,18 +444,18 @@ export class Runner {
           body: capOutput(output),
         });
         const current = this.store.getIssue(issueId);
-        if (current && (current.status === 'in_progress' || current.status === 'todo')) {
-          this.store.updateIssue(issueId, { status: 'in_review' });
+        if (current && current.status === 'in_progress') {
+          this.store.updateIssue(issueId, { status: 'in_review' }, 'run');
         }
       } else {
         this.store.addComment(issueId, {
           author_type: 'system',
           author_name: 'Litecode',
-          body: status === 'canceled' ? '运行已取消。' : `运行失败：${errorText}`,
+          body: status === 'canceled' ? 'Run canceled.' : `Run failed: ${errorText}`,
         });
         const current = this.store.getIssue(issueId);
         if (current && current.status === 'in_progress') {
-          this.store.updateIssue(issueId, { status: 'todo' });
+          this.store.updateIssue(issueId, { status: 'todo' }, 'run');
         }
       }
 
@@ -406,9 +465,17 @@ export class Runner {
     } catch (err) {
       console.error('[runner] finalize failed', err);
     } finally {
+      closeStdin?.();
       if (entry.timer) clearTimeout(entry.timer);
       entry.proc = undefined;
       entry.readers.clear();
+      if (skillDir) {
+        try {
+          rmSync(skillDir, { recursive: true, force: true });
+        } catch {
+          /* best-effort cleanup */
+        }
+      }
       this.active.delete(runId);
     }
   }
@@ -451,35 +518,6 @@ export class Runner {
     }
   }
 
-  private async runDemo(
-    issue: IssueDetail,
-    cwd: string,
-    entry: ActiveRun,
-    push: (type: string, content: string) => void,
-  ): Promise<string> {
-    const summary = [
-      '## 完成摘要',
-      '',
-      `- 已处理 Issue **${issue.identifier} · ${issue.title}**`,
-      `- 工作目录：\`${cwd}\``,
-      '- 这是 Demo Agent 的本地模拟执行，未调用真实模型。',
-      '- 下一步：查看本次运行的日志与结果，确认后把 Issue 移到 Done。',
-    ].join('\n');
-
-    const steps: Array<[string, string]> = [
-      ['status', `Demo Agent 开始处理 ${issue.identifier}`],
-      ['tool', '读取文件 · README.md'],
-      ['tool_result', '完成'],
-      ['thinking', '分析 Issue 描述与项目上下文…'],
-      ['text', summary],
-    ];
-    for (const [type, content] of steps) {
-      if (entry.canceled) break;
-      push(type, content);
-      await delay(this.demoDelayMs);
-    }
-    return summary;
-  }
 }
 
 export function defaultWorkspaceRoot(): string {
