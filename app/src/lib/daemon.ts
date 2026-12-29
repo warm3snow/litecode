@@ -363,6 +363,20 @@ export class DaemonClient {
     return this.request(`/api/issues/${encodeURIComponent(issueId)}/cancel`, { method: 'POST', body: {} });
   }
 
+  cancelTask(issueId: string): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`/api/issues/${encodeURIComponent(issueId)}/cancel-task`, {
+      method: 'POST',
+      body: {},
+    });
+  }
+
+  uncancelTask(issueId: string): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`/api/issues/${encodeURIComponent(issueId)}/uncancel`, {
+      method: 'POST',
+      body: {},
+    });
+  }
+
   acceptIssue(issueId: string): Promise<IssueDetail> {
     return this.request<IssueDetail>(`/api/issues/${encodeURIComponent(issueId)}/accept`, { method: 'POST', body: {} });
   }

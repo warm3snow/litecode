@@ -150,6 +150,7 @@ export class Runner {
     });
 
     const run = this.store.createRun({ issue_id: issue.id, agent_id: agent.id, prompt });
+    this.store.clearIssueCanceled(issue.id);
     this.store.updateIssue(issue.id, { status: 'in_progress', assignee_agent_id: agent.id }, 'run');
     this.emitIssue(issue.id);
     this.emit({ type: 'agent.updated' });
@@ -231,13 +232,9 @@ export class Runner {
     skillDir: string | null = null,
   ): Promise<void> {
     const issueId = issue.id;
-    const push = (type: string, content: string): void => {
-      const event = this.store.addRunEvent(runId, type, content);
-      this.emit({ type: 'run.event', runId, issueId, event });
-    };
-
     let resultEvent: AgentEvent | null = null;
-    const assistantParts: string[] = [];
+    let assistantText = '';
+    let assistantBreak = false;
     const plainLines: string[] = [];
     const stderrLines: string[] = [];
     let errorText = '';
@@ -245,6 +242,67 @@ export class Runner {
     let timedOut = false;
     let status: RunStatus = 'failed';
     let closeStdin: (() => void) | undefined;
+    const STREAM_FLUSH_MS = 80;
+    let streamEvent: RunEvent | null = null;
+    let streamType = '';
+    let streamContent = '';
+    let streamFlushed = '';
+    let streamTimer: ReturnType<typeof setTimeout> | null = null;
+    const flushStream = (): void => {
+      if (!streamEvent || streamContent === streamFlushed) return;
+      const updated = this.store.updateRunEventContent(streamEvent.id, streamContent);
+      streamEvent = updated;
+      streamFlushed = streamContent;
+      this.emit({ type: 'run.event', runId, issueId, event: updated });
+    };
+    const endStream = (): void => {
+      if (streamTimer) {
+        clearTimeout(streamTimer);
+        streamTimer = null;
+      }
+      flushStream();
+      streamEvent = null;
+      streamType = '';
+      streamContent = '';
+      streamFlushed = '';
+    };
+    const push = (type: string, content: string): void => {
+      endStream();
+      if (type !== 'text' && type !== 'thinking' && assistantText) assistantBreak = true;
+      const event = this.store.addRunEvent(runId, type, content);
+      this.emit({ type: 'run.event', runId, issueId, event });
+    };
+    const pushStream = (type: string, content: string): void => {
+      if (streamEvent && streamType !== type) endStream();
+      if (!streamEvent) {
+        const event = this.store.addRunEvent(runId, type, content);
+        streamEvent = event;
+        streamType = type;
+        streamContent = content;
+        streamFlushed = content;
+        this.emit({ type: 'run.event', runId, issueId, event });
+        return;
+      }
+      streamContent += content;
+      if (streamContent.length - streamFlushed.length >= 512) {
+        if (streamTimer) {
+          clearTimeout(streamTimer);
+          streamTimer = null;
+        }
+        flushStream();
+        return;
+      }
+      if (!streamTimer) {
+        streamTimer = setTimeout(() => {
+          streamTimer = null;
+          try {
+            flushStream();
+          } catch {
+            /* streaming update is best effort */
+          }
+        }, STREAM_FLUSH_MS);
+      }
+    };
 
     try {
       const started = this.store.updateRun(runId, { status: 'running', started_at: Date.now() });
@@ -281,16 +339,25 @@ export class Runner {
               if (event.ok === false) {
                 errorText = event.content || 'Agent run failed';
                 push('error', errorText);
-              } else if (event.content && assistantParts.length === 0) {
+              } else if (event.content && assistantText.length === 0) {
                 push('text', event.content);
               }
               break;
             case 'text':
-              assistantParts.push(event.content);
-              push('text', event.content);
+              if (event.delta) {
+                if (assistantBreak && assistantText) assistantText += '\n\n';
+                assistantBreak = false;
+                assistantText += event.content;
+                pushStream('text', event.content);
+              } else {
+                assistantText = assistantText ? `${assistantText}\n\n${event.content}` : event.content;
+                assistantBreak = false;
+                push('text', event.content);
+              }
               break;
             case 'thinking':
-              push('thinking', event.content);
+              if (event.delta) pushStream('thinking', event.content);
+              else push('thinking', event.content);
               break;
             case 'tool':
               push('tool', event.content);
@@ -471,6 +538,7 @@ export class Runner {
     }
 
     try {
+      endStream();
       if (status === 'canceled') errorText = 'Canceled';
       if (status === 'failed' && !errorText) errorText = 'Run failed';
       // Assigned from the stdout callback, which control-flow analysis cannot see.
@@ -480,7 +548,7 @@ export class Runner {
       if (status === 'succeeded') {
         output =
           (finalResult?.content ?? '').trim() ||
-          assistantParts.join('\n\n').trim() ||
+          assistantText.trim() ||
           plainLines.join('\n').trim() ||
           'Completed (no text output)';
       } else {

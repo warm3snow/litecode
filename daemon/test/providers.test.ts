@@ -257,6 +257,7 @@ describe('buildIssuePrompt', () => {
       priority: 'high',
       assignee_agent_id: 'a1',
       auto_run: false,
+      canceled_at: null,
       created_at: 0,
       updated_at: 0,
     };
@@ -304,6 +305,7 @@ describe('buildIssuePrompt', () => {
       priority: 'medium',
       assignee_agent_id: 'a1',
       auto_run: false,
+      canceled_at: null,
       created_at: 0,
       updated_at: 0,
     };

@@ -124,6 +124,7 @@ export interface Issue {
   priority: IssuePriority;
   assignee_agent_id: string | null;
   auto_run: boolean;
+  canceled_at: number | null;
   created_at: number;
   updated_at: number;
   project?: Project;

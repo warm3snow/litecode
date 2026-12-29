@@ -21,6 +21,7 @@ import type {
   CustomRuntime,
   DaemonInfo,
   GitFileDiff,
+  Issue,
   IssueDetail,
   IssueStatus,
   LocalSkill,
@@ -43,7 +44,7 @@ type ModalState =
   | { kind: 'edit-agent'; agent: Agent }
   | { kind: 'confirm-delete-project'; project: Project }
   | { kind: 'confirm-delete-agent'; agent: Agent }
-  | { kind: 'confirm-delete-issue'; issue: IssueDetail }
+  | { kind: 'confirm-delete-issue'; issue: Issue }
   | null;
 
 interface Toast {
@@ -595,6 +596,20 @@ export default function App() {
     await refreshBootstrap();
   };
 
+  const handleCancelTask = async (id: string) => {
+    const updated = await requireClient().cancelTask(id);
+    if (openIssueIdRef.current === id) await applyDetail(updated, false);
+    await refreshBootstrap();
+    pushToast('info', 'Task marked as canceled');
+  };
+
+  const handleUncancelTask = async (id: string) => {
+    const updated = await requireClient().uncancelTask(id);
+    if (openIssueIdRef.current === id) await applyDetail(updated, false);
+    await refreshBootstrap();
+    pushToast('info', 'Cancel mark cleared');
+  };
+
   const handleAcceptIssue = async (id: string) => {
     const updated = await requireClient().acceptIssue(id);
     await applyDetail(updated, false);
@@ -724,6 +739,8 @@ export default function App() {
             onAddComment={handleAddComment}
             onStartRun={handleStartRun}
             onCancelRun={handleCancelRun}
+            onCancelTask={(id) => handleCancelTask(id)}
+            onUncancelTask={(id) => handleUncancelTask(id)}
             onAccept={handleAcceptIssue}
             onReject={handleRejectIssue}
             onUploadAttachment={handleUploadAttachment}
@@ -844,6 +861,11 @@ export default function App() {
             onOpenIssue={(id) => void openIssue(id)}
             onNewIssue={() => setModal({ kind: 'new-issue' })}
             onMoveIssue={(id, status) => void handleMoveIssue(id, status)}
+            onStartRun={(id) => void handleStartRun(id).catch((err) => toastError(err))}
+            onCancelRun={(id) => void handleCancelRun(id).catch((err) => toastError(err))}
+            onCancelTask={(id) => void handleCancelTask(id).catch((err) => toastError(err))}
+            onUncancelTask={(id) => void handleUncancelTask(id).catch((err) => toastError(err))}
+            onDelete={(issue) => setModal({ kind: 'confirm-delete-issue', issue })}
             onOpenPath={(path) => void openLocalPath(path).catch((err) => toastError(err))}
           />
         ) : view === 'projects' ? (

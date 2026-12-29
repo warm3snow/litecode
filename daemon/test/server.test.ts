@@ -439,6 +439,79 @@ describe('server runs and websocket events', () => {
     }
   });
 
+  test('cancel-task marks the task without changing status and uncancel clears it', async () => {
+    const { issue } = await createProjectAgentIssue();
+    expect(issue.canceled_at).toBeNull();
+
+    const canceled = await post(`/api/issues/${issue.id}/cancel-task`, {});
+    expect(canceled.status).toBe(200);
+    expect(canceled.data.canceled_at).toBeTruthy();
+    expect(canceled.data.status).toBe('todo');
+
+    const edited = await patch(`/api/issues/${issue.id}`, { title: 'Edited while canceled' });
+    expect(edited.status).toBe(200);
+    expect(edited.data.canceled_at).toBe(canceled.data.canceled_at);
+    expect(edited.data.status).toBe('todo');
+
+    const cleared = await post(`/api/issues/${issue.id}/uncancel`, {});
+    expect(cleared.status).toBe(200);
+    expect(cleared.data.canceled_at).toBeNull();
+
+    expect((await post('/api/issues/missing/cancel-task', {})).status).toBe(404);
+    expect((await post('/api/issues/missing/uncancel', {})).status).toBe(404);
+  });
+
+  test('cancel-task stops an active run and starting a new run clears the mark', async () => {
+    const slowScript = join(tmp, 'slow-cancel-task.sh');
+    writeFileSync(slowScript, '#!/bin/sh\necho started\nexec sleep 5\n', { mode: 0o755 });
+    chmodSync(slowScript, 0o755);
+    const slowRunner = new Runner({
+      store,
+      workspaceRoot: join(tmp, 'slow-cancel-task-workspaces'),
+      timeoutMs: 10_000,
+      onEvent: (event) => bus.emit(event),
+    });
+    const slowServer = startServer({ store, runner: slowRunner, bus, token: TOKEN, port: 0, version: '0.1.0-test' });
+    try {
+      const project = (await post('/api/projects', { name: 'CancelTask', key: 'CTK' })).data;
+      const agent = (await post('/api/agents', { name: 'Slow', provider: 'custom', command: slowScript })).data;
+      const issue = (await post('/api/issues', { project_id: project.id, title: 'Cancel me', status: 'todo', assignee_agent_id: agent.id })).data;
+
+      const started = await fetch(`${slowServer.url}/api/issues/${issue.id}/run`, {
+        method: 'POST',
+        headers: { 'x-litecode-token': TOKEN, 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      expect(started.status).toBe(201);
+      const run = (await started.json()) as any;
+      await waitUntil(() => store.getRun(run.id)?.status === 'running');
+
+      const canceled = await fetch(`${slowServer.url}/api/issues/${issue.id}/cancel-task`, {
+        method: 'POST',
+        headers: { 'x-litecode-token': TOKEN, 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      expect(canceled.status).toBe(200);
+      await slowRunner.waitForIdle();
+      const detail = store.getIssue(issue.id)!;
+      expect(detail.runs[0].status).toBe('canceled');
+      expect(detail.status).toBe('todo');
+      expect(detail.canceled_at).not.toBeNull();
+
+      const rerun = await fetch(`${slowServer.url}/api/issues/${issue.id}/run`, {
+        method: 'POST',
+        headers: { 'x-litecode-token': TOKEN, 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      expect(rerun.status).toBe(201);
+      expect(store.getIssue(issue.id)!.canceled_at).toBeNull();
+    } finally {
+      slowRunner.cancelAll();
+      await slowRunner.waitForIdle();
+      slowServer.stop();
+    }
+  });
+
   test('records a system comment when auto-start cannot begin', async () => {
     const project = (await post('/api/projects', { name: 'BadRepo', key: 'BAD', repo_path: '/definitely/missing/repo' })).data;
     const agent = (await post('/api/agents', { name: 'Builder', provider: 'claude' })).data;

@@ -1,12 +1,19 @@
-import { useState, type DragEvent } from 'react';
+import { useEffect, useState, type DragEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  ArrowUpRight,
+  Ban,
   Circle,
   CircleCheck,
   CircleDot,
   FolderKanban,
   FolderOpen,
+  Play,
   Plus,
+  RotateCcw,
   Sparkles,
+  Square,
+  Trash2,
 } from 'lucide-react';
 import { ISSUE_STATUS_META, ISSUE_STATUS_ORDER, canCreateIssueInStatus, manualIssueTargets } from '../lib/format';
 import type { Issue, IssueStatus, Project } from '../lib/types';
@@ -19,6 +26,11 @@ interface BoardProps {
   onOpenIssue: (id: string) => void;
   onNewIssue: () => void;
   onMoveIssue: (id: string, status: IssueStatus) => void;
+  onStartRun: (id: string) => void;
+  onCancelRun: (id: string) => void;
+  onCancelTask: (id: string) => void;
+  onUncancelTask: (id: string) => void;
+  onDelete: (issue: Issue) => void;
   onOpenPath: (path: string) => void;
 }
 
@@ -36,10 +48,34 @@ export function Board({
   onOpenIssue,
   onNewIssue,
   onMoveIssue,
+  onStartRun,
+  onCancelRun,
+  onCancelTask,
+  onUncancelTask,
+  onDelete,
   onOpenPath,
 }: BoardProps) {
   const [dragOver, setDragOver] = useState<IssueStatus | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ issueId: string; x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(null);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [menu]);
 
   const project = selectedProjectId ? projects.find((p) => p.id === selectedProjectId) ?? null : null;
   const visible = selectedProjectId ? issues.filter((issue) => issue.project_id === selectedProjectId) : issues;
@@ -163,9 +199,14 @@ export function Board({
                       <article
                         key={issue.id}
                         className={`issue-card priority-${issue.priority} ${active ? 'running' : ''} ${
-                          draggingId === issue.id ? 'dragging' : ''
-                        }`}
+                          issue.canceled_at ? 'canceled' : ''
+                        } ${draggingId === issue.id ? 'dragging' : ''}`}
                         draggable={cardDraggable}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setMenu({ issueId: issue.id, x: event.clientX, y: event.clientY });
+                        }}
                         onDragStart={(event) => {
                           if (!cardDraggable) {
                             event.preventDefault();
@@ -192,11 +233,44 @@ export function Board({
                             <i />
                           </span>
                           <span className="issue-id">{issue.identifier}</span>
+                          {issue.canceled_at && (
+                            <span className="canceled-pill" title="Marked as canceled">
+                              Canceled
+                            </span>
+                          )}
                           {active && (
                             <span className="run-pill">
                               <Sparkles size={11} /> Running
                             </span>
                           )}
+                          <div className="card-actions">
+                            {active && (
+                              <button
+                                className="icon-btn small"
+                                draggable={false}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  onCancelRun(issue.id);
+                                }}
+                                title="Stop Run"
+                                type="button"
+                              >
+                                <Square size={12} />
+                              </button>
+                            )}
+                            <button
+                              className="icon-btn small danger-hover"
+                              draggable={false}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onDelete(issue);
+                              }}
+                              title="Delete task"
+                              type="button"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
                         </div>
                         <h3 className="card-title">{issue.title}</h3>
                         {issue.project && (!project || issue.project.id !== project.id) && (
@@ -233,6 +307,91 @@ export function Board({
           })}
         </div>
       </div>
+
+      {menu &&
+        createPortal(
+          (() => {
+            const menuIssue = issues.find((item) => item.id === menu.issueId);
+            if (!menuIssue) return null;
+          const menuActive = Boolean(menuIssue.active_run && isActiveRunStatus(menuIssue.active_run.status));
+          const canRun = menuIssue.status === 'todo' && !menuActive;
+          const left = Math.min(menu.x, Math.max(8, window.innerWidth - 200));
+          const top = Math.min(menu.y, Math.max(8, window.innerHeight - 230));
+          const runAndClose = (fn: () => void) => () => {
+            setMenu(null);
+            fn();
+          };
+          return (
+            <div
+              className="context-menu"
+              role="menu"
+              style={{ left, top }}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              <button
+                className="context-menu-item"
+                role="menuitem"
+                onClick={runAndClose(() => onOpenIssue(menuIssue.id))}
+                type="button"
+              >
+                <ArrowUpRight size={14} /> Open task
+              </button>
+              {canRun && (
+                <button
+                  className="context-menu-item"
+                  role="menuitem"
+                  onClick={runAndClose(() => onStartRun(menuIssue.id))}
+                  type="button"
+                >
+                  <Play size={14} /> Run task
+                </button>
+              )}
+              {menuActive && (
+                <button
+                  className="context-menu-item"
+                  role="menuitem"
+                  onClick={runAndClose(() => onCancelRun(menuIssue.id))}
+                  type="button"
+                >
+                  <Square size={14} /> Stop run
+                </button>
+              )}
+              <div className="context-menu-sep" />
+              {menuIssue.canceled_at ? (
+                <button
+                  className="context-menu-item"
+                  role="menuitem"
+                  onClick={runAndClose(() => onUncancelTask(menuIssue.id))}
+                  type="button"
+                >
+                  <RotateCcw size={14} /> Clear cancel mark
+                </button>
+              ) : (
+                <button
+                  className="context-menu-item"
+                  role="menuitem"
+                  onClick={runAndClose(() => onCancelTask(menuIssue.id))}
+                  type="button"
+                >
+                  <Ban size={14} /> Cancel task
+                </button>
+              )}
+              <div className="context-menu-sep" />
+              <button
+                className="context-menu-item danger"
+                role="menuitem"
+                onClick={runAndClose(() => onDelete(menuIssue))}
+                type="button"
+              >
+                <Trash2 size={14} /> Delete task
+              </button>
+            </div>
+            );
+          })(),
+          document.body,
+        )}
     </div>
   );
 }

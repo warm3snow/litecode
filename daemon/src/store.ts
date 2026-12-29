@@ -262,6 +262,7 @@ export class Store {
         priority TEXT NOT NULL DEFAULT 'medium',
         assignee_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
         auto_run INTEGER NOT NULL DEFAULT 0,
+        canceled_at INTEGER,
         base_commit TEXT,
         base_untracked TEXT,
         created_at INTEGER NOT NULL,
@@ -330,6 +331,9 @@ export class Store {
     }
     if (!issueColumns.some((column) => column.name === 'auto_run')) {
       this.db.exec('ALTER TABLE issues ADD COLUMN auto_run INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!issueColumns.some((column) => column.name === 'canceled_at')) {
+      this.db.exec('ALTER TABLE issues ADD COLUMN canceled_at INTEGER');
     }
     const projectColumns = this.db.query('PRAGMA table_info(projects)').all() as Row[];
     if (!projectColumns.some((column) => column.name === 'git_enabled')) {
@@ -892,6 +896,8 @@ export class Store {
       priority: asString(row.priority, 'medium') as IssuePriority,
       assignee_agent_id: assigneeId,
       auto_run: asNumber(row.auto_run) === 1,
+      canceled_at:
+        row.canceled_at === null || row.canceled_at === undefined ? null : asNumber(row.canceled_at),
       created_at: asNumber(row.created_at),
       updated_at: asNumber(row.updated_at),
       project: project ?? undefined,
@@ -1056,6 +1062,32 @@ export class Store {
     values.push(now(), id);
     this.db.query(`UPDATE issues SET ${sets.join(', ')} WHERE id = ?`).run(...values);
     return this.getIssue(id)!;
+  }
+
+  /** Mark a task as canceled without touching its workflow status. */
+  cancelIssue(id: string): IssueDetail {
+    const issue = this.getIssue(id);
+    if (!issue) throw new NotFoundError('Task not found');
+    if (issue.canceled_at === null) {
+      const ts = now();
+      this.db.query('UPDATE issues SET canceled_at = ?, updated_at = ? WHERE id = ?').run(ts, ts, id);
+    }
+    return this.getIssue(id)!;
+  }
+
+  /** Clear the cancel mark so the task looks normal again. */
+  uncancelIssue(id: string): IssueDetail {
+    const issue = this.getIssue(id);
+    if (!issue) throw new NotFoundError('Task not found');
+    if (issue.canceled_at !== null) {
+      this.db.query('UPDATE issues SET canceled_at = NULL, updated_at = ? WHERE id = ?').run(now(), id);
+    }
+    return this.getIssue(id)!;
+  }
+
+  /** Starting a new run implicitly resumes a canceled task. */
+  clearIssueCanceled(id: string): void {
+    this.db.query('UPDATE issues SET canceled_at = NULL WHERE id = ? AND canceled_at IS NOT NULL').run(id);
   }
 
   deleteIssue(id: string): boolean {
@@ -1337,6 +1369,11 @@ export class Store {
       .query('SELECT * FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq ASC')
       .all(runId, afterSeq) as Row[];
     return rows.map((row) => this.eventRow(row));
+  }
+
+  updateRunEventContent(eventId: number, content: string): RunEvent {
+    this.db.query('UPDATE run_events SET content = ? WHERE id = ?').run(content, eventId);
+    return this.eventRow(this.db.query('SELECT * FROM run_events WHERE id = ?').get(eventId) as Row);
   }
 
   addRunEvent(runId: string, type: string, content: string): RunEvent {

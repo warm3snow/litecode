@@ -156,6 +156,27 @@ describe('issues', () => {
     expect(updated.auto_run).toBe(false);
   });
 
+  test('marks an issue as canceled without changing its status and can clear the mark', () => {
+    const p = store.createProject({ name: 'Cancel', key: 'CNL' });
+    const issue = store.createIssue({ project_id: p.id, title: 'Not needed' });
+    expect(issue.canceled_at).toBeNull();
+
+    const canceled = store.cancelIssue(issue.id);
+    expect(canceled.canceled_at).not.toBeNull();
+    expect(canceled.status).toBe('todo');
+    expect(store.listIssues({ project_id: p.id })[0].canceled_at).toBe(canceled.canceled_at);
+
+    const edited = store.updateIssue(issue.id, { title: 'Still editable' });
+    expect(edited.title).toBe('Still editable');
+    expect(edited.canceled_at).toBe(canceled.canceled_at);
+
+    const cleared = store.uncancelIssue(issue.id);
+    expect(cleared.canceled_at).toBeNull();
+    expect(cleared.status).toBe('todo');
+    expect(() => store.cancelIssue('missing')).toThrow(/not found/i);
+    expect(() => store.uncancelIssue('missing')).toThrow(/not found/i);
+  });
+
   test('validates issue relations and fields', () => {
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
     expect(() => store.createIssue({ project_id: 'missing', title: 'x' })).toThrow(/Project not found/);

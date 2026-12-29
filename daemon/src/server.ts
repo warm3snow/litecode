@@ -706,6 +706,28 @@ export function startServer(options: ServerOptions): ServerHandle {
       }
       return json({ error: 'method not allowed' }, 405);
     }
+    match = path.match(/^\/api\/issues\/([^/]+)\/cancel-task$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        if (!store.getIssue(id)) throw new NotFoundError('Task not found');
+        cancelActiveForIssue(id);
+        const updated = store.cancelIssue(id);
+        broadcast({ type: 'issue.updated', issueId: id });
+        return json(updated);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/issues\/([^/]+)\/uncancel$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        const updated = store.uncancelIssue(id);
+        broadcast({ type: 'issue.updated', issueId: id });
+        return json(updated);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
     match = path.match(/^\/api\/issues\/([^/]+)\/accept$/);
     if (match) {
       const id = decodeURIComponent(match[1]);

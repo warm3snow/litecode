@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import {
   AlertTriangle,
+  Ban,
   Bot,
   Check,
   ChevronDown,
@@ -54,6 +55,8 @@ interface IssuePageProps {
   onAddComment: (id: string, body: string, attachmentIds?: string[]) => Promise<void>;
   onStartRun: (id: string) => Promise<void>;
   onCancelRun: (id: string) => Promise<void>;
+  onCancelTask: (id: string) => Promise<void>;
+  onUncancelTask: (id: string) => Promise<void>;
   onAccept: (id: string) => Promise<void>;
   onReject: (id: string, comment?: string, attachmentIds?: string[]) => Promise<void>;
   onUploadAttachment: (file: File) => Promise<Attachment>;
@@ -210,6 +213,8 @@ export function IssuePage({
   onAddComment,
   onStartRun,
   onCancelRun,
+  onCancelTask,
+  onUncancelTask,
   onAccept,
   onReject,
   onUploadAttachment,
@@ -300,7 +305,7 @@ export function IssuePage({
   useEffect(() => {
     const el = logRef.current;
     if (el && logOpen) el.scrollTop = el.scrollHeight;
-  }, [runEvents.length, selectedRunId, logOpen]);
+  }, [runEvents, selectedRunId, logOpen]);
 
   const selectFile = async (path: string) => {
     const request = diffRequestRef.current + 1;
@@ -496,6 +501,27 @@ export function IssuePage({
                 <Pencil size={15} />
               </button>
             )}
+            {issue.canceled_at ? (
+              <button
+                className="icon-btn small"
+                onClick={() => void act('cancel-mark', () => onUncancelTask(issue.id))}
+                disabled={busy === 'cancel-mark'}
+                title="Clear cancel mark"
+                type="button"
+              >
+                <RotateCcw size={15} />
+              </button>
+            ) : (
+              <button
+                className="icon-btn small"
+                onClick={() => void act('cancel-mark', () => onCancelTask(issue.id))}
+                disabled={busy === 'cancel-mark'}
+                title="Cancel task (keeps its status)"
+                type="button"
+              >
+                <Ban size={15} />
+              </button>
+            )}
             <button className="icon-btn small danger-hover" onClick={() => onDelete(issue)} title="Delete task" type="button">
               <Trash2 size={15} />
             </button>
@@ -532,6 +558,21 @@ export function IssuePage({
                 </div>
               ) : (
                 <h1 className="drawer-title">{issue.title}</h1>
+              )}
+
+              {issue.canceled_at && (
+                <div className="canceled-banner">
+                  <Ban size={14} />
+                  <span>Marked as canceled. Its status is unchanged — you can still edit, run, or clear this mark.</span>
+                  <button
+                    className="text-btn"
+                    onClick={() => void act('cancel-mark', () => onUncancelTask(issue.id))}
+                    disabled={busy === 'cancel-mark'}
+                    type="button"
+                  >
+                    Clear mark
+                  </button>
+                </div>
               )}
 
               <section
