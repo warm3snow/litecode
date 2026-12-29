@@ -1,6 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import type { EventBus } from './bus';
-import { collectFileDiff, collectProjectChanges } from './git';
+import { collectFileDiff, collectProjectChanges, collectTaskChanges, collectTaskFileDiff } from './git';
 import { detectAllProviders, getProviderMeta, installProvider, refreshProviderLogin } from './providers';
 import { discoverLocalSkills, readLocalSkillBundle } from './skills';
 import type { Runner, RunnerEvent } from './runner';
@@ -473,6 +473,49 @@ export function startServer(options: ServerOptions): ServerHandle {
     }
 
     /* ---------- issues ---------- */
+    match = path.match(/^\/api\/issues\/([^/]+)\/changes$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const issue = store.getIssue(id);
+        if (!issue) throw new NotFoundError('Task not found');
+        const baseline = store.getIssueGitBaseline(id);
+        const firstRunAt = issue.runs.length
+          ? Math.min(...issue.runs.map((run) => run.created_at))
+          : issue.created_at;
+        return json(
+          await collectTaskChanges(issue.project.repo_path, {
+            baseCommit: baseline?.captured ? baseline.baseCommit ?? '' : null,
+            baseUntracked: baseline?.captured ? baseline.untracked : null,
+            startedAt: firstRunAt,
+          }),
+        );
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/issues\/([^/]+)\/changes\/file$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const issue = store.getIssue(id);
+        if (!issue) throw new NotFoundError('Task not found');
+        const filePath = url.searchParams.get('path') ?? '';
+        if (!filePath.trim()) throw new ValidationError('Missing file path');
+        const baseline = store.getIssueGitBaseline(id);
+        const firstRunAt = issue.runs.length
+          ? Math.min(...issue.runs.map((run) => run.created_at))
+          : issue.created_at;
+        return json(
+          await collectTaskFileDiff(issue.project.repo_path, filePath, {
+            baseCommit: baseline?.captured ? baseline.baseCommit ?? '' : null,
+            baseUntracked: baseline?.captured ? baseline.untracked : null,
+            startedAt: firstRunAt,
+          }),
+        );
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+
     if (path === '/api/issues') {
       if (method === 'GET') {
         return json(

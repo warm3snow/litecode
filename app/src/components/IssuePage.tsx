@@ -56,8 +56,8 @@ interface IssuePageProps {
   onReject: (id: string, comment?: string, attachmentIds?: string[]) => Promise<void>;
   onUploadAttachment: (file: File) => Promise<Attachment>;
   attachmentUrl: (id: string) => string;
-  onLoadChanges: (projectId: string) => Promise<ProjectChanges>;
-  onLoadFileDiff: (projectId: string, path: string) => Promise<GitFileDiff>;
+  onLoadChanges: (issueId: string) => Promise<ProjectChanges>;
+  onLoadFileDiff: (issueId: string, path: string) => Promise<GitFileDiff>;
   onOpenPath: (path: string) => void;
   onSelectRun: (runId: string) => void;
 }
@@ -294,7 +294,7 @@ export function IssuePage({
     setFileDiffError('');
     setFileDiff(null);
     try {
-      const result = await onLoadFileDiff(issue.project_id, path);
+      const result = await onLoadFileDiff(issue.id, path);
       if (diffRequestRef.current === request) setFileDiff(result);
     } catch (err) {
       if (diffRequestRef.current === request) {
@@ -309,7 +309,7 @@ export function IssuePage({
     setChangesLoading(true);
     setChangesError('');
     try {
-      const result = await onLoadChanges(issue.project_id);
+      const result = await onLoadChanges(issue.id);
       setChanges(result);
       if (selectedFile) {
         if (result.files.some((file) => file.path === selectedFile)) {
@@ -350,7 +350,7 @@ export function IssuePage({
     let cancelled = false;
     setChangesLoading(true);
     setChangesError('');
-    onLoadChanges(issue.project_id)
+    onLoadChanges(issue.id)
       .then((result) => {
         if (!cancelled) setChanges(result);
       })
@@ -681,7 +681,7 @@ export function IssuePage({
                 ) : !changes || !changes.available ? (
                   <div className="muted-note changes-empty">{changes?.message ?? 'Unable to read Git changes for this project.'}</div>
                 ) : changes.files.length === 0 ? (
-                  <div className="muted-note">The working directory is clean; no uncommitted changes.</div>
+                  <div className="muted-note">No files were changed by this task.</div>
                 ) : (
                   <div className="changes-summary">
                     <div className="changes-summary-main">
@@ -1024,7 +1024,7 @@ export function IssuePage({
             <header className="changes-panel-head">
               <div className="changes-panel-title">
                 <FileDiff size={15} />
-                <span>Changes</span>
+                <span title="All files changed by this task, including committed changes">Changes</span>
                 {changes?.available && <span className="changes-count">{changes.files.length} file{changes.files.length === 1 ? '' : 's'}</span>}
                 {changes?.branch && <span className="mono-chip">{changes.branch}</span>}
               </div>
@@ -1058,7 +1058,7 @@ export function IssuePage({
                 ) : !changes || !changes.available ? (
                   <div className="muted-note changes-empty">{changes?.message ?? 'Unable to read Git changes for this project.'}</div>
                 ) : changes.files.length === 0 ? (
-                  <div className="muted-note">The working directory is clean; no uncommitted changes.</div>
+                  <div className="muted-note">No files were changed by this task.</div>
                 ) : (
                   fileTree && (
                     <FileTree

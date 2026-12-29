@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { augmentedEnv } from './bin-path';
+import { snapshotGitBaseline } from './git';
 import { buildInvocation, buildIssuePrompt, parserFor, type Invocation } from './providers';
 import { runAcpTurn } from './providers/acp';
 import { buildControlResponseLine, describeTool, parseControlRequestLine } from './providers/parse';
@@ -108,6 +109,14 @@ export class Runner {
     const agent = agentId ? this.store.getAgent(agentId) : issue.assignee;
     if (!agent) throw new ValidationError('Assign an Agent to the task first');
     const cwd = this.resolveCwd(issue.project.id, issue.project.repo_path);
+    if (issue.project.repo_path.trim()) {
+      try {
+        const baseline = await snapshotGitBaseline(issue.project.repo_path);
+        if (baseline) this.store.setIssueGitBaseline(issue.id, baseline.baseCommit, baseline.untracked);
+      } catch {
+        /* task change tracking is best effort */
+      }
+    }
     const boundSkills = agent.skills
       .map((item) => this.store.getSkill(item.id))
       .filter((skill): skill is SkillDetail => Boolean(skill));

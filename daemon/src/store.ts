@@ -256,6 +256,8 @@ export class Store {
         status TEXT NOT NULL DEFAULT 'backlog',
         priority TEXT NOT NULL DEFAULT 'medium',
         assignee_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
+        base_commit TEXT,
+        base_untracked TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         UNIQUE(project_id, number)
@@ -313,6 +315,13 @@ export class Store {
       CREATE INDEX IF NOT EXISTS idx_runs_issue ON runs(issue_id);
       CREATE INDEX IF NOT EXISTS idx_run_events_run ON run_events(run_id, seq);
     `);
+    const issueColumns = this.db.query('PRAGMA table_info(issues)').all() as Row[];
+    if (!issueColumns.some((column) => column.name === 'base_commit')) {
+      this.db.exec('ALTER TABLE issues ADD COLUMN base_commit TEXT');
+    }
+    if (!issueColumns.some((column) => column.name === 'base_untracked')) {
+      this.db.exec('ALTER TABLE issues ADD COLUMN base_untracked TEXT');
+    }
   }
 
   /* ---------------- projects ---------------- */
@@ -889,6 +898,34 @@ export class Store {
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = this.db.query(`${ISSUE_SELECT} ${clause} ORDER BY i.updated_at DESC, i.rowid DESC`).all(...params) as Row[];
     return rows.map((row) => this.hydrateIssue(row));
+  }
+
+  getIssueGitBaseline(id: string): { captured: boolean; baseCommit: string | null; untracked: string[] } | null {
+    const row = this.db
+      .query('SELECT base_commit, base_untracked FROM issues WHERE id = ?')
+      .get(id) as Row | null;
+    if (!row) return null;
+    const captured = row.base_commit !== null && row.base_commit !== undefined;
+    let untracked: string[] = [];
+    if (typeof row.base_untracked === 'string' && row.base_untracked.trim()) {
+      try {
+        const parsed = JSON.parse(row.base_untracked);
+        if (Array.isArray(parsed)) untracked = parsed.filter((item): item is string => typeof item === 'string');
+      } catch {
+        untracked = [];
+      }
+    }
+    return {
+      captured,
+      baseCommit: typeof row.base_commit === 'string' ? row.base_commit : null,
+      untracked,
+    };
+  }
+
+  setIssueGitBaseline(id: string, baseCommit: string, untracked: string[]): void {
+    this.db
+      .query('UPDATE issues SET base_commit = ?, base_untracked = ? WHERE id = ? AND base_commit IS NULL')
+      .run(baseCommit, JSON.stringify(untracked), id);
   }
 
   getIssue(id: string): IssueDetail | null {

@@ -55,7 +55,7 @@ Litecode keeps three things:
 - Live streaming logs while an Agent runs (tool calls, tool results, thinking, output, stderr)
 - On success, the Agent output is posted as a comment and the task moves to To Review; failure, cancellation, or timeout returns it to To Do
 - To Review is a general-purpose deliverable review step (not just code review): accept → Done, request changes → To Do, and view repository changes in a dedicated side panel
-- For projects bound to a Git repository, the task page includes a Changes panel: a directory tree of changed files, loading and rendering only the selected file's colored unified diff on click (including untracked text files); clear messages appear for non-Git or unbound directories
+- For projects bound to a Git repository, the task page includes a Changes panel: a directory tree of all files changed by that task (including changes the Agent committed during the run as well as uncommitted files), loading and rendering only the selected file's colored unified diff on click (including untracked text files); clear messages appear for non-Git or unbound directories
 - Screenshot support in comments: paste images directly (PNG / JPG / GIF / WebP / BMP, up to 10 MB each), stored with the comment, shown as thumbnails, and clickable for a lightbox preview
 - Request Changes, Reopen, and Start Agent automatically submit unsent comment text and screenshots; run prompts include the latest 20 comments and local screenshot paths so the Agent sees the newest feedback
 - Done tasks can be reopened; To Review tasks cannot start another run until accepted or sent back, avoiding state loops
@@ -223,7 +223,8 @@ All `/api/*` requests require `X-Litecode-Token` or `Authorization: Bearer <toke
 
 - `GET /api/bootstrap`
 - `GET|POST /api/projects`, `PATCH|DELETE /api/projects/:id`
-- `GET /api/projects/:id/changes` (changed file list), `GET /api/projects/:id/changes/file?path=...` (single-file diff)
+- `GET /api/issues/:id/changes` (all files changed by the task, including committed changes), `GET /api/issues/:id/changes/file?path=...` (single-file task diff)
+- `GET /api/projects/:id/changes` (working-tree changed file list), `GET /api/projects/:id/changes/file?path=...` (single-file working-tree diff)
 - `GET|POST /api/agents`, `PATCH|DELETE /api/agents/:id` (supports `skill_ids` to bind Skills)
 - `GET|POST /api/skills`, `GET|PATCH|DELETE /api/skills/:id`, `GET /api/skills/local` (discover shared Skills), `POST /api/skills/import`
 - `GET|POST /api/issues`, `GET|PATCH|DELETE /api/issues/:id`

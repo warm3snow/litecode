@@ -536,16 +536,16 @@ export default function App() {
     return clientRef.current?.attachmentUrl(id) ?? '';
   }, []);
 
-  const handleLoadChanges = useCallback(async (projectId: string): Promise<ProjectChanges> => {
+  const handleLoadChanges = useCallback(async (issueId: string): Promise<ProjectChanges> => {
     const client = clientRef.current;
     if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
-    return client.getProjectChanges(projectId);
+    return client.getIssueChanges(issueId);
   }, []);
 
-  const handleLoadFileDiff = useCallback(async (projectId: string, path: string): Promise<GitFileDiff> => {
+  const handleLoadFileDiff = useCallback(async (issueId: string, path: string): Promise<GitFileDiff> => {
     const client = clientRef.current;
     if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
-    return client.getProjectFileDiff(projectId, path);
+    return client.getIssueFileDiff(issueId, path);
   }, []);
 
   const handleStartRun = async (id: string) => {

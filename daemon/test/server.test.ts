@@ -517,6 +517,39 @@ describe('server runs and websocket events', () => {
     expect(missing.status).toBe(404);
   });
 
+  test('returns task-scoped git changes including committed files', async () => {
+    const repo = join(tmp, 'task-git');
+    mkdirSync(repo, { recursive: true });
+    const runGit = async (args: string[]) => {
+      const proc = Bun.spawn({ cmd: ['git', '-C', repo, ...args], stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
+      const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+      if (code !== 0) throw new Error(stderr);
+    };
+    await runGit(['init']);
+    await runGit(['config', 'user.email', 'test@example.com']);
+    await runGit(['config', 'user.name', 'Test']);
+    writeFileSync(join(repo, 'base.txt'), 'base\n');
+    await runGit(['add', 'base.txt']);
+    await runGit(['commit', '-m', 'init']);
+    const head = Bun.spawnSync({ cmd: ['git', '-C', repo, 'rev-parse', 'HEAD'], stdout: 'pipe' });
+    const baseCommit = head.stdout.toString().trim();
+
+    const project = (await post('/api/projects', { name: 'Repo', key: 'REPO', repo_path: repo })).data;
+    const issue = (await post('/api/issues', { project_id: project.id, title: 'Change files' })).data;
+    store.setIssueGitBaseline(issue.id, baseCommit, []);
+    mkdirSync(join(repo, 'drafts'), { recursive: true });
+    writeFileSync(join(repo, 'drafts', 'post.md'), 'hello\n');
+    await runGit(['add', '-A']);
+    await runGit(['commit', '-m', 'task']);
+
+    const changes = await api(`/api/issues/${issue.id}/changes`);
+    expect(changes.status).toBe(200);
+    expect(changes.data.files.map((file: any) => file.path)).toEqual(['drafts/post.md']);
+    const diff = await api(`/api/issues/${issue.id}/changes/file?path=${encodeURIComponent('drafts/post.md')}`);
+    expect(diff.status).toBe(200);
+    expect(diff.data.diff).toContain('+hello');
+  });
+
   test('returns git changes for projects bound to a repository', async () => {
     const repo = join(tmp, 'repo');
     mkdirSync(repo, { recursive: true });

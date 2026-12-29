@@ -309,6 +309,16 @@ export class DaemonClient {
     );
   }
 
+  getIssueChanges(issueId: string): Promise<ProjectChanges> {
+    return this.request<ProjectChanges>(`/api/issues/${encodeURIComponent(issueId)}/changes`);
+  }
+
+  getIssueFileDiff(issueId: string, path: string): Promise<GitFileDiff> {
+    return this.request<GitFileDiff>(
+      `/api/issues/${encodeURIComponent(issueId)}/changes/file?path=${encodeURIComponent(path)}`,
+    );
+  }
+
   addComment(issueId: string, body: string, attachmentIds: string[] = []): Promise<Comment> {
     return this.request<Comment>(`/api/issues/${encodeURIComponent(issueId)}/comments`, {
       method: 'POST',

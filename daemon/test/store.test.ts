@@ -372,3 +372,18 @@ describe('runs and recovery', () => {
     expect(() => store.updateRun(run.id, { status: 'running' })).toThrow(/Run status/);
   });
 });
+
+
+describe('task git baselines', () => {
+  test('stores a baseline once per issue', () => {
+    const project = store.createProject({ name: 'Repo', key: 'REPO' });
+    const issue = store.createIssue({ project_id: project.id, title: 'Track changes' });
+    expect(store.getIssueGitBaseline(issue.id)?.captured).toBe(false);
+    store.setIssueGitBaseline(issue.id, 'abc123', ['leftover.txt']);
+    store.setIssueGitBaseline(issue.id, 'later', []);
+    const baseline = store.getIssueGitBaseline(issue.id)!;
+    expect(baseline.captured).toBe(true);
+    expect(baseline.baseCommit).toBe('abc123');
+    expect(baseline.untracked).toEqual(['leftover.txt']);
+  });
+});

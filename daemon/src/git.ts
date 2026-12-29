@@ -27,8 +27,18 @@ export interface ProjectChanges {
   root?: string;
   branch?: string | null;
   has_head?: boolean;
+  base_commit?: string | null;
   files: GitChangeFile[];
   generated_at: number;
+}
+
+export interface TaskChangesOptions {
+  /** Captured baseline commit. null/undefined means legacy task without a stored snapshot. */
+  baseCommit?: string | null;
+  /** Files that were already untracked before the task started (when captured). */
+  baseUntracked?: string[] | null;
+  /** Used as a fallback boundary for legacy tasks without a stored snapshot. */
+  startedAt?: number | null;
 }
 
 const MAX_FILE_DIFF_CHARS = 80_000;
@@ -167,6 +177,190 @@ export async function collectProjectChanges(repoPath: string): Promise<ProjectCh
     has_head: hasHead,
     files: parseStatus(statusRes.stdout),
     generated_at: Date.now(),
+  };
+}
+
+interface ResolvedTaskBase {
+  base: string | null;
+  baseUntracked: Set<string> | null;
+  startedAt: number | null;
+}
+
+async function resolveTaskBase(root: string, hasHead: boolean, options: TaskChangesOptions): Promise<ResolvedTaskBase> {
+  const startedAt = options.startedAt ?? null;
+  if (options.baseCommit !== null && options.baseCommit !== undefined) {
+    return {
+      base: options.baseCommit || null,
+      baseUntracked: new Set(options.baseUntracked ?? []),
+      startedAt,
+    };
+  }
+  if (hasHead && startedAt) {
+    const before = Math.floor(startedAt / 1000);
+    const res = await runGit(root, ['rev-list', '-1', `--before=${before}`, 'HEAD']);
+    const base = res.ok ? res.stdout.trim() : '';
+    if (base) return { base, baseUntracked: null, startedAt };
+  }
+  return { base: null, baseUntracked: options.baseUntracked ? new Set(options.baseUntracked) : null, startedAt };
+}
+
+function parseNameStatus(output: string): GitChangeFile[] {
+  const files: GitChangeFile[] = [];
+  for (const raw of output.split('\n')) {
+    if (!raw.trim()) continue;
+    const parts = raw.split('\t');
+    if (parts.length < 2) continue;
+    const statusCode = parts[0].trim();
+    const status = statusCode[0] || 'M';
+    const filePath = parts.length >= 3 ? parts[2] : parts[1];
+    if (!filePath) continue;
+    files.push({
+      path: filePath,
+      status,
+      index_status: status,
+      worktree_status: '',
+      staged: status !== 'D',
+      unstaged: false,
+      untracked: false,
+    });
+  }
+  return files;
+}
+
+function shouldIncludeUntracked(
+  root: string,
+  file: GitChangeFile,
+  base: ResolvedTaskBase,
+): boolean {
+  if (base.baseUntracked) return !base.baseUntracked.has(file.path);
+  if (base.startedAt) {
+    try {
+      const stat = statSync(resolve(root, file.path));
+      return stat.mtimeMs >= base.startedAt - 1000;
+    } catch {
+      return true;
+    }
+  }
+  return true;
+}
+
+async function collectTaskEntries(
+  root: string,
+  hasHead: boolean,
+  options: TaskChangesOptions,
+): Promise<{ files: GitChangeFile[]; base: ResolvedTaskBase } | { error: string }> {
+  const base = await resolveTaskBase(root, hasHead, options);
+  const statusRes = await runGit(root, ['status', '--porcelain=v1', '--untracked-files=all']);
+  if (!statusRes.ok) return { error: statusRes.stderr.trim() || 'Failed to read Git status.' };
+  const statusEntries = parseStatus(statusRes.stdout);
+  const untracked = statusEntries.filter(
+    (entry) => entry.untracked && shouldIncludeUntracked(root, entry, base),
+  );
+
+  if (base.base) {
+    const diffRes = await runGit(root, ['diff', '--name-status', '-M', base.base]);
+    if (!diffRes.ok) return { error: diffRes.stderr.trim() || 'Failed to read task changes.' };
+    const tracked = parseNameStatus(diffRes.stdout);
+    const seen = new Set(tracked.map((file) => file.path));
+    for (const file of untracked) {
+      if (!seen.has(file.path)) tracked.push(file);
+    }
+    return { files: tracked, base };
+  }
+
+  const files = statusEntries.filter((entry) => {
+    if (!entry.untracked) return true;
+    return shouldIncludeUntracked(root, entry, base);
+  });
+  return { files, base };
+}
+
+export async function snapshotGitBaseline(repoPath: string): Promise<{ baseCommit: string; untracked: string[] } | null> {
+  const opened = await openRepo(repoPath);
+  if (!opened.ok) return null;
+  const { root } = opened.repo;
+  const headRes = await runGit(root, ['rev-parse', '--verify', 'HEAD']);
+  const baseCommit = headRes.ok ? headRes.stdout.trim() : '';
+  const statusRes = await runGit(root, ['status', '--porcelain=v1', '--untracked-files=all']);
+  const untracked = statusRes.ok
+    ? parseStatus(statusRes.stdout)
+        .filter((entry) => entry.untracked)
+        .map((entry) => entry.path)
+    : [];
+  return { baseCommit, untracked };
+}
+
+export async function collectTaskChanges(
+  repoPath: string,
+  options: TaskChangesOptions = {},
+): Promise<ProjectChanges> {
+  const opened = await openRepo(repoPath);
+  if (!opened.ok) return opened.error;
+  const { root, branch, hasHead } = opened.repo;
+  const result = await collectTaskEntries(root, hasHead, options);
+  if ('error' in result) {
+    return {
+      available: false,
+      reason: 'git_error',
+      message: result.error,
+      root,
+      branch,
+      has_head: hasHead,
+      files: [],
+      generated_at: Date.now(),
+    };
+  }
+  return {
+    available: true,
+    root,
+    branch,
+    has_head: hasHead,
+    base_commit: result.base.base,
+    files: result.files,
+    generated_at: Date.now(),
+  };
+}
+
+export async function collectTaskFileDiff(
+  repoPath: string,
+  filePath: string,
+  options: TaskChangesOptions = {},
+): Promise<GitFileDiff> {
+  const path = filePath.trim();
+  const base: GitFileDiff = { path, available: false, diff: '', truncated: false, binary: false };
+  if (!path) return { ...base, message: 'Missing file path.' };
+
+  const opened = await openRepo(repoPath);
+  if (!opened.ok) return { ...base, message: opened.error.message };
+
+  const { root, hasHead } = opened.repo;
+  const result = await collectTaskEntries(root, hasHead, options);
+  if ('error' in result) return { ...base, message: result.error };
+  const entry = result.files.find((file) => file.path === path);
+  if (!entry) return { ...base, message: 'This file has no changes for this task.' };
+  if (entry.untracked) return untrackedFileDiff(root, entry.path);
+
+  const baseRef = result.base.base;
+  const args = baseRef
+    ? ['diff', baseRef, '--no-color', '--no-ext-diff', '--unified=3', '--', entry.path]
+    : hasHead
+      ? ['diff', 'HEAD', '--no-color', '--no-ext-diff', '--unified=3', '--', entry.path]
+      : ['diff', '--cached', '--no-color', '--no-ext-diff', '--unified=3', '--', entry.path];
+  const diffRes = await runGit(root, args);
+  if (!diffRes.ok) {
+    return { ...base, available: true, message: diffRes.stderr.trim() || 'Failed to read file changes.' };
+  }
+  const raw = diffRes.stdout;
+  const binary = /^Binary files .* differ$/m.test(raw) || raw.startsWith('GIT binary patch');
+  if (binary) return { ...base, available: true, binary: true, message: 'Binary file; no text diff to display.' };
+  if (!raw.trim()) return { ...base, available: true, message: 'No text diff to display.' };
+  const truncated = raw.length > MAX_FILE_DIFF_CHARS;
+  return {
+    path: entry.path,
+    available: true,
+    diff: truncated ? raw.slice(0, MAX_FILE_DIFF_CHARS) : raw,
+    truncated,
+    binary: false,
   };
 }
 

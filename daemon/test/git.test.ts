@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collectFileDiff, collectProjectChanges } from '../src/git';
+import { collectFileDiff, collectProjectChanges, collectTaskChanges, collectTaskFileDiff, snapshotGitBaseline } from '../src/git';
 
 const tempDirs: string[] = [];
 
@@ -95,5 +95,68 @@ describe('collectProjectChanges', () => {
     expect(stagedDiff.diff).toContain('+stage me');
     const looseDiff = await collectFileDiff(dir, 'loose.txt');
     expect(looseDiff.diff).toContain('+loose');
+  });
+});
+
+
+describe('task changes', () => {
+  test('includes committed files and excludes pre-existing untracked files', async () => {
+    const dir = makeTempDir();
+    await initRepo(dir);
+    writeFileSync(join(dir, 'base.txt'), 'base\n');
+    await git(dir, ['add', 'base.txt']);
+    await git(dir, ['commit', '-m', 'init']);
+
+    writeFileSync(join(dir, 'old-leftover.md'), 'already here\n');
+    const baseline = await snapshotGitBaseline(dir);
+    expect(baseline).toBeTruthy();
+    expect(baseline!.untracked).toContain('old-leftover.md');
+
+    mkdirSync(join(dir, 'drafts'), { recursive: true });
+    mkdirSync(join(dir, 'artifacts', 'tool'), { recursive: true });
+    writeFileSync(join(dir, 'drafts', 'article.md'), '# Draft\n');
+    writeFileSync(join(dir, 'artifacts', 'tool', 'README.md'), '# Toolkit\n');
+    writeFileSync(join(dir, 'base.txt'), 'changed\n');
+    await git(dir, ['add', 'drafts/article.md', 'artifacts/tool/README.md', 'base.txt']);
+    await git(dir, ['commit', '-m', 'task commit']);
+
+    writeFileSync(join(dir, 'notes.txt'), 'uncommitted note\n');
+
+    const changes = await collectTaskChanges(dir, {
+      baseCommit: baseline!.baseCommit,
+      baseUntracked: baseline!.untracked,
+    });
+    expect(changes.available).toBe(true);
+    const paths = changes.files.map((file) => file.path).sort();
+    expect(paths).toEqual(['artifacts/tool/README.md', 'base.txt', 'drafts/article.md', 'notes.txt']);
+    expect(changes.files.find((file) => file.path === 'drafts/article.md')?.status).toBe('A');
+    expect(changes.files.find((file) => file.path === 'base.txt')?.status).toBe('M');
+    expect(changes.files.find((file) => file.path === 'notes.txt')?.untracked).toBe(true);
+
+    const committedDiff = await collectTaskFileDiff(dir, 'drafts/article.md', {
+      baseCommit: baseline!.baseCommit,
+      baseUntracked: baseline!.untracked,
+    });
+    expect(committedDiff.available).toBe(true);
+    expect(committedDiff.diff).toContain('+# Draft');
+  });
+
+  test('legacy tasks fall back to commits after the task start time', async () => {
+    const dir = makeTempDir();
+    await initRepo(dir);
+    writeFileSync(join(dir, 'first.txt'), 'first\n');
+    await git(dir, ['add', 'first.txt']);
+    await git(dir, ['commit', '-m', 'existing']);
+
+    const startedAt = Date.now();
+    await Bun.sleep(1100);
+    writeFileSync(join(dir, 'later.txt'), 'later\n');
+    await git(dir, ['add', 'later.txt']);
+    await git(dir, ['commit', '-m', 'after task start']);
+
+    const changes = await collectTaskChanges(dir, { startedAt });
+    expect(changes.available).toBe(true);
+    expect(changes.files.some((file) => file.path === 'later.txt')).toBe(true);
+    expect(changes.files.some((file) => file.path === 'first.txt')).toBe(false);
   });
 });
