@@ -2,7 +2,6 @@ import { useState, type DragEvent } from 'react';
 import {
   Circle,
   CircleCheck,
-  CircleDashed,
   CircleDot,
   FolderKanban,
   FolderOpen,
@@ -11,7 +10,6 @@ import {
 } from 'lucide-react';
 import { ISSUE_STATUS_META, ISSUE_STATUS_ORDER, canCreateIssueInStatus, manualIssueTargets } from '../lib/format';
 import type { Issue, IssueStatus, Project } from '../lib/types';
-import type { IssueCreateStatus } from '../lib/format';
 import { initials, isActiveRunStatus, PRIORITY_META, timeAgo } from '../lib/format';
 
 interface BoardProps {
@@ -19,13 +17,12 @@ interface BoardProps {
   issues: Issue[];
   selectedProjectId: string | null;
   onOpenIssue: (id: string) => void;
-  onNewIssue: (status?: IssueCreateStatus) => void;
+  onNewIssue: () => void;
   onMoveIssue: (id: string, status: IssueStatus) => void;
   onOpenPath: (path: string) => void;
 }
 
 const COLUMN_META: Record<IssueStatus, { color: string; icon: typeof Circle }> = {
-  backlog: { color: '#9a9aa1', icon: CircleDashed },
   todo: { color: '#9a9aa1', icon: Circle },
   in_progress: { color: '#e5a000', icon: CircleDot },
   in_review: { color: '#2f9e66', icon: CircleDot },
@@ -55,9 +52,9 @@ export function Board({
       acc[status] = visible.filter((issue) => issue.status === status).length;
       return acc;
     },
-    { backlog: 0, todo: 0, in_progress: 0, in_review: 0, done: 0 },
+    { todo: 0, in_progress: 0, in_review: 0, done: 0 },
   );
-  const openCount = counts.backlog + counts.todo + counts.in_progress + counts.in_review;
+  const openCount = counts.todo + counts.in_progress + counts.in_review;
 
   const handleDrop = (status: IssueStatus, event: DragEvent) => {
     event.preventDefault();
@@ -110,7 +107,7 @@ export function Board({
               <span className="stat-label">Done</span>
             </div>
           </div>
-          <button className="btn primary" onClick={() => onNewIssue('todo')} type="button">
+          <button className="btn primary" onClick={() => onNewIssue()} type="button">
             <Plus size={16} /> New Task
           </button>
         </div>
@@ -148,7 +145,7 @@ export function Board({
                     {canCreate && (
                       <button
                         className="mini-btn column-add"
-                        onClick={() => onNewIssue(status as IssueCreateStatus)}
+                        onClick={() => onNewIssue()}
                         title={`New task in ${meta.label}`}
                         type="button"
                       >
@@ -225,9 +222,9 @@ export function Board({
                   })}
 
                   {columnIssues.length === 0 && canCreate && (
-                    <button className="column-empty" onClick={() => onNewIssue(status as IssueCreateStatus)} type="button">
+                    <button className="column-empty" onClick={() => onNewIssue()} type="button">
                       <span className="empty-plus">+</span>
-                      <span>{status === 'backlog' ? 'Capture an idea' : 'Add a task'}</span>
+                      <span>Add a task</span>
                     </button>
                   )}
                 </div>

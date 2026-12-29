@@ -151,6 +151,16 @@ async function openRepo(repoPath: string): Promise<{ ok: true; repo: RepoContext
   return { ok: true, repo: { root, branch, hasHead: headRes.ok } };
 }
 
+export async function resolveWorkspaceRoot(dir: string): Promise<string> {
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return dir;
+  const inside = await runGit(dir, ['rev-parse', '--is-inside-work-tree']);
+  if (inside.ok && inside.stdout.trim() === 'true') {
+    const rootRes = await runGit(dir, ['rev-parse', '--show-toplevel']);
+    if (rootRes.ok && rootRes.stdout.trim()) return rootRes.stdout.trim();
+  }
+  return dir;
+}
+
 export async function ensureGitRepo(dir: string): Promise<{ ok: boolean; initialized: boolean; message?: string }> {
   if (!existsSync(dir) || !statSync(dir).isDirectory()) {
     return { ok: false, initialized: false, message: 'Workspace directory does not exist.' };

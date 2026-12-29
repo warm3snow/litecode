@@ -9,18 +9,15 @@ import {
 } from '../src/state-machine';
 
 describe('issue state machine', () => {
-  test('allows only backlog/todo as initial status', () => {
-    expect(() => assertInitialIssueStatus('backlog')).not.toThrow();
+  test('allows only todo as initial status', () => {
     expect(() => assertInitialIssueStatus('todo')).not.toThrow();
-    expect(() => assertInitialIssueStatus('in_progress')).toThrow(/Backlog/);
-    expect(() => assertInitialIssueStatus('in_review')).toThrow(/Backlog/);
-    expect(() => assertInitialIssueStatus('done')).toThrow(/Backlog/);
+    expect(() => assertInitialIssueStatus('in_progress')).toThrow(/To Do/);
+    expect(() => assertInitialIssueStatus('in_review')).toThrow(/To Do/);
+    expect(() => assertInitialIssueStatus('done')).toThrow(/To Do/);
   });
 
   test('manual transitions follow the table', () => {
     expect(MANUAL_ISSUE_TRANSITIONS.in_review).toEqual(['done', 'todo']);
-    expect(() => assertIssueTransition('backlog', 'todo', 'manual')).not.toThrow();
-    expect(() => assertIssueTransition('todo', 'backlog', 'manual')).not.toThrow();
     expect(() => assertIssueTransition('in_review', 'done', 'manual')).not.toThrow();
     expect(() => assertIssueTransition('in_review', 'todo', 'manual')).not.toThrow();
     expect(() => assertIssueTransition('done', 'todo', 'manual')).not.toThrow();
@@ -33,7 +30,6 @@ describe('issue state machine', () => {
 
   test('run and recovery transitions follow the table', () => {
     expect(() => assertIssueTransition('todo', 'in_progress', 'run')).not.toThrow();
-    expect(() => assertIssueTransition('backlog', 'in_progress', 'run')).not.toThrow();
     expect(() => assertIssueTransition('in_progress', 'in_review', 'run')).not.toThrow();
     expect(() => assertIssueTransition('in_progress', 'todo', 'run')).not.toThrow();
     expect(() => assertIssueTransition('in_review', 'in_progress', 'run')).toThrow();
@@ -42,7 +38,6 @@ describe('issue state machine', () => {
   });
 
   test('only ready statuses can start a new run', () => {
-    expect(canStartRun('backlog')).toBe(true);
     expect(canStartRun('todo')).toBe(true);
     expect(canStartRun('in_review')).toBe(false);
     expect(canStartRun('done')).toBe(false);

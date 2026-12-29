@@ -1,5 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import type { EventBus } from './bus';
+import { listWorkspaceDirectory, readWorkspaceFile, resolveWorkspaceFile, searchWorkspaceFiles } from './files';
 import { collectFileDiff, collectProjectChanges, collectTaskChanges, collectTaskFileDiff } from './git';
 import { detectAllProviders, getProviderMeta, installProvider, refreshProviderLogin } from './providers';
 import { discoverLocalSkills, readLocalSkillBundle } from './skills';
@@ -519,6 +520,65 @@ export function startServer(options: ServerOptions): ServerHandle {
       }
       return json({ error: 'method not allowed' }, 405);
     }
+    match = path.match(/^\/api\/issues\/([^/]+)\/files\/raw$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const issue = store.getIssue(id);
+        if (!issue) throw new NotFoundError('Task not found');
+        const filePath = url.searchParams.get('path') ?? '';
+        if (!filePath.trim()) throw new ValidationError('Missing file path');
+        const workspaceDir = await runner.prepareWorkspace(issue.project.id, issue.project.repo_path, issue.project.git_enabled);
+        const resolved = await resolveWorkspaceFile(workspaceDir, filePath);
+        if (!resolved.ok) return json({ error: resolved.message }, resolved.status);
+        return new Response(Bun.file(resolved.abs), {
+          headers: {
+            ...corsHeaders(),
+            'Content-Type': resolved.mime,
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/issues\/([^/]+)\/files\/search$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const issue = store.getIssue(id);
+        if (!issue) throw new NotFoundError('Task not found');
+        const query = url.searchParams.get('q') ?? '';
+        const workspaceDir = await runner.prepareWorkspace(issue.project.id, issue.project.repo_path, issue.project.git_enabled);
+        return json(await searchWorkspaceFiles(workspaceDir, query));
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/issues\/([^/]+)\/files\/content$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const issue = store.getIssue(id);
+        if (!issue) throw new NotFoundError('Task not found');
+        const filePath = url.searchParams.get('path') ?? '';
+        if (!filePath.trim()) throw new ValidationError('Missing file path');
+        const workspaceDir = await runner.prepareWorkspace(issue.project.id, issue.project.repo_path, issue.project.git_enabled);
+        return json(await readWorkspaceFile(workspaceDir, filePath));
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/issues\/([^/]+)\/files$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const issue = store.getIssue(id);
+        if (!issue) throw new NotFoundError('Task not found');
+        const dirPath = url.searchParams.get('path') ?? '';
+        const workspaceDir = await runner.prepareWorkspace(issue.project.id, issue.project.repo_path, issue.project.git_enabled);
+        return json(await listWorkspaceDirectory(workspaceDir, dirPath));
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
 
     if (path === '/api/issues') {
       if (method === 'GET') {
@@ -537,7 +597,7 @@ export function startServer(options: ServerOptions): ServerHandle {
         const autoStart = optionalBoolean(body, 'auto_start') ?? false;
         const autoRun = optionalBoolean(body, 'auto_run') ?? false;
         if (autoStart) {
-          if ((status ?? 'backlog') !== 'todo') {
+          if ((status ?? 'todo') !== 'todo') {
             throw new ValidationError('Only tasks in To Do can start running immediately after creation');
           }
           if (!assignee) {
@@ -553,7 +613,7 @@ export function startServer(options: ServerOptions): ServerHandle {
           assignee_agent_id: assignee,
           auto_run: autoRun,
         });
-        if (autoStart || (autoRun && (status ?? 'backlog') === 'todo' && Boolean(assignee))) {
+        if (autoStart || (autoRun && (status ?? 'todo') === 'todo' && Boolean(assignee))) {
           await maybeAutoStart(issue.id);
         }
         broadcast({ type: 'issue.updated', issueId: issue.id });
@@ -718,9 +778,11 @@ export function startServer(options: ServerOptions): ServerHandle {
       }
 
       if (!url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
-      const isAttachmentRead = req.method === 'GET' && /^\/api\/attachments\/[^/]+$/.test(url.pathname);
+      const isQueryTokenRead =
+        req.method === 'GET' &&
+        (/^\/api\/attachments\/[^/]+$/.test(url.pathname) || /^\/api\/issues\/[^/]+\/files\/raw$/.test(url.pathname));
       const queryToken = url.searchParams.get('token') ?? '';
-      if (!hasValidToken(req, token) && !(isAttachmentRead && queryToken && safeEqual(queryToken, token))) {
+      if (!hasValidToken(req, token) && !(isQueryTokenRead && queryToken && safeEqual(queryToken, token))) {
         return json({ error: 'unauthorized' }, 401);
       }
 

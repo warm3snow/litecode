@@ -1,4 +1,4 @@
-export type IssueStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done';
+export type IssueStatus = 'todo' | 'in_progress' | 'in_review' | 'done';
 export type IssuePriority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled';
 export type ProviderId = string;
@@ -129,6 +129,42 @@ export interface ProjectChanges {
   has_head?: boolean;
   files: GitChangeFile[];
   generated_at: number;
+}
+
+export interface WorkspaceEntry {
+  name: string;
+  path: string;
+  type: 'dir' | 'file';
+  size?: number;
+}
+
+export interface WorkspaceListing {
+  available: boolean;
+  root?: string;
+  path: string;
+  entries: WorkspaceEntry[];
+  message?: string;
+}
+
+export interface WorkspaceSearchResult {
+  available: boolean;
+  root?: string;
+  query: string;
+  results: WorkspaceEntry[];
+  truncated: boolean;
+  message?: string;
+}
+
+export interface WorkspaceFilePreview {
+  available: boolean;
+  path: string;
+  root?: string;
+  kind: 'text' | 'markdown' | 'image' | 'video' | 'audio' | 'pdf' | 'binary';
+  mime?: string;
+  size?: number;
+  content?: string;
+  truncated?: boolean;
+  message?: string;
 }
 
 export interface Run {

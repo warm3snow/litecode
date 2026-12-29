@@ -258,7 +258,7 @@ export class Store {
         number INTEGER NOT NULL,
         title TEXT NOT NULL,
         description TEXT NOT NULL DEFAULT '',
-        status TEXT NOT NULL DEFAULT 'backlog',
+        status TEXT NOT NULL DEFAULT 'todo',
         priority TEXT NOT NULL DEFAULT 'medium',
         assignee_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
         auto_run INTEGER NOT NULL DEFAULT 0,
@@ -335,6 +335,7 @@ export class Store {
     if (!projectColumns.some((column) => column.name === 'git_enabled')) {
       this.db.exec('ALTER TABLE projects ADD COLUMN git_enabled INTEGER NOT NULL DEFAULT 0');
     }
+    this.db.exec("UPDATE issues SET status = 'todo' WHERE status = 'backlog'");
   }
 
   /* ---------------- projects ---------------- */
@@ -887,7 +888,7 @@ export class Store {
       identifier: `${project?.key ?? asString(row.project_key, 'ISS')}-${number}`,
       title: asString(row.title),
       description: asString(row.description),
-      status: asString(row.status, 'backlog') as IssueStatus,
+      status: asString(row.status, 'todo') as IssueStatus,
       priority: asString(row.priority, 'medium') as IssuePriority,
       assignee_agent_id: assigneeId,
       auto_run: asNumber(row.auto_run) === 1,
@@ -966,7 +967,7 @@ export class Store {
     if (!title) throw new ValidationError('Task title cannot be empty');
     const project = this.getProject(input.project_id);
     if (!project) throw new ValidationError('Project not found');
-    const status = input.status ? this.validateIssueStatus(input.status) : 'backlog';
+    const status = input.status ? this.validateIssueStatus(input.status) : 'todo';
     assertInitialIssueStatus(status);
     const priority = input.priority ? this.validateIssuePriority(input.priority) : 'medium';
     const assigneeId = input.assignee_agent_id ?? null;

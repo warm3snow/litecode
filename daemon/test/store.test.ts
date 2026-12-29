@@ -143,7 +143,7 @@ describe('issues', () => {
     expect(a.number).toBe(1);
     expect(a.identifier).toBe('LITE-1');
     expect(b.identifier).toBe('LITE-2');
-    expect(a.status).toBe('backlog');
+    expect(a.status).toBe('todo');
     expect(a.priority).toBe('medium');
   });
 
@@ -169,11 +169,13 @@ describe('issues', () => {
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
     const agent = store.createAgent({ name: 'Builder', provider: 'codebuddy' });
     const issue = store.createIssue({ project_id: p.id, title: 'Build it', assignee_agent_id: agent.id, status: 'todo' });
-    store.createIssue({ project_id: p.id, title: 'Later' });
+    const later = store.createIssue({ project_id: p.id, title: 'Later' });
+    store.updateIssue(later.id, { status: 'in_progress' }, 'run');
+    store.updateIssue(later.id, { status: 'in_review' }, 'run');
 
     expect(store.listIssues({ project_id: p.id })).toHaveLength(2);
     expect(store.listIssues({ status: 'todo' })).toHaveLength(1);
-    expect(store.listIssues({ project_id: p.id, status: 'backlog' })).toHaveLength(1);
+    expect(store.listIssues({ project_id: p.id, status: 'in_review' })).toHaveLength(1);
 
     const run = store.createRun({ issue_id: issue.id, agent_id: agent.id, prompt: 'do it' });
     store.updateRun(run.id, { status: 'running', started_at: 123 });
@@ -206,7 +208,7 @@ describe('issues', () => {
     expect(() => store.updateIssue(issue.id, { status: 'in_review' })).toThrow(/To Review/);
     expect(() => store.updateIssue(issue.id, { status: 'in_progress' })).toThrow(/Start an Agent run/);
     expect(() => store.updateIssue(issue.id, { status: 'done' })).toThrow(/Cannot move task/);
-    expect(store.updateIssue(issue.id, { status: 'backlog' }).status).toBe('backlog');
+    expect(() => store.updateIssue(issue.id, { status: 'backlog' as never })).toThrow(/Invalid task status/);
     expect(store.updateIssue(issue.id, { status: 'todo' }).status).toBe('todo');
 
     const run = store.createRun({ issue_id: issue.id, agent_id: agent.id, prompt: 'p' });
@@ -243,9 +245,9 @@ describe('issues', () => {
 
   test('rejects creating an issue directly in a system state', () => {
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
-    expect(() => store.createIssue({ project_id: p.id, title: 'Bad', status: 'in_progress' })).toThrow(/Backlog/);
-    expect(() => store.createIssue({ project_id: p.id, title: 'Bad', status: 'in_review' })).toThrow(/Backlog/);
-    expect(() => store.createIssue({ project_id: p.id, title: 'Bad', status: 'done' })).toThrow(/Backlog/);
+    expect(() => store.createIssue({ project_id: p.id, title: 'Bad', status: 'in_progress' })).toThrow(/To Do/);
+    expect(() => store.createIssue({ project_id: p.id, title: 'Bad', status: 'in_review' })).toThrow(/To Do/);
+    expect(() => store.createIssue({ project_id: p.id, title: 'Bad', status: 'done' })).toThrow(/To Do/);
   });
 
   test('adds comments and lists them in chronological order', () => {

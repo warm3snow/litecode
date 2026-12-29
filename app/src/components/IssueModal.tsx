@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Bot, Play, Sparkles } from 'lucide-react';
 import {
-  ISSUE_CREATE_STATUSES,
   ISSUE_PRIORITIES,
   ISSUE_STATUS_META,
   PRIORITY_META,
@@ -14,7 +13,6 @@ interface IssueModalProps {
   projects: Project[];
   agents: Agent[];
   defaultProjectId: string | null;
-  defaultStatus: IssueCreateStatus;
   onClose: () => void;
   onSubmit: (input: {
     project_id: string;
@@ -32,14 +30,13 @@ export function IssueModal({
   projects,
   agents,
   defaultProjectId,
-  defaultStatus,
   onClose,
   onSubmit,
 }: IssueModalProps) {
   const [projectId, setProjectId] = useState(defaultProjectId || projects[0]?.id || '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [status, setStatus] = useState<IssueCreateStatus>(defaultStatus);
+  const status: IssueCreateStatus = 'todo';
   const [priority, setPriority] = useState('medium');
   const [assigneeId, setAssigneeId] = useState('');
   const [autoRun, setAutoRun] = useState(true);
@@ -137,20 +134,6 @@ export function IssueModal({
             </select>
           </label>
           <label className="field">
-            <span className="field-label">Status</span>
-            <select
-              className="select"
-              value={status}
-              onChange={(event) => setStatus(event.target.value as IssueCreateStatus)}
-            >
-              {ISSUE_CREATE_STATUSES.map((item) => (
-                <option key={item} value={item}>
-                  {ISSUE_STATUS_META[item].label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
             <span className="field-label">Priority</span>
             <select className="select" value={priority} onChange={(event) => setPriority(event.target.value)}>
               {ISSUE_PRIORITIES.map((item) => (
@@ -160,6 +143,9 @@ export function IssueModal({
               ))}
             </select>
           </label>
+        </div>
+        <div className="form-hint">
+          New tasks start in {ISSUE_STATUS_META[status].label} and wait for you to start an Agent.
         </div>
 
         <label className="field">

@@ -7,9 +7,9 @@
     <title>Litecode — Hand tasks to AI, then review the result</title>
     <meta
       name="description"
-      content="Litecode is a free desktop app that turns plain-language tasks into finished documents, images, videos, websites, or code using the AI tool already installed on the computer. No account, no cloud — files stay in a local folder."
+      content="Litecode is a free desktop app that turns plain-language tasks into finished documents, images, videos, websites, or code using the AI tool already installed on the computer. Review results with Git diffs and a workspace file Explorer. No account, no cloud — files stay in a local folder."
     />
-    <meta name="keywords" content="local AI agent, desktop workbench, agent runtime, Claude Code, Codex, CodeBuddy, OpenCode, skills, Tauri, macOS, Linux, Windows, MIT, Multica alternative" />
+    <meta name="keywords" content="local AI agent, desktop workbench, AI task board, workspace explorer, file preview, Markdown preview, agent runtime, Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, skills, Tauri, macOS, Linux, Windows, MIT, Multica alternative" />
     <meta name="author" content="warm3snow" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#f7f7f8" />
@@ -44,8 +44,9 @@
             "@id": "https://warm3snow.github.io/litecode/#website",
             "url": "https://warm3snow.github.io/litecode/",
             "name": "Litecode",
-            "description": "A free desktop app that turns plain-language tasks into finished work using the AI assistant already installed on your computer.",
+            "description": "A free desktop app that turns plain-language tasks into finished work using the AI assistant already installed on your computer, with Git diffs and a read-only workspace Explorer for review.",
             "inLanguage": "en",
+            "dateModified": "2026-12-29",
             "publisher": { "@id": "https://warm3snow.github.io/litecode/#publisher" }
           },
           {
@@ -65,9 +66,11 @@
             "applicationCategory": "ProductivityApplication",
             "applicationSubCategory": "Desktop AI task workbench",
             "operatingSystem": "macOS, Linux, Windows",
-            "softwareVersion": "0.1.2",
+            "softwareVersion": "0.1.3",
             "dateModified": "2026-12-29",
             "license": "https://opensource.org/licenses/MIT",
+            "releaseNotes": "https://github.com/warm3snow/litecode/blob/master/CHANGELOG.md",
+            "softwareRequirements": "macOS, Linux, or Windows; at least one installed AI runtime such as Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, or OpenCode",
             "isAccessibleForFree": true,
             "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
             "url": "https://warm3snow.github.io/litecode/",
@@ -75,12 +78,15 @@
             "codeRepository": "https://github.com/warm3snow/litecode",
             "description": "A free, open-source desktop app that hands plain-language tasks to an AI assistant already installed and signed in on the computer, then lets you review the finished documents, images, videos, websites, or code.",
             "featureList": [
-              "Task board with Backlog, To Do, In Progress, To Review, Done columns",
-              "Full task page with comments, screenshot paste, run history, and review actions",
-              "Projects bound to any local folder or an internal workspace",
-              "Agent Runtimes: Claude Code, Codex, CodeBuddy, OpenCode, or a custom command",
+              "Task board with To Do, In Progress, To Review, Done columns",
+              "Full task page with comments, screenshot paste, run history, review actions, and collapsible sidebar",
+              "Projects with a unified Workspace (any local folder or built-in workspace) and optional Enable Git",
+              "Task-scoped Changes panel with per-file Git diffs",
+              "Read-only workspace Explorer with lazy directory tree, file search, changed-file markers, and maximize",
+              "Explorer previews for text/code, Markdown tables, images, video, audio, and PDF; other files open in the system app",
+              "Agent Runtimes: Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, 19 ACP runtimes, or a custom command",
               "Skills library with import from ~/.agents/skills and per-Agent binding",
-              "Git changes panel with per-file diffs for bound repositories",
+              "Task Auto-run with a To Review gate and screenshot feedback carried into the next run",
               "Local SQLite data under ~/.litecode, no account and no cloud",
               "MIT open source, Tauri 2 + Rust shell and Bun daemon"
             ],
@@ -112,12 +118,12 @@
               {
                 "@type": "HowToStep",
                 "name": "Create a project and Agent",
-                "text": "Create a project, bind a local folder or use the internal workspace, then create an Agent and choose its Agent Runtime and Skills under Dependencies."
+                "text": "Create a project with a Workspace folder (any local folder or the built-in workspace; Git is optional), then create an Agent and choose its Agent Runtime and Skills under Dependencies."
               },
               {
                 "@type": "HowToStep",
                 "name": "Write a task and review the result",
-                "text": "Create a task, assign an Agent, click Start Agent, watch live logs, and accept the result or request changes with a comment and screenshot."
+                "text": "Create a task, assign an Agent, click Start Agent or enable Auto-run, watch live logs, review the reply and files in the Changes diff or Explorer, then accept the result or request changes with a comment and screenshot."
               }
             ]
           },
@@ -162,7 +168,7 @@
                 "name": "Which AI tools or Agent Runtimes does Litecode support?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Litecode automatically detects Claude Code, OpenAI Codex, CodeBuddy, and OpenCode installed on the machine. You can also configure a custom command; Litecode passes the prompt on stdin and runs it in the project directory."
+                  "text": "Litecode automatically detects Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes installed on the machine. You can also add custom runtimes or configure a custom command; Litecode passes the prompt on stdin and runs it in the project workspace."
                 }
               },
               {
@@ -183,10 +189,26 @@
               },
               {
                 "@type": "Question",
+                "name": "Does Litecode require Git?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Git is optional. Projects use a single Workspace folder, with an Enable Git toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs. The Explorer works in any workspace, Git or not."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I inspect task outputs?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Open any task and use the Changes / Explorer panel. Explorer is a read-only file browser with search, changed-file markers, and previews for text/code, Markdown tables, images, video, audio, and PDF; other binary files can be opened in the system app. Right-click a file or folder for Finder, Terminal, and path actions. The panel can be maximized."
+                }
+              },
+              {
+                "@type": "Question",
                 "name": "How does task review work in Litecode?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "A task moves from Backlog or To Do to In Progress while the Agent works, then to To Review when it finishes. You can Accept the result or Request Changes with a comment and screenshots, which are carried into the next run. Nothing starts automatically unless you explicitly ask."
+                  "text": "A task moves from To Do to In Progress while the Agent works, then to To Review when it finishes. You can Accept the result or Request Changes with a comment and screenshots, which are carried into the next run. Runs start when you press Start, or automatically when Auto-run is enabled for a task."
                 }
               }
             ]
@@ -655,7 +677,7 @@
 
       .mock-columns {
         display: grid;
-        grid-template-columns: repeat(5, minmax(120px, 1fr));
+        grid-template-columns: repeat(4, minmax(120px, 1fr));
         gap: 10px;
         margin-top: 14px;
         overflow: hidden;
@@ -1887,12 +1909,13 @@
       <section class="hero" style="padding-bottom: 10px">
         <div class="container">
           <div class="hero-copy">
-            <div class="eyebrow"><span class="dot"></span>v0.1.2 · Free and open source</div>
+            <div class="eyebrow"><span class="dot"></span>v0.1.3 · Free and open source</div>
             <h1>Give AI a task.<br />Check the result.<br />Keep the files.</h1>
             <p class="hero-sub">
               Litecode is a free desktop app that turns plain-language requests into finished documents,
               images, videos, websites, or code. It runs the AI assistant already installed on the computer,
-              saves everything in a local folder, and waits for approval before calling a task done.
+              saves everything in a local workspace, and lets you inspect the files and approve the result
+              before a task is done.
             </p>
             <div class="hero-actions">
               <a class="btn primary large" href="#download">
@@ -1949,14 +1972,6 @@
                     <span class="mock-mini-btn">+ New Task</span>
                   </div>
                   <div class="mock-columns">
-                    <div class="mock-col">
-                      <div class="mock-col-head"><i></i>Backlog<b>1</b></div>
-                      <div class="mock-card">
-                        <div class="mock-card-tag"><i class="low"></i>LAUNCH-4</div>
-                        <div class="mock-card-title">Plan a follow-up blog post</div>
-                        <div class="mock-card-foot"><span>Unassigned</span><span>2d ago</span></div>
-                      </div>
-                    </div>
                     <div class="mock-col">
                       <div class="mock-col-head"><i></i>To Do<b>2</b></div>
                       <div class="mock-card">
@@ -2108,8 +2123,8 @@
                   <div class="mock-side-card">
                     <h4>Use the AI app already on the computer</h4>
                     <p>
-                      Litecode finds Claude Code, Codex, CodeBuddy, and OpenCode automatically — the ones already
-                      installed and signed in. No API keys to paste.
+                      Litecode finds Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes
+                      automatically — the ones already installed and signed in. No API keys to paste.
                     </p>
                   </div>
                 </div>
@@ -2138,7 +2153,7 @@
                 </svg>
               </div>
               <h3>Not just code</h3>
-              <p>Point a project at any folder — documents, images, videos, websites, or code. Finished files land in that folder, ready to use.</p>
+              <p>Point a project at any Workspace folder — documents, images, videos, websites, or code — or use the built-in workspace. Git is optional, and existing repositories keep working. Finished files land in that folder, ready to use.</p>
             </article>
             <article class="feature-card">
               <div class="feature-icon">
@@ -2148,7 +2163,7 @@
                 </svg>
               </div>
               <h3>Every task visible at a glance</h3>
-              <p>Backlog, To Do, In Progress, To Review, Done. See what is waiting, what is running, and what needs a look — and nothing starts or skips review behind the scenes.</p>
+              <p>To Do, In Progress, To Review, Done. See what is waiting, what is running, and what needs a look — start runs yourself or opt into Auto-run, and nothing skips review behind the scenes.</p>
             </article>
             <article class="feature-card">
               <div class="feature-icon">
@@ -2166,8 +2181,8 @@
                   <path d="M7 14v-3.5h4V14" stroke="currentColor" stroke-width="1.5" />
                 </svg>
               </div>
-              <h3>See exactly what changed, file by file</h3>
-              <p>For a project folder managed by Git, browse changed files in a simple tree and open one file at a time with additions and deletions highlighted.</p>
+              <h3>See every change and every deliverable</h3>
+              <p>For Git workspaces, browse task changes in a tree with line-level diffs. In any workspace, open the read-only Explorer to search files and preview text, Markdown tables, images, audio, video, or PDF — then right-click to reveal in Finder, open Terminal, or copy a path. Maximize the panel when you need more room.</p>
             </article>
             <article class="feature-card">
               <div class="feature-icon">
@@ -2203,7 +2218,7 @@
             <div class="step">
               <span class="step-num">01</span>
               <h3>Start a project</h3>
-              <p>Pick a folder on the computer, or use the built-in workspace. Each project keeps its tasks and the Agents that work on them together.</p>
+              <p>Pick a folder on the computer (Git is optional), or use the built-in workspace. Each project keeps its tasks and the Agents that work on them together.</p>
             </div>
             <div class="step">
               <span class="step-num">02</span>
@@ -2218,7 +2233,7 @@
             <div class="step">
               <span class="step-num">04</span>
               <h3>Review and refine</h3>
-              <p>Watch progress live, check the result and changed files, then accept it — or leave a comment with screenshots and send it back for another pass.</p>
+              <p>Watch progress live, check the reply and files in the Changes diff or Explorer, then accept it — or leave a comment with screenshots and send it back for another pass.</p>
             </div>
           </div>
         </div>
@@ -2229,7 +2244,7 @@
           <div class="split">
             <div class="panel">
               <h3>Uses the AI app already installed</h3>
-              <p>Litecode finds the AI coding assistants already installed and signed in on the computer. No API keys, no new subscription, no model lock-in.</p>
+              <p>Litecode finds the AI coding assistants already installed and signed in on the computer — Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes. No API keys, no new subscription, no model lock-in.</p>
               <div class="runtime-list">
                 <div class="runtime-row">
                   <span class="runtime-dot"></span>
@@ -2248,8 +2263,18 @@
                 </div>
                 <div class="runtime-row">
                   <span class="runtime-dot"></span>
+                  <span class="runtime-name">Gemini CLI</span>
+                  <span class="runtime-cmd">gemini</span>
+                </div>
+                <div class="runtime-row">
+                  <span class="runtime-dot"></span>
                   <span class="runtime-name">OpenCode</span>
                   <span class="runtime-cmd">opencode</span>
+                </div>
+                <div class="runtime-row">
+                  <span class="runtime-dot"></span>
+                  <span class="runtime-name">19 ACP runtimes</span>
+                  <span class="runtime-cmd">copilot · cursor · grok · kimi</span>
                 </div>
                 <div class="runtime-row">
                   <span class="runtime-dot"></span>
@@ -2331,7 +2356,7 @@
                 </tr>
                 <tr>
                   <th scope="row">Review flow</th>
-                  <td class="is-lite">Explicit Start, To Review gate, screenshot feedback, per-file Git diff panel</td>
+                  <td class="is-lite">Explicit Start or optional Auto-run, To Review gate, screenshot feedback, task-scoped Git diff and workspace Explorer with previews</td>
                   <td>Agents pick up assigned issues, post results in comments, and review diffs together</td>
                 </tr>
                 <tr>
@@ -2391,7 +2416,7 @@
             </details>
             <details class="faq-item">
               <summary>Which AI tools or Agent Runtimes does Litecode support?</summary>
-              <p>Litecode automatically detects Claude Code, OpenAI Codex, CodeBuddy, and OpenCode installed on the machine. You can also configure a custom command; Litecode passes the prompt on stdin and runs it in the project directory.</p>
+              <p>Litecode automatically detects Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes installed on the machine. You can also add custom runtimes or configure a custom command; Litecode passes the prompt on stdin and runs it in the project workspace.</p>
             </details>
             <details class="faq-item">
               <summary>Which platforms does Litecode run on?</summary>
@@ -2402,8 +2427,16 @@
               <p>Skills are reusable workflow instructions stored as <code>SKILL.md</code> documents in a local library. You can create them in the app or import them from <code>~/.agents/skills</code>, bind them to any Agent under Dependencies, and Litecode passes each Skill's name, description, and local path to the AI on every run.</p>
             </details>
             <details class="faq-item">
+              <summary>Does Litecode require Git?</summary>
+              <p>No. Git is optional. Projects use a single Workspace folder, with an Enable Git toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs. The Explorer works in any workspace, Git or not.</p>
+            </details>
+            <details class="faq-item">
+              <summary>How do I inspect task outputs?</summary>
+              <p>Open any task and use the Changes / Explorer panel. Explorer is a read-only file browser with search, changed-file markers, and previews for text/code, Markdown tables, images, video, audio, and PDF; other binary files can be opened in the system app. Right-click a file or folder for Finder, Terminal, and path actions. The panel can be maximized.</p>
+            </details>
+            <details class="faq-item">
               <summary>How does task review work in Litecode?</summary>
-              <p>A task moves from Backlog or To Do to In Progress while the Agent works, then to To Review when it finishes. You can Accept the result or Request Changes with a comment and screenshots, which are carried into the next run. Nothing starts automatically unless you explicitly ask.</p>
+              <p>A task moves from To Do to In Progress while the Agent works, then to To Review when it finishes. You can Accept the result or Request Changes with a comment and screenshots, which are carried into the next run. Runs start when you press Start, or automatically when Auto-run is enabled for a task.</p>
             </details>
           </div>
         </div>
@@ -2424,23 +2457,23 @@
               <div class="dl-grid">
                 <div class="dl-row">
                   <div class="dl-info"><strong>macOS · Apple Silicon</strong><span>arm64 · .dmg</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.2-macos-arm64.dmg">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.3-macos-arm64.dmg">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>macOS · Intel</strong><span>x86_64 · .dmg</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.2-macos-x64.dmg">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.3-macos-x64.dmg">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>Windows · x64</strong><span>x86_64 · .exe installer</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.2-windows-x64-setup.exe">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.3-windows-x64-setup.exe">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>Linux · x64 (DEB)</strong><span>x86_64 · .deb</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.2-linux-x64.deb">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.3-linux-x64.deb">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>Linux · x64 (AppImage)</strong><span>x86_64 · portable .AppImage</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.2-linux-x64.AppImage">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.3-linux-x64.AppImage">Download</a>
                 </div>
               </div>
               <div class="download-actions">

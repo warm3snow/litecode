@@ -5,6 +5,29 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-29
+
+### Added
+
+- **Workspace Explorer** — every task page now has an Explorer tab beside Changes for read-only browsing of the project workspace. It loads folders on demand, searches files, marks files changed by the task, and previews text/code, Markdown (including GitHub-style tables), images, video, audio, and PDF; other binary files can be opened in the system app. Right-click menus provide Preview, Open in Default App/Finder, Open in Terminal, Copy Path, Copy Relative Path, and Expand/Collapse Folder actions.
+- **Maximize changes panel** — the Changes / Explorer panel opens wider by default (960px) and can be maximized to fill the task view and restored again.
+- **Collapsible sidebar** — collapse the middle navigation column to a slim rail; the choice is remembered across restarts.
+- **Richer Markdown preview** — GitHub-style tables with column alignment, zebra striping, inline formatting, and horizontal scrolling for wide tables.
+
+### Changed
+
+- **Simpler board** — the Backlog column is removed; new tasks start in To Do and move through To Do → In Progress → To Review → Done.
+- **Cleaner Changes actions** — removed the redundant Refresh and Open Folder buttons from the Changes area; file and folder actions now live in the Explorer right-click menu instead.
+- **Context menus open at the pointer** — Explorer right-click menus now render above the panel at the click position, open to the right of the pointer, and stay inside the viewport.
+- **Read-only workspace file API** — the local daemon serves directory listing, search, file preview, and raw media endpoints confined to the project workspace, blocking path traversal and symlink escapes.
+
+### Release artifacts
+
+- macOS arm64: `litecode-0.1.3-macos-arm64.dmg`
+- macOS x64: `litecode-0.1.3-macos-x64.dmg`
+- Linux x64: `litecode-0.1.3-linux-x64.deb`, `litecode-0.1.3-linux-x64.AppImage`
+- Windows x64: `litecode-0.1.3-windows-x64-setup.exe`
+
 ## [0.1.2] - 2026-12-29
 
 ### Changed

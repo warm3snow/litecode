@@ -1,4 +1,4 @@
-export const ISSUE_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done'] as const;
+export const ISSUE_STATUSES = ['todo', 'in_progress', 'in_review', 'done'] as const;
 export type IssueStatus = (typeof ISSUE_STATUSES)[number];
 
 export const ISSUE_PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const;

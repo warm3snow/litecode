@@ -3,7 +3,7 @@ import { basename, extname, isAbsolute, resolve } from 'node:path';
 import { ValidationError, type Store } from './store';
 import type { IssuePriority, IssueStatus, ProviderId } from './types';
 
-export type SeedIssueStatus = Extract<IssueStatus, 'backlog' | 'todo' | 'in_review' | 'done'>;
+export type SeedIssueStatus = Extract<IssueStatus, 'todo' | 'in_review' | 'done'>;
 
 export interface SeedAgentInput {
   name: string;
@@ -140,8 +140,8 @@ export function seedStore(store: Store, data: SeedData, options: SeedOptions = {
         summary.skipped.issues++;
         continue;
       }
-      const status: SeedIssueStatus = issueInput.status ?? 'backlog';
-      const allowedStatuses: SeedIssueStatus[] = ['backlog', 'todo', 'in_review', 'done'];
+      const status: SeedIssueStatus = issueInput.status ?? 'todo';
+      const allowedStatuses: SeedIssueStatus[] = ['todo', 'in_review', 'done'];
       if (!allowedStatuses.includes(status)) {
         throw new ValidationError(`Unsupported Seed task status: ${String(status)}`);
       }

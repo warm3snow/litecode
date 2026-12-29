@@ -4,7 +4,6 @@ import type { IssueStatus, RunStatus } from './types';
 export type IssueTransitionSource = 'manual' | 'run' | 'recovery';
 
 export const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
-  backlog: 'Backlog',
   todo: 'To Do',
   in_progress: 'In Progress',
   in_review: 'To Review',
@@ -20,24 +19,22 @@ export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
 };
 
 /** Only these statuses may be used when creating an issue. */
-export const ISSUE_CREATE_STATUSES: readonly IssueStatus[] = ['backlog', 'todo'];
+export const ISSUE_CREATE_STATUSES: readonly IssueStatus[] = ['todo'];
 
 /** User/API-driven issue transitions. `in_progress -> in_review` is intentionally absent. */
 export const MANUAL_ISSUE_TRANSITIONS: Record<IssueStatus, IssueStatus[]> = {
-  backlog: ['todo'],
-  todo: ['backlog'],
+  todo: [],
   in_progress: [],
   in_review: ['done', 'todo'],
   done: ['todo'],
 };
 
 /** Only ready-to-run statuses can start a new agent run. */
-export const RUN_START_ISSUE_STATUSES: readonly IssueStatus[] = ['backlog', 'todo'];
+export const RUN_START_ISSUE_STATUSES: readonly IssueStatus[] = ['todo'];
 
 const ISSUE_TRANSITIONS: Record<IssueTransitionSource, Partial<Record<IssueStatus, IssueStatus[]>>> = {
   manual: MANUAL_ISSUE_TRANSITIONS,
   run: {
-    backlog: ['in_progress'],
     todo: ['in_progress'],
     in_progress: ['in_review', 'todo'],
   },
@@ -60,7 +57,7 @@ export function canStartRun(status: IssueStatus): boolean {
 
 export function assertInitialIssueStatus(status: IssueStatus): void {
   if (!ISSUE_CREATE_STATUSES.includes(status)) {
-    throw new ValidationError('New tasks must start in Backlog or To Do');
+    throw new ValidationError('New tasks must start in To Do');
   }
 }
 

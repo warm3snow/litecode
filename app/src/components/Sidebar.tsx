@@ -1,4 +1,5 @@
-import { Bot, Circle, Cpu, Folder, FolderKanban, Layers, LayoutGrid, Plus, Radio, Sparkles, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bot, Circle, Cpu, Folder, FolderKanban, Layers, LayoutGrid, PanelLeftClose, PanelLeftOpen, Plus, Radio, Sparkles, Zap } from 'lucide-react';
 import type { Agent, Project, ProviderDetection, Skill } from '../lib/types';
 import { BrandMark } from './BrandMark';
 
@@ -17,6 +18,7 @@ interface SidebarProps {
   agentFilter: AgentFilter;
   onAgentFilter: (filter: AgentFilter) => void;
   onNewAgent: () => void;
+  onNewProject: () => void;
   onManageSkills: () => void;
   onManageRuntimes: () => void;
   skillsPageOpen: boolean;
@@ -57,6 +59,7 @@ export function Sidebar({
   agentFilter,
   onAgentFilter,
   onNewAgent,
+  onNewProject,
   onManageSkills,
   onManageRuntimes,
   skillsPageOpen,
@@ -67,6 +70,22 @@ export function Sidebar({
   onOpenDataDir,
   onOpenUrl,
 }: SidebarProps) {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('litecode.sidebar.collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('litecode.sidebar.collapsed', collapsed ? '1' : '0');
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, [collapsed]);
+
   const openTotal = projects.reduce((sum, project) => sum + project.open_count, 0);
   const workingCount = agents.filter((agent) => agent.status === 'working').length;
   const idleCount = agents.length - workingCount;
@@ -117,10 +136,34 @@ export function Sidebar({
         </div>
       </nav>
 
+      {collapsed ? (
+        <div className="sidebar-collapsed">
+          <button
+            className="sidebar-expand-btn"
+            onClick={() => setCollapsed(false)}
+            title="Expand sidebar"
+            aria-label="Expand sidebar"
+            type="button"
+          >
+            <PanelLeftOpen size={15} />
+          </button>
+        </div>
+      ) : (
       <div className="sidebar">
         <div className="sidebar-head">
-          <div className="sidebar-title">{VIEW_TITLE[view]}</div>
-          <div className="sidebar-sub">{VIEW_SUB[view]}</div>
+          <div className="sidebar-head-main">
+            <div className="sidebar-title">{VIEW_TITLE[view]}</div>
+            <div className="sidebar-sub">{VIEW_SUB[view]}</div>
+          </div>
+          <button
+            className="sidebar-toggle"
+            onClick={() => setCollapsed(true)}
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
+            type="button"
+          >
+            <PanelLeftClose size={15} />
+          </button>
         </div>
 
         {(view === 'board' || view === 'projects') && (
@@ -142,6 +185,9 @@ export function Sidebar({
             <div className="side-section side-grow">
               <div className="side-label-row">
                 <span className="side-label">Projects</span>
+                <button className="mini-btn" onClick={onNewProject} title="New project" type="button">
+                  <Plus size={14} />
+                </button>
               </div>
               {projects.map((project) => (
                 <button
@@ -256,6 +302,7 @@ export function Sidebar({
           </div>
         </div>
       </div>
+      )}
     </aside>
   );
 }

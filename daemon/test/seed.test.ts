@@ -22,7 +22,7 @@ function sampleData(): SeedData {
         key: 'SEED',
         description: 'seeded project',
         issues: [
-          { title: 'Backlog item', priority: 'low' },
+          { title: 'Draft item', priority: 'low' },
           {
             title: 'Ready item',
             status: 'todo',
@@ -61,7 +61,7 @@ describe('seedStore', () => {
 
     const issues = store.listIssues({ project_id: project.id });
     const byTitle = Object.fromEntries(issues.map((issue) => [issue.title, issue]));
-    expect(byTitle['Backlog item'].status).toBe('backlog');
+    expect(byTitle['Draft item'].status).toBe('todo');
     expect(byTitle['Ready item'].status).toBe('todo');
     expect(byTitle['Review item'].status).toBe('in_review');
     expect(byTitle['Done item'].status).toBe('done');
@@ -92,7 +92,7 @@ describe('seedStore', () => {
     expect(reset.projects).toBe(1);
     expect(store.listProjects().map((project) => project.key)).toEqual(['SEED']);
     expect(store.listIssues().map((issue) => issue.title).sort()).toEqual(
-      ['Backlog item', 'Done item', 'Ready item', 'Review item'].sort(),
+      ['Draft item', 'Done item', 'Ready item', 'Review item'].sort(),
     );
   });
 

@@ -10,9 +10,10 @@ import {
   Folder,
   FolderOpen,
   Loader2,
+  Maximize2,
+  Minimize2,
   Pencil,
   Play,
-  RefreshCw,
   RotateCcw,
   Square,
   Terminal,
@@ -33,7 +34,8 @@ import {
   RUN_STATUS_META,
   timeAgo,
 } from '../lib/format';
-import type { Agent, Attachment, GitFileDiff, IssueDetail, IssueStatus, Project, ProjectChanges, Run, RunEvent } from '../lib/types';
+import type { Agent, Attachment, GitFileDiff, IssueDetail, IssueStatus, Project, ProjectChanges, Run, RunEvent, WorkspaceFilePreview, WorkspaceListing, WorkspaceSearchResult } from '../lib/types';
+import { FileExplorer } from './FileExplorer';
 import { Markdown } from './Markdown';
 
 interface IssuePageProps {
@@ -58,7 +60,12 @@ interface IssuePageProps {
   attachmentUrl: (id: string) => string;
   onLoadChanges: (issueId: string) => Promise<ProjectChanges>;
   onLoadFileDiff: (issueId: string, path: string) => Promise<GitFileDiff>;
+  onLoadIssueFiles: (issueId: string, path?: string) => Promise<WorkspaceListing>;
+  onSearchIssueFiles: (issueId: string, query: string) => Promise<WorkspaceSearchResult>;
+  onLoadIssueFile: (issueId: string, path: string) => Promise<WorkspaceFilePreview>;
+  issueFileRawUrl: (issueId: string, path: string) => string;
   onOpenPath: (path: string) => void;
+  onOpenTerminal: (dir: string) => void;
   onSelectRun: (runId: string) => void;
 }
 
@@ -209,7 +216,12 @@ export function IssuePage({
   attachmentUrl,
   onLoadChanges,
   onLoadFileDiff,
+  onLoadIssueFiles,
+  onSearchIssueFiles,
+  onLoadIssueFile,
+  issueFileRawUrl,
   onOpenPath,
+  onOpenTerminal,
   onSelectRun,
 }: IssuePageProps) {
   const [editing, setEditing] = useState(false);
@@ -224,6 +236,8 @@ export function IssuePage({
   const [changesLoading, setChangesLoading] = useState(false);
   const [changesError, setChangesError] = useState('');
   const [changesOpen, setChangesOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<'changes' | 'explorer'>('changes');
+  const [panelMaximized, setPanelMaximized] = useState(false);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [fileDiff, setFileDiff] = useState<GitFileDiff | null>(null);
   const [fileDiffLoading, setFileDiffLoading] = useState(false);
@@ -245,6 +259,8 @@ export function IssuePage({
     setUploadError('');
     setPreviewImage(null);
     setChangesOpen(false);
+    setPanelTab('changes');
+    setPanelMaximized(false);
     setSelectedFile(null);
     setFileDiff(null);
     setFileDiffError('');
@@ -329,7 +345,8 @@ export function IssuePage({
     }
   };
 
-  const openChangesPanel = () => {
+  const openChangesPanel = (tab: 'changes' | 'explorer' = 'changes') => {
+    setPanelTab(tab);
     setChangesOpen(true);
     void loadChanges();
   };
@@ -554,8 +571,11 @@ export function IssuePage({
                       </div>
                     </div>
                     <div className="acceptance-actions">
+                      <button className="btn ghost" onClick={() => openChangesPanel('explorer')} type="button">
+                        <FolderOpen size={14} /> Explore Files
+                      </button>
                       {issue.project.repo_path && (
-                        <button className="btn ghost" onClick={openChangesPanel} type="button">
+                        <button className="btn ghost" onClick={() => openChangesPanel('changes')} type="button">
                           <FileDiff size={14} /> View Changes
                         </button>
                       )}
@@ -663,15 +683,9 @@ export function IssuePage({
                 <div className="section-label-row">
                   <span className="section-label">Changes</span>
                   <div className="changes-head-actions">
-                    {issue.project.repo_path && (
-                      <button className="text-btn" onClick={() => onOpenPath(issue.project.repo_path)} type="button">
-                        <FolderOpen size={13} /> Open Folder
-                      </button>
-                    )}
-                    <button className="text-btn" onClick={() => void loadChanges()} disabled={changesLoading} type="button">
-                      <RefreshCw size={13} className={changesLoading ? 'spin' : ''} /> Refresh
-                    </button>
-                  </div>
+                    <button className="text-btn" onClick={() => openChangesPanel('explorer')} type="button">
+                      <FolderOpen size={13} /> Explore Files
+                    </button>                  </div>
                 </div>
 
                 {changesLoading && !changes ? (
@@ -690,7 +704,7 @@ export function IssuePage({
                       <span className="changes-count">{changes.files.length} changed file{changes.files.length === 1 ? '' : 's'} vs HEAD</span>
                       {changes.branch && <span className="mono-chip">{changes.branch}</span>}
                     </div>
-                    <button className="btn ghost" onClick={openChangesPanel} type="button">
+                    <button className="btn ghost" onClick={() => openChangesPanel('changes')} type="button">
                       <FileDiff size={14} /> View Changes
                     </button>
                   </div>
@@ -1037,22 +1051,46 @@ export function IssuePage({
           </aside>
         </div>
         {changesOpen && (
-          <section className="changes-panel" aria-label="Project changes">
+          <section
+            className={`changes-panel ${panelMaximized ? 'maximized' : ''}`}
+            aria-label="Task files and changes"
+          >
             <header className="changes-panel-head">
-              <div className="changes-panel-title">
-                <FileDiff size={15} />
-                <span title="All files changed by this task, including committed changes">Changes</span>
-                {changes?.available && <span className="changes-count">{changes.files.length} file{changes.files.length === 1 ? '' : 's'}</span>}
-                {changes?.branch && <span className="mono-chip">{changes.branch}</span>}
+              <div className="changes-panel-tabs" role="tablist" aria-label="Task file views">
+                <button
+                  className={`changes-tab ${panelTab === 'changes' ? 'active' : ''}`}
+                  onClick={() => setPanelTab('changes')}
+                  role="tab"
+                  aria-selected={panelTab === 'changes'}
+                  title="All files changed by this task, including committed changes"
+                  type="button"
+                >
+                  <FileDiff size={14} />
+                  <span>Changes</span>
+                  {changes?.available && <span className="changes-count">{changes.files.length}</span>}
+                </button>
+                <button
+                  className={`changes-tab ${panelTab === 'explorer' ? 'active' : ''}`}
+                  onClick={() => setPanelTab('explorer')}
+                  role="tab"
+                  aria-selected={panelTab === 'explorer'}
+                  title="Browse and preview files in the project workspace"
+                  type="button"
+                >
+                  <FolderOpen size={14} />
+                  <span>Explorer</span>
+                </button>
+                {panelTab === 'changes' && changes?.branch && <span className="mono-chip">{changes.branch}</span>}
               </div>
               <div className="changes-panel-actions">
-                {issue.project.repo_path && (
-                  <button className="text-btn" onClick={() => onOpenPath(issue.project.repo_path)} type="button">
-                    <FolderOpen size={13} /> Open Folder
-                  </button>
-                )}
-                <button className="text-btn" onClick={() => void loadChanges()} disabled={changesLoading} type="button">
-                  <RefreshCw size={13} className={changesLoading ? 'spin' : ''} /> Refresh
+                <button
+                  className="icon-btn small"
+                  onClick={() => setPanelMaximized((value) => !value)}
+                  aria-label={panelMaximized ? 'Restore panel size' : 'Maximize panel'}
+                  title={panelMaximized ? 'Restore panel size' : 'Maximize panel'}
+                  type="button"
+                >
+                  {panelMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
                 </button>
                 <button
                   className="icon-btn small"
@@ -1064,6 +1102,18 @@ export function IssuePage({
                 </button>
               </div>
             </header>
+            {panelTab === 'explorer' ? (
+              <FileExplorer
+                issueId={issue.id}
+                changedFiles={changes?.available ? changes.files : []}
+                onLoadDirectory={onLoadIssueFiles}
+                onSearchFiles={onSearchIssueFiles}
+                onLoadFile={onLoadIssueFile}
+                fileRawUrl={issueFileRawUrl}
+                onOpenPath={onOpenPath}
+                onOpenTerminal={onOpenTerminal}
+              />
+            ) : (
             <div className="changes-panel-body">
               <aside className="changes-tree">
                 {changesLoading && !changes ? (
@@ -1130,6 +1180,7 @@ export function IssuePage({
                 )}
               </div>
             </div>
+            )}
           </section>
         )}
       {previewImage && (

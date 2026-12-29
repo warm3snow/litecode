@@ -27,7 +27,31 @@ function renderLines(lines: string[], keyPrefix: string): ReactNode[] {
   return nodes;
 }
 
-const BLOCK_START = /^(```|#{1,4}\s|\s*[-*]\s+|\s*\d+\.\s+)/;
+const BLOCK_START = /^(```|#{1,4}\s|\s*[-*]\s+|\s*\d+\.\s+|\s*\|)/;
+
+function splitTableRow(line: string): string[] {
+  let trimmed = line.trim();
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1);
+  return trimmed.split('|').map((cell) => cell.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  if (!line.includes('-')) return false;
+  const cells = splitTableRow(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+function parseAlignments(line: string): Array<'left' | 'center' | 'right' | undefined> {
+  return splitTableRow(line).map((cell) => {
+    const left = cell.startsWith(':');
+    const right = cell.endsWith(':');
+    if (left && right) return 'center';
+    if (right) return 'right';
+    if (left) return 'left';
+    return undefined;
+  });
+}
 
 export function Markdown({ text, className = '' }: { text: string; className?: string }) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
@@ -57,6 +81,56 @@ export function Markdown({ text, className = '' }: { text: string; className?: s
         </pre>,
       );
       continue;
+    }
+
+    if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const headerCells = splitTableRow(line);
+      const separatorCells = splitTableRow(lines[i + 1]);
+      if (headerCells.length === separatorCells.length) {
+        const tableKey = key++;
+        const alignments = parseAlignments(lines[i + 1]);
+        const rows: string[][] = [];
+        i += 2;
+        while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+          rows.push(splitTableRow(lines[i]));
+          i++;
+        }
+        blocks.push(
+          <div className="md-table-wrap" key={`table-${tableKey}`}>
+            <table className="md-table">
+              <thead>
+                <tr>
+                  {headerCells.map((cell, column) => (
+                    <th
+                      key={column}
+                      style={alignments[column] ? { textAlign: alignments[column] } : undefined}
+                    >
+                      {renderInline(cell, `table-${tableKey}-h-${column}`)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              {rows.length > 0 && (
+                <tbody>
+                  {rows.map((row, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {headerCells.map((_, column) => (
+                        <td
+                          key={column}
+                          style={alignments[column] ? { textAlign: alignments[column] } : undefined}
+                        >
+                          {renderInline(row[column] ?? '', `table-${tableKey}-r-${rowIndex}-${column}`)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              )}
+            </table>
+          </div>,
+        );
+        continue;
+      }
     }
 
     const heading = line.match(/^(#{1,4})\s+(.*)$/);

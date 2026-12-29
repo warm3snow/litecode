@@ -1,13 +1,10 @@
 import type { IssuePriority, IssueStatus, ProviderId, RunStatus } from './types';
 
-export const ISSUE_STATUS_ORDER: IssueStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'done'];
+export const ISSUE_STATUS_ORDER: IssueStatus[] = ['todo', 'in_progress', 'in_review', 'done'];
 
-export type IssueCreateStatus = 'backlog' | 'todo';
-
-export const ISSUE_CREATE_STATUSES: IssueCreateStatus[] = ['backlog', 'todo'];
+export type IssueCreateStatus = 'todo';
 
 export const ISSUE_STATUS_META: Record<IssueStatus, { label: string; en: string; hint: string }> = {
-  backlog: { label: 'Backlog', en: 'BACKLOG', hint: 'Captured for later, not ready to start yet' },
   todo: { label: 'To Do', en: 'TO DO', hint: 'Ready and waiting for an Agent to pick it up' },
   in_progress: { label: 'In Progress', en: 'IN PROGRESS', hint: 'The Agent is working on it' },
   in_review: { label: 'To Review', en: 'TO REVIEW', hint: 'Delivered by the Agent, waiting for your review' },
@@ -16,8 +13,7 @@ export const ISSUE_STATUS_META: Record<IssueStatus, { label: string; en: string;
 
 /** Mirrors daemon/src/state-machine.ts for UI guards; server still validates authoritatively. */
 export const MANUAL_ISSUE_TRANSITIONS: Record<IssueStatus, IssueStatus[]> = {
-  backlog: ['todo'],
-  todo: ['backlog'],
+  todo: [],
   in_progress: [],
   in_review: ['done', 'todo'],
   done: ['todo'],
@@ -28,7 +24,7 @@ export function manualIssueTargets(status: IssueStatus): IssueStatus[] {
 }
 
 export function canCreateIssueInStatus(status: IssueStatus): boolean {
-  return (ISSUE_CREATE_STATUSES as IssueStatus[]).includes(status);
+  return status === 'todo';
 }
 
 export const ISSUE_PRIORITIES: IssuePriority[] = ['none', 'low', 'medium', 'high', 'urgent'];

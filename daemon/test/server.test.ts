@@ -118,7 +118,7 @@ describe('server auth and basics', () => {
 
 describe('server CRUD and bootstrap', () => {
   test('bootstrap returns providers, projects, agents and issues', async () => {
-    await createProjectAgentIssue({ status: 'backlog' });
+    await createProjectAgentIssue();
     const res = await api('/api/bootstrap');
     expect(res.status).toBe(200);
     expect(res.data.providers.some((p: any) => p.id === 'custom' && p.installed)).toBe(true);
@@ -160,7 +160,7 @@ describe('server CRUD and bootstrap', () => {
     expect((await api('/api/issues/missing')).status).toBe(404);
     expect((await post('/api/issues', { project_id: 'missing', title: 'x' })).status).toBe(400);
 
-    const listed = await api(`/api/issues?project_id=${project.id}&status=backlog`);
+    const listed = await api(`/api/issues?project_id=${project.id}&status=todo`);
     expect(listed.data).toHaveLength(1);
 
     expect((await del(`/api/agents/${agent.id}`)).status).toBe(200);
@@ -218,12 +218,12 @@ describe('server runs and websocket events', () => {
     const created = await post('/api/issues', {
       project_id: project.id,
       title: 'Explicit start',
-      status: 'backlog',
+      status: 'todo',
     });
     expect(created.status).toBe(201);
     const issueId = created.data.id;
 
-    const assigned = await patch(`/api/issues/${issueId}`, { assignee_agent_id: agent.id, status: 'todo' });
+    const assigned = await patch(`/api/issues/${issueId}`, { assignee_agent_id: agent.id });
     expect(assigned.status).toBe(200);
     await Bun.sleep(40);
     expect(store.listRuns(issueId)).toHaveLength(0);
@@ -276,22 +276,21 @@ describe('server runs and websocket events', () => {
     expect(store.getIssue(issueId)!.status).toBe('in_review');
   });
 
-  test('auto_run starts when a backlog task with an assigned Agent is moved to To Do', async () => {
+  test('auto_run starts when an Agent is assigned to a To Do task', async () => {
     const project = (await post('/api/projects', { name: 'AutoMove', key: 'AMOV' })).data;
     const agent = (await post('/api/agents', { name: 'Runner', provider: 'custom', command: script })).data;
     const created = await post('/api/issues', {
       project_id: project.id,
-      title: 'Backlog auto task',
-      status: 'backlog',
-      assignee_agent_id: agent.id,
+      title: 'Todo auto task',
+      status: 'todo',
       auto_run: true,
     });
     expect(created.status).toBe(201);
     expect(created.data.auto_run).toBe(true);
     await Bun.sleep(40);
     expect(store.listRuns(created.data.id)).toHaveLength(0);
-    const moved = await patch(`/api/issues/${created.data.id}`, { status: 'todo' });
-    expect(moved.status).toBe(200);
+    const assigned = await patch(`/api/issues/${created.data.id}`, { assignee_agent_id: agent.id });
+    expect(assigned.status).toBe(200);
     await waitUntil(() => {
       const runs = store.listRuns(created.data.id);
       return runs.length === 1 && store.getRun(runs[0].id)!.status === 'succeeded';
@@ -321,15 +320,13 @@ describe('server runs and websocket events', () => {
     expect(store.getIssue(appendOnly.issue.id)!.status).toBe('todo');
 
     const project = (await post('/api/projects', { name: 'Gate', key: 'GATE' })).data;
-    const backlogStart = await post('/api/issues', {
+    const removedBacklog = await post('/api/issues', {
       project_id: project.id,
-      title: 'Backlog auto start',
+      title: 'Removed backlog status',
       status: 'backlog',
-      assignee_agent_id: appendOnly.agent.id,
-      auto_start: true,
     });
-    expect(backlogStart.status).toBe(400);
-    expect(backlogStart.data.error).toContain('To Do');
+    expect(removedBacklog.status).toBe(400);
+    expect(removedBacklog.data.error).toContain('Invalid task status');
 
     const unassignedStart = await post('/api/issues', {
       project_id: project.id,
@@ -394,7 +391,7 @@ describe('server runs and websocket events', () => {
     try {
       const project = (await post('/api/projects', { name: 'Slow', key: 'SLOW' })).data;
       const agent = (await post('/api/agents', { name: 'Slow', provider: 'custom', command: slowScript })).data;
-      const issue = (await post('/api/issues', { project_id: project.id, title: 'Manual', status: 'backlog', assignee_agent_id: agent.id })).data;
+      const issue = (await post('/api/issues', { project_id: project.id, title: 'Manual', status: 'todo', assignee_agent_id: agent.id })).data;
 
       const started = await fetch(`${slowServer.url}/api/issues/${issue.id}/run`, {
         method: 'POST',
@@ -624,6 +621,52 @@ describe('server runs and websocket events', () => {
     const diff = await api(`/api/issues/${issue.id}/changes/file?path=${encodeURIComponent('drafts/post.md')}`);
     expect(diff.status).toBe(200);
     expect(diff.data.diff).toContain('+hello');
+  });
+
+  test('browses and previews workspace files for a task', async () => {
+    const workspace = join(tmp, 'artifact-workspace');
+    mkdirSync(join(workspace, 'deliverables'), { recursive: true });
+    writeFileSync(join(workspace, 'deliverables', 'report.md'), '# Report\n\nAll good.\n');
+    writeFileSync(join(workspace, 'deliverables', 'hero.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]));
+
+    const project = (await post('/api/projects', { name: 'Artifacts', key: 'ART', repo_path: workspace })).data;
+    const issue = (await post('/api/issues', { project_id: project.id, title: 'Produce deliverables' })).data;
+
+    const listing = await api(`/api/issues/${issue.id}/files`);
+    expect(listing.status).toBe(200);
+    expect(listing.data.available).toBe(true);
+    expect(listing.data.entries.map((entry: any) => entry.path)).toEqual(['deliverables']);
+
+    const nested = await api(`/api/issues/${issue.id}/files?path=deliverables`);
+    expect(nested.data.entries.map((entry: any) => entry.path)).toEqual(['deliverables/hero.png', 'deliverables/report.md']);
+
+    const content = await api(`/api/issues/${issue.id}/files/content?path=${encodeURIComponent('deliverables/report.md')}`);
+    expect(content.status).toBe(200);
+    expect(content.data.kind).toBe('markdown');
+    expect(content.data.content).toContain('All good.');
+
+    const image = await api(`/api/issues/${issue.id}/files/content?path=${encodeURIComponent('deliverables/hero.png')}`);
+    expect(image.data.kind).toBe('image');
+    expect(image.data.mime).toBe('image/png');
+
+    const search = await api(`/api/issues/${issue.id}/files/search?q=report`);
+    expect(search.status).toBe(200);
+    expect(search.data.results.map((entry: any) => entry.path)).toEqual(['deliverables/report.md']);
+
+    const rawUrl = `${server.url}/api/issues/${issue.id}/files/raw?path=${encodeURIComponent('deliverables/hero.png')}&token=${TOKEN}`;
+    expect((await fetch(`${server.url}/api/issues/${issue.id}/files/raw?path=deliverables/hero.png`)).status).toBe(401);
+    const raw = await fetch(rawUrl);
+    expect(raw.status).toBe(200);
+    expect(raw.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await raw.arrayBuffer())[0]).toBe(0x89);
+
+    const traversal = await api(`/api/issues/${issue.id}/files/content?path=${encodeURIComponent('../escape.txt')}`);
+    expect(traversal.status).toBe(200);
+    expect(traversal.data.available).toBe(false);
+    const rawTraversal = await fetch(
+      `${server.url}/api/issues/${issue.id}/files/raw?path=${encodeURIComponent('../escape.txt')}&token=${TOKEN}`,
+    );
+    expect(rawTraversal.status).toBe(400);
   });
 
   test('returns git changes for projects bound to a repository', async () => {

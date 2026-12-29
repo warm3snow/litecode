@@ -43,7 +43,6 @@ const DEFAULT_SEED_DATA: SeedData = {
         {
           title: 'Evaluate a blog section',
           description: 'Draft a section structure and two sample posts before deciding whether to launch it.',
-          status: 'backlog',
           priority: 'low',
         },
         {
@@ -70,7 +69,6 @@ const DEFAULT_SEED_DATA: SeedData = {
         {
           title: 'Research video and image generation workflows',
           description: 'Verify that non-coding tasks support screenshot feedback in comments, project change inspection, and follow-up runs after reopening.',
-          status: 'backlog',
           priority: 'medium',
         },
       ],
