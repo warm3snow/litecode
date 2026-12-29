@@ -2646,7 +2646,8 @@ select:focus-visible {
 }
 
 .diff-view {
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.55;
@@ -2654,8 +2655,8 @@ select:focus-visible {
 
 .diff-line {
   padding: 0 10px;
-  white-space: pre;
-  min-width: max-content;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .diff-add {

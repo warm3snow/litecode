@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FolderOpen, Save } from 'lucide-react';
+import { FolderOpen, GitBranch, Save } from 'lucide-react';
 import { pickDirectory } from '../lib/daemon';
 import type { Project } from '../lib/types';
 import { Modal } from './Modal';
@@ -7,7 +7,7 @@ import { Modal } from './Modal';
 interface ProjectModalProps {
   project?: Project | null;
   onClose: () => void;
-  onSubmit: (input: { name: string; key: string; description: string; repo_path: string }) => Promise<void>;
+  onSubmit: (input: { name: string; key: string; description: string; repo_path: string; git_enabled: boolean }) => Promise<void>;
 }
 
 export function ProjectModal({ project, onClose, onSubmit }: ProjectModalProps) {
@@ -16,6 +16,7 @@ export function ProjectModal({ project, onClose, onSubmit }: ProjectModalProps) 
   const [key, setKey] = useState(project?.key ?? '');
   const [description, setDescription] = useState(project?.description ?? '');
   const [repoPath, setRepoPath] = useState(project?.repo_path ?? '');
+  const [gitEnabled, setGitEnabled] = useState(project?.git_enabled ?? false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,6 +46,7 @@ export function ProjectModal({ project, onClose, onSubmit }: ProjectModalProps) 
         key: key.trim().toUpperCase(),
         description: description.trim(),
         repo_path: repoPath.trim(),
+        git_enabled: gitEnabled,
       });
       onClose();
     } catch (err) {
@@ -115,13 +117,13 @@ export function ProjectModal({ project, onClose, onSubmit }: ProjectModalProps) 
         </label>
 
         <label className="field">
-          <span className="field-label">Working Directory</span>
+          <span className="field-label">Workspace</span>
           <div className="input-with-btn">
             <input
               className="input mono-input"
               value={repoPath}
               onChange={(event) => setRepoPath(event.target.value)}
-              placeholder="Leave empty to use the Litecode workspace"
+              placeholder="Leave empty to use the default workspace"
             />
             <button className="btn ghost" onClick={() => void browse()} type="button">
               <FolderOpen size={14} /> Browse
@@ -129,8 +131,18 @@ export function ProjectModal({ project, onClose, onSubmit }: ProjectModalProps) 
           </div>
         </label>
         <div className="field-note">
-          The Agent runs tasks and reads/writes files in this directory. Make sure the path exists; leave empty to use ~/.litecode/workspaces/&lt;project-id&gt;.
+          Agents run tasks and read/write files in this workspace. Choose an existing folder, or leave empty to
+          auto-create ~/.litecode/workspaces/&lt;project-id&gt;.
         </div>
+
+        <label className="check-row">
+          <input type="checkbox" checked={gitEnabled} onChange={(event) => setGitEnabled(event.target.checked)} />
+          <span className="check-box" />
+          <span>
+            <GitBranch size={13} /> Enable Git
+            <small>Best for code and docs projects; not recommended for images or videos. Existing Git repos still work.</small>
+          </span>
+        </label>
       </form>
     </Modal>
   );

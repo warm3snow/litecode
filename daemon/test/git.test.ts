@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collectFileDiff, collectProjectChanges, collectTaskChanges, collectTaskFileDiff, snapshotGitBaseline } from '../src/git';
+import { collectFileDiff, collectProjectChanges, collectTaskChanges, collectTaskFileDiff, ensureGitRepo, snapshotGitBaseline } from '../src/git';
 
 const tempDirs: string[] = [];
 
@@ -32,6 +32,22 @@ async function initRepo(dir: string): Promise<void> {
   await git(dir, ['config', 'user.email', 'test@example.com']);
   await git(dir, ['config', 'user.name', 'Litecode Test']);
 }
+
+describe('ensureGitRepo', () => {
+  test('initializes a plain directory once and keeps existing repositories', async () => {
+    const dir = makeTempDir();
+    const first = await ensureGitRepo(dir);
+    expect(first.ok).toBe(true);
+    expect(first.initialized).toBe(true);
+    expect((await collectProjectChanges(dir)).available).toBe(true);
+
+    const second = await ensureGitRepo(dir);
+    expect(second.ok).toBe(true);
+    expect(second.initialized).toBe(false);
+
+    expect((await ensureGitRepo(join(dir, 'missing'))).ok).toBe(false);
+  });
+});
 
 describe('collectProjectChanges', () => {
   test('reports unavailable states clearly', async () => {

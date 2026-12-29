@@ -80,6 +80,7 @@ export interface CreateProjectInput {
   key?: string;
   description?: string;
   repo_path?: string;
+  git_enabled?: boolean;
 }
 
 export interface UpdateProjectInput {
@@ -87,6 +88,7 @@ export interface UpdateProjectInput {
   key?: string;
   description?: string;
   repo_path?: string;
+  git_enabled?: boolean;
 }
 
 export interface CreateAgentInput {
@@ -204,6 +206,7 @@ export class Store {
         key TEXT NOT NULL UNIQUE,
         description TEXT NOT NULL DEFAULT '',
         repo_path TEXT NOT NULL DEFAULT '',
+        git_enabled INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -328,6 +331,10 @@ export class Store {
     if (!issueColumns.some((column) => column.name === 'auto_run')) {
       this.db.exec('ALTER TABLE issues ADD COLUMN auto_run INTEGER NOT NULL DEFAULT 0');
     }
+    const projectColumns = this.db.query('PRAGMA table_info(projects)').all() as Row[];
+    if (!projectColumns.some((column) => column.name === 'git_enabled')) {
+      this.db.exec('ALTER TABLE projects ADD COLUMN git_enabled INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   /* ---------------- projects ---------------- */
@@ -339,6 +346,7 @@ export class Store {
       key: asString(row.key),
       description: asString(row.description),
       repo_path: asString(row.repo_path),
+      git_enabled: asNumber(row.git_enabled) === 1,
       created_at: asNumber(row.created_at),
       updated_at: asNumber(row.updated_at),
       issue_count: asNumber(row.issue_count),
@@ -405,8 +413,8 @@ export class Store {
     const id = crypto.randomUUID();
     const ts = now();
     this.db
-      .query('INSERT INTO projects (id, name, key, description, repo_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(id, name, key, (input.description ?? '').trim(), (input.repo_path ?? '').trim(), ts, ts);
+      .query('INSERT INTO projects (id, name, key, description, repo_path, git_enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, name, key, (input.description ?? '').trim(), (input.repo_path ?? '').trim(), input.git_enabled ? 1 : 0, ts, ts);
     return this.getProject(id)!;
   }
 
@@ -434,6 +442,10 @@ export class Store {
     if (patch.repo_path !== undefined) {
       sets.push('repo_path = ?');
       values.push(patch.repo_path.trim());
+    }
+    if (patch.git_enabled !== undefined) {
+      sets.push('git_enabled = ?');
+      values.push(patch.git_enabled ? 1 : 0);
     }
     if (!sets.length) return existing;
     sets.push('updated_at = ?');

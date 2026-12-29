@@ -1,10 +1,8 @@
 import { ArrowRight, FolderGit2, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { Project } from '../lib/types';
-import type { ProjectFilter } from './Sidebar';
 
 interface ProjectsViewProps {
   projects: Project[];
-  filter: ProjectFilter;
   onNew: () => void;
   onEdit: (project: Project) => void;
   onDelete: (project: Project) => void;
@@ -12,20 +10,14 @@ interface ProjectsViewProps {
   onOpenPath: (path: string) => void;
 }
 
-export function ProjectsView({ projects, filter, onNew, onEdit, onDelete, onOpenBoard, onOpenPath }: ProjectsViewProps) {
-  const visibleProjects = projects.filter((project) => {
-    if (filter === 'bound') return Boolean(project.repo_path.trim());
-    if (filter === 'workspace') return !project.repo_path.trim();
-    return true;
-  });
-  const filterLabel = filter === 'bound' ? 'Bound directories' : filter === 'workspace' ? 'Internal workspace' : 'All projects';
+export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, onOpenPath }: ProjectsViewProps) {
   return (
     <div className="view projects-view">
       <header className="page-head">
         <div className="page-head-copy">
           <div className="eyebrow">Workspace</div>
           <h1>Projects</h1>
-          <p className="page-sub">Each project groups tasks, a local working directory, and the Agents that work on them.</p>
+          <p className="page-sub">Each project groups tasks, a local workspace, and the Agents that work on them.</p>
         </div>
         <div className="page-head-side">
           <button className="btn primary" onClick={onNew} type="button">
@@ -40,19 +32,11 @@ export function ProjectsView({ projects, filter, onNew, onEdit, onDelete, onOpen
             <FolderGit2 size={34} strokeWidth={1.4} />
           </div>
           <h3>No projects yet</h3>
-          <p>Create your first project and point it at a local directory — Agents will work right there.</p>
-        </div>
-      ) : visibleProjects.length === 0 ? (
-        <div className="empty-panel">
-          <div className="empty-glyph">
-            <FolderGit2 size={34} strokeWidth={1.4} />
-          </div>
-          <h3>No projects in {filterLabel}</h3>
-          <p>Switch to All projects in the sidebar to see everything.</p>
+          <p>Create your first project and choose a workspace folder — Agents will work right there.</p>
         </div>
       ) : (
         <div className="project-grid">
-          {visibleProjects.map((project, index) => {
+          {projects.map((project, index) => {
             const done = Math.max(0, project.issue_count - project.open_count);
             const progress = project.issue_count ? Math.round((done / project.issue_count) * 100) : 0;
             return (
@@ -108,7 +92,7 @@ export function ProjectsView({ projects, filter, onNew, onEdit, onDelete, onOpen
                       </button>
                     </>
                   ) : (
-                    <span className="muted-note">No directory bound · Using workspace</span>
+                    <span className="muted-note">Default workspace · Auto-created by Litecode</span>
                   )}
                 </div>
 

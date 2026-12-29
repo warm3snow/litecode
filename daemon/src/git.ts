@@ -151,6 +151,19 @@ async function openRepo(repoPath: string): Promise<{ ok: true; repo: RepoContext
   return { ok: true, repo: { root, branch, hasHead: headRes.ok } };
 }
 
+export async function ensureGitRepo(dir: string): Promise<{ ok: boolean; initialized: boolean; message?: string }> {
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) {
+    return { ok: false, initialized: false, message: 'Workspace directory does not exist.' };
+  }
+  const inside = await runGit(dir, ['rev-parse', '--is-inside-work-tree']);
+  if (inside.ok && inside.stdout.trim() === 'true') return { ok: true, initialized: false };
+  const init = await runGit(dir, ['init', '-q']);
+  if (!init.ok) {
+    return { ok: false, initialized: false, message: init.stderr.trim() || 'Failed to initialize Git repository.' };
+  }
+  return { ok: true, initialized: true };
+}
+
 export async function collectProjectChanges(repoPath: string): Promise<ProjectChanges> {
   const opened = await openRepo(repoPath);
   if (!opened.ok) return opened.error;

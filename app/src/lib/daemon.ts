@@ -133,11 +133,11 @@ export class DaemonClient {
     return this.request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`);
   }
 
-  createProject(input: { name: string; key?: string; description?: string; repo_path?: string }): Promise<Project> {
+  createProject(input: { name: string; key?: string; description?: string; repo_path?: string; git_enabled?: boolean }): Promise<Project> {
     return this.request<Project>('/api/projects', { method: 'POST', body: input });
   }
 
-  updateProject(id: string, input: Partial<{ name: string; key: string; description: string; repo_path: string }>): Promise<Project> {
+  updateProject(id: string, input: Partial<{ name: string; key: string; description: string; repo_path: string; git_enabled: boolean }>): Promise<Project> {
     return this.request<Project>(`/api/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: input });
   }
 

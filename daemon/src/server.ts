@@ -414,7 +414,9 @@ export function startServer(options: ServerOptions): ServerHandle {
           key: optionalString(body, 'key') || undefined,
           description: optionalString(body, 'description'),
           repo_path: optionalString(body, 'repo_path'),
+          git_enabled: optionalBoolean(body, 'git_enabled'),
         });
+        await runner.prepareWorkspace(project.id, project.repo_path, project.git_enabled);
         broadcast({ type: 'project.updated' });
         return json(project, 201);
       }
@@ -435,7 +437,9 @@ export function startServer(options: ServerOptions): ServerHandle {
           key: optionalString(body, 'key'),
           description: optionalString(body, 'description'),
           repo_path: optionalString(body, 'repo_path'),
+          git_enabled: optionalBoolean(body, 'git_enabled'),
         });
+        await runner.prepareWorkspace(project.id, project.repo_path, project.git_enabled);
         broadcast({ type: 'project.updated' });
         return json(project);
       }
@@ -455,7 +459,7 @@ export function startServer(options: ServerOptions): ServerHandle {
       if (method === 'GET') {
         const project = store.getProject(id);
         if (!project) throw new NotFoundError('Project not found');
-        return json(await collectProjectChanges(project.repo_path));
+        return json(await collectProjectChanges(await runner.prepareWorkspace(project.id, project.repo_path, project.git_enabled)));
       }
       return json({ error: 'method not allowed' }, 405);
     }
@@ -467,7 +471,7 @@ export function startServer(options: ServerOptions): ServerHandle {
         if (!project) throw new NotFoundError('Project not found');
         const filePath = url.searchParams.get('path') ?? '';
         if (!filePath.trim()) throw new ValidationError('Missing file path');
-        return json(await collectFileDiff(project.repo_path, filePath));
+        return json(await collectFileDiff(await runner.prepareWorkspace(project.id, project.repo_path, project.git_enabled), filePath));
       }
       return json({ error: 'method not allowed' }, 405);
     }
@@ -484,7 +488,7 @@ export function startServer(options: ServerOptions): ServerHandle {
           ? Math.min(...issue.runs.map((run) => run.created_at))
           : issue.created_at;
         return json(
-          await collectTaskChanges(issue.project.repo_path, {
+          await collectTaskChanges(await runner.prepareWorkspace(issue.project.id, issue.project.repo_path, issue.project.git_enabled), {
             baseCommit: baseline?.captured ? baseline.baseCommit ?? '' : null,
             baseUntracked: baseline?.captured ? baseline.untracked : null,
             startedAt: firstRunAt,
@@ -506,7 +510,7 @@ export function startServer(options: ServerOptions): ServerHandle {
           ? Math.min(...issue.runs.map((run) => run.created_at))
           : issue.created_at;
         return json(
-          await collectTaskFileDiff(issue.project.repo_path, filePath, {
+          await collectTaskFileDiff(await runner.prepareWorkspace(issue.project.id, issue.project.repo_path, issue.project.git_enabled), filePath, {
             baseCommit: baseline?.captured ? baseline.baseCommit ?? '' : null,
             baseUntracked: baseline?.captured ? baseline.untracked : null,
             startedAt: firstRunAt,

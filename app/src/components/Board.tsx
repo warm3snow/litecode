@@ -90,7 +90,7 @@ export function Board({
                   </button>
                 </>
               ) : (
-                <span className="muted-note">No local directory bound; runs will use the Litecode workspace.</span>
+                <span className="muted-note">Default workspace · Auto-created by Litecode</span>
               )}
             </div>
           )}

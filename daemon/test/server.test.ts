@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventBus } from '../src/bus';
@@ -661,9 +661,29 @@ describe('server runs and websocket events', () => {
     expect(untrackedDiff.data.diff).toContain('+hello fresh');
 
     const plain = (await post('/api/projects', { name: 'Plain', key: 'PLAIN' })).data;
+    const workspaceDir = join(tmp, 'workspaces', plain.id);
+    writeFileSync(join(workspaceDir, 'note.txt'), 'workspace file\n');
     const unavailable = await api(`/api/projects/${plain.id}/changes`);
     expect(unavailable.status).toBe(200);
     expect(unavailable.data.available).toBe(false);
-    expect(unavailable.data.reason).toBe('not_configured');
+    expect(unavailable.data.reason).toBe('not_git_repo');
+    expect(existsSync(join(workspaceDir, '.git'))).toBe(false);
+
+    const plainDir = join(tmp, 'plain-folder');
+    mkdirSync(plainDir, { recursive: true });
+    writeFileSync(join(plainDir, 'draft.md'), 'draft\n');
+    const noGit = (await post('/api/projects', { name: 'No Git', key: 'NOGIT', repo_path: plainDir })).data;
+    expect(existsSync(join(plainDir, '.git'))).toBe(false);
+    expect((await api(`/api/projects/${noGit.id}/changes`)).data.reason).toBe('not_git_repo');
+
+    const gitProject = (
+      await post('/api/projects', { name: 'Git Enabled', key: 'GITON', repo_path: plainDir, git_enabled: true })
+    ).data;
+    expect(gitProject.git_enabled).toBe(true);
+    expect(existsSync(join(plainDir, '.git'))).toBe(true);
+    const gitChanges = await api(`/api/projects/${gitProject.id}/changes`);
+    expect(gitChanges.status).toBe(200);
+    expect(gitChanges.data.available).toBe(true);
+    expect(gitChanges.data.files.some((file: any) => file.path === 'draft.md' && file.untracked)).toBe(true);
   });
 });

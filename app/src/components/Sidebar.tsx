@@ -4,7 +4,6 @@ import { BrandMark } from './BrandMark';
 
 export type View = 'board' | 'projects' | 'agents';
 export type AgentFilter = 'all' | 'working' | 'idle';
-export type ProjectFilter = 'all' | 'bound' | 'workspace';
 
 interface SidebarProps {
   view: View;
@@ -15,8 +14,6 @@ interface SidebarProps {
   agents: Agent[];
   providers: ProviderDetection[];
   skills: Skill[];
-  projectFilter: ProjectFilter;
-  onProjectFilterChange: (filter: ProjectFilter) => void;
   agentFilter: AgentFilter;
   onAgentFilter: (filter: AgentFilter) => void;
   onNewAgent: () => void;
@@ -45,7 +42,7 @@ const VIEW_TITLE: Record<View, string> = {
 
 const VIEW_SUB: Record<View, string> = {
   board: 'Filter tasks by project',
-  projects: 'Manage working directories',
+  projects: 'Manage workspaces',
   agents: 'Agent Runtimes and execution status',
 };
 
@@ -58,8 +55,6 @@ export function Sidebar({
   agents,
   providers,
   skills,
-  projectFilter,
-  onProjectFilterChange,
   agentFilter,
   onAgentFilter,
   onNewAgent,
@@ -74,7 +69,6 @@ export function Sidebar({
   onOpenUrl,
 }: SidebarProps) {
   const openTotal = projects.reduce((sum, project) => sum + project.open_count, 0);
-  const linkedCount = projects.filter((project) => project.repo_path.trim()).length;
   const workingCount = agents.filter((agent) => agent.status === 'working').length;
   const idleCount = agents.length - workingCount;
   const autoProviders = providers.filter((provider) => !provider.manual && provider.id !== 'custom');
@@ -168,50 +162,24 @@ export function Sidebar({
         )}
 
         {view === 'projects' && (
-          <>
-            <div className="side-section">
-              <div className="side-label-row">
-                <span className="side-label">Views</span>
-              </div>
+          <div className="side-section side-grow">
+            <div className="side-label-row">
+              <span className="side-label">Projects</span>
+            </div>
+            {projects.map((project) => (
               <button
-                className={`project-link ${projectFilter === 'all' ? 'active' : ''}`}
-                onClick={() => onProjectFilterChange('all')}
-                type="button"
-              >
-                <FolderKanban size={15} strokeWidth={1.8} className="project-icon" />
-                <span className="project-link-name">All projects</span>
-                <span className="project-count">{projects.length}</span>
-              </button>
-              <button
-                className={`project-link ${projectFilter === 'bound' ? 'active' : ''}`}
-                onClick={() => onProjectFilterChange('bound')}
-                title="Projects bound to a local folder you chose"
+                key={project.id}
+                className={`project-link ${selectedProjectId === project.id ? 'active' : ''}`}
+                onClick={() => onSelectProject(project.id)}
                 type="button"
               >
                 <Folder size={15} strokeWidth={1.8} className="project-icon" />
-                <span className="project-link-name">Bound directories</span>
-                <span className="project-count">{linkedCount}</span>
+                <span className="project-link-name">{project.name}</span>
+                <span className="project-count">{project.open_count}</span>
               </button>
-              <button
-                className={`project-link ${projectFilter === 'workspace' ? 'active' : ''}`}
-                onClick={() => onProjectFilterChange('workspace')}
-                title="Projects using Litecode's auto-created internal workspace"
-                type="button"
-              >
-                <Layers size={15} strokeWidth={1.8} className="project-icon" />
-                <span className="project-link-name">Internal workspace</span>
-                <span className="project-count">{projects.length - linkedCount}</span>
-              </button>
-            </div>
-            <div className="side-section side-grow">
-              <div className="side-tip">
-                <strong>Bound directories</strong>: projects linked to a folder you choose on disk.
-                <br />
-                <strong>Internal workspace</strong>: projects without a bound folder; Litecode auto-creates
-                ~/.litecode/workspaces/&lt;project-id&gt;.
-              </div>
-            </div>
-          </>
+            ))}
+            {projects.length === 0 && <div className="side-empty">No projects yet. Create one first.</div>}
+          </div>
         )}
 
         {view === 'agents' && (

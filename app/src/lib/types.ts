@@ -9,6 +9,7 @@ export interface Project {
   key: string;
   description: string;
   repo_path: string;
+  git_enabled: boolean;
   created_at: number;
   updated_at: number;
   issue_count: number;

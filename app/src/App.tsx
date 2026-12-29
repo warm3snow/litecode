@@ -10,7 +10,7 @@ import { ConfirmModal } from './components/Modal';
 import { ProjectModal } from './components/ProjectModal';
 import { ProjectsView } from './components/ProjectsView';
 import { RuntimePage } from './components/RuntimePage';
-import { Sidebar, type AgentFilter, type ProjectFilter, type View } from './components/Sidebar';
+import { Sidebar, type AgentFilter, type View } from './components/Sidebar';
 import { SkillsPage } from './components/SkillsPage';
 import { DaemonClient, openExternalUrl, openLocalPath, runLoginInTerminal, waitForDaemon } from './lib/daemon';
 import type { IssueCreateStatus } from './lib/format';
@@ -69,7 +69,6 @@ export default function App() {
   const [bootError, setBootError] = useState('');
   const [view, setView] = useState<View>('board');
   const [agentFilter, setAgentFilter] = useState<AgentFilter>('all');
-  const [projectFilter, setProjectFilter] = useState<ProjectFilter>('all');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [openIssueId, setOpenIssueId] = useState<string | null>(null);
   const [issueDetail, setIssueDetail] = useState<IssueDetail | null>(null);
@@ -350,12 +349,19 @@ export default function App() {
 
   const toastError = (err: unknown) => pushToast('error', errorText(err));
 
-  const handleCreateProject = async (input: { name: string; key: string; description: string; repo_path: string }) => {
+  const handleCreateProject = async (input: {
+    name: string;
+    key: string;
+    description: string;
+    repo_path: string;
+    git_enabled: boolean;
+  }) => {
     const project = await requireClient().createProject({
       name: input.name,
       key: input.key || undefined,
       description: input.description,
       repo_path: input.repo_path,
+      git_enabled: input.git_enabled,
     });
     await refreshBootstrap();
     setSelectedProjectId(project.id);
@@ -365,7 +371,7 @@ export default function App() {
 
   const handleUpdateProject = async (
     project: Project,
-    input: { name: string; key: string; description: string; repo_path: string },
+    input: { name: string; key: string; description: string; repo_path: string; git_enabled: boolean },
   ) => {
     await requireClient().updateProject(project.id, input);
     await refreshBootstrap();
@@ -654,8 +660,6 @@ export default function App() {
         agents={agents}
         providers={providers}
         skills={skills}
-        projectFilter={projectFilter}
-        onProjectFilterChange={setProjectFilter}
         agentFilter={agentFilter}
         onAgentFilter={(filter) => {
           setSkillsPageOpen(false);
@@ -771,7 +775,7 @@ export default function App() {
                 <span className="step-num">01</span>
                 <div>
                   <strong>Create a project</strong>
-                  <span>Bind a local project directory, or let Litecode use its internal workspace.</span>
+                  <span>Choose a workspace folder, or let Litecode create one automatically.</span>
                 </div>
               </div>
               <div className="onboarding-step">
@@ -808,7 +812,6 @@ export default function App() {
         ) : view === 'projects' ? (
           <ProjectsView
             projects={projects}
-            filter={projectFilter}
             onNew={() => setModal({ kind: 'new-project' })}
             onEdit={(project) => setModal({ kind: 'edit-project', project })}
             onDelete={(project) => setModal({ kind: 'confirm-delete-project', project })}

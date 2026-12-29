@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { augmentedEnv } from './bin-path';
-import { snapshotGitBaseline } from './git';
+import { ensureGitRepo, snapshotGitBaseline } from './git';
 import { buildInvocation, buildIssuePrompt, parserFor, type Invocation } from './providers';
 import { runAcpTurn } from './providers/acp';
 import { buildControlResponseLine, describeTool, parseControlRequestLine } from './providers/parse';
@@ -100,6 +100,15 @@ export class Runner {
     return dir;
   }
 
+  /** Resolve the project workspace, initializing Git only when the project enables it. */
+  async prepareWorkspace(projectId: string, repoPath: string, gitEnabled = false): Promise<string> {
+    const configured = repoPath.trim();
+    const dir = configured || join(this.workspaceRoot, projectId);
+    if (!configured) mkdirSync(dir, { recursive: true });
+    if (gitEnabled && existsSync(dir) && statSync(dir).isDirectory()) await ensureGitRepo(dir);
+    return dir;
+  }
+
   async start(issueId: string, agentId?: string): Promise<Run> {
     const issue = this.store.getIssue(issueId);
     if (!issue) throw new NotFoundError('Task not found');
@@ -109,13 +118,12 @@ export class Runner {
     const agent = agentId ? this.store.getAgent(agentId) : issue.assignee;
     if (!agent) throw new ValidationError('Assign an Agent to the task first');
     const cwd = this.resolveCwd(issue.project.id, issue.project.repo_path);
-    if (issue.project.repo_path.trim()) {
-      try {
-        const baseline = await snapshotGitBaseline(issue.project.repo_path);
-        if (baseline) this.store.setIssueGitBaseline(issue.id, baseline.baseCommit, baseline.untracked);
-      } catch {
-        /* task change tracking is best effort */
-      }
+    if (issue.project.git_enabled) await ensureGitRepo(cwd);
+    try {
+      const baseline = await snapshotGitBaseline(cwd);
+      if (baseline) this.store.setIssueGitBaseline(issue.id, baseline.baseCommit, baseline.untracked);
+    } catch {
+      /* task change tracking is best effort */
     }
     const boundSkills = agent.skills
       .map((item) => this.store.getSkill(item.id))
