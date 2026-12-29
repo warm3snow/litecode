@@ -39,6 +39,10 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 
 Skills are reusable workflow instructions stored as `SKILL.md` documents in a local library. Create them in the app or import them from the shared `~/.agents/skills` folder. Bound Skills are written to a temporary per-run directory and referenced in the prompt by name, description, and local path; they never modify the project repository.
 
+## Litecode vs Multica
+
+Multica (https://github.com/multica-ai/multica) is the closest project to Litecode: both put AI agent work on a board and wait for a human to approve the result. Multica is a team workspace for coding agents with Cloud or self-hosted servers, PostgreSQL 17, roles, squads, shared agent pools, scheduled and webhook runs, Slack/Feishu/DingTalk/Telegram integrations, mobile apps, and a Multica License (Apache 2.0 plus conditions). Litecode is a lightweight local desktop app for one person: no account, no server, SQLite at `~/.litecode/litecode.db`, MIT licensed, and it handles documents, images, videos, websites, and code. Choose Multica for team collaboration and automation; choose Litecode for a small, fast, zero-setup local tool.
+
 ## Install summary
 
 1. Download the package for your platform from [GitHub Releases](https://github.com/warm3snow/litecode/releases/latest).

@@ -9,7 +9,7 @@
       name="description"
       content="Litecode is a free desktop app that turns plain-language tasks into finished documents, images, videos, websites, or code using the AI tool already installed on the computer. No account, no cloud — files stay in a local folder."
     />
-    <meta name="keywords" content="local AI agent, desktop workbench, agent runtime, Claude Code, Codex, CodeBuddy, OpenCode, skills, Tauri, macOS, Linux, Windows, MIT" />
+    <meta name="keywords" content="local AI agent, desktop workbench, agent runtime, Claude Code, Codex, CodeBuddy, OpenCode, skills, Tauri, macOS, Linux, Windows, MIT, Multica alternative" />
     <meta name="author" content="warm3snow" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#f7f7f8" />
@@ -131,6 +131,14 @@
                 "acceptedAnswer": {
                   "@type": "Answer",
                   "text": "Litecode is a free, open-source desktop app that hands plain-language tasks to an AI assistant already installed and signed in on your computer, then lets you review the finished work. It works for documents, images, videos, websites, and code."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does Litecode compare with Multica?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Both put AI agent work on a board and wait for a human to approve the result. Multica is a team workspace for coding agents with cloud or self-hosted servers, PostgreSQL, roles, squads, scheduling, and chat integrations. Litecode is a lightweight local desktop app for one person: no account, no server, SQLite storage, and it handles documents, images, videos, websites, and code as well as programming tasks."
                 }
               },
               {
@@ -1587,7 +1595,8 @@
         }
 
         .split,
-        .install-grid {
+        .install-grid,
+        .compare-picks {
           grid-template-columns: 1fr;
         }
 
@@ -1715,6 +1724,130 @@
         color: var(--text-mute);
       }
 
+      /* compare */
+
+      .compare-table-wrap {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--surface);
+        overflow-x: auto;
+        box-shadow: 0 14px 40px rgba(16, 24, 40, 0.05);
+      }
+
+      .compare-table {
+        width: 100%;
+        min-width: 760px;
+        border-collapse: collapse;
+        font-size: 13.5px;
+      }
+
+      .compare-table th,
+      .compare-table td {
+        padding: 15px 20px;
+        text-align: left;
+        vertical-align: top;
+        border-bottom: 1px solid var(--line-soft);
+        line-height: 1.55;
+      }
+
+      .compare-table tbody tr:last-child th,
+      .compare-table tbody tr:last-child td {
+        border-bottom: none;
+      }
+
+      .compare-table thead th {
+        border-bottom: 1px solid var(--line);
+        background: var(--surface-2);
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      .compare-table thead th.is-lite,
+      .compare-table td.is-lite {
+        background: rgba(24, 24, 27, 0.025);
+      }
+
+      .compare-table tbody th {
+        width: 170px;
+        color: var(--text-mute);
+        font-size: 11px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .compare-table td {
+        color: var(--text-dim);
+      }
+
+      .compare-table td.is-lite {
+        color: var(--text);
+      }
+
+      .compare-badge {
+        display: inline-block;
+        margin-left: 8px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 650;
+        letter-spacing: 0.02em;
+        vertical-align: middle;
+      }
+
+      .compare-picks {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin-top: 18px;
+      }
+
+      .compare-pick {
+        padding: 22px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+      }
+
+      .compare-pick.primary {
+        border-color: var(--accent);
+        box-shadow: 0 12px 32px rgba(16, 24, 40, 0.07);
+      }
+
+      .compare-pick h3 {
+        margin: 0 0 6px;
+        font-size: 15.5px;
+        letter-spacing: -0.015em;
+      }
+
+      .compare-pick p {
+        margin: 0;
+        color: var(--text-dim);
+        font-size: 13.5px;
+        line-height: 1.62;
+      }
+
+      .compare-note {
+        margin: 14px 0 0;
+        text-align: center;
+        color: var(--text-mute);
+        font-size: 12px;
+      }
+
+      .compare-note a {
+        color: var(--text-dim);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .compare-note a:hover {
+        color: var(--text);
+      }
+
     </style>
   </head>
   <body>
@@ -1734,6 +1867,7 @@
           <a href="#workflow">Workflow</a>
           <a href="#runtimes">AI apps</a>
           <a href="#skills">Skills</a>
+          <a href="#compare">Compare</a>
           <a href="#faq">FAQ</a>
           <a href="#download">Download</a>
         </div>
@@ -2144,6 +2278,93 @@
         </div>
       </section>
 
+      <section id="compare">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Compare</div>
+            <h2>Litecode vs Multica: same board idea, different scope</h2>
+            <p class="section-sub">
+              <a href="https://github.com/multica-ai/multica" target="_blank" rel="noopener noreferrer" style="text-decoration: underline; text-underline-offset: 2px">Multica</a>
+              is a team workspace for coding agents. Litecode is a lightweight local app for one person.
+              Both put AI work on a board and wait for a human to approve the result.
+            </p>
+          </div>
+          <div class="compare-table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th scope="col"></th>
+                  <th scope="col" class="is-lite">Litecode <span class="compare-badge">Local &amp; simple</span></th>
+                  <th scope="col">Multica</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Best for</th>
+                  <td class="is-lite">One person who wants a lightweight, zero-setup AI task board for any kind of work</td>
+                  <td>Teams sharing agent pools, roles, schedules, and chat triggers</td>
+                </tr>
+                <tr>
+                  <th scope="row">Setup</th>
+                  <td class="is-lite">Install the desktop app and pick a folder. No server, no sign-up.</td>
+                  <td>Multica Cloud sign-up, desktop sign-in, or self-host the full stack (Docker Compose / Helm)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Account &amp; data</th>
+                  <td class="is-lite">No account, no cloud. Everything stays in <code>~/.litecode/litecode.db</code> (SQLite)</td>
+                  <td>Account required. Data lives in Multica Cloud or your own PostgreSQL 17 server</td>
+                </tr>
+                <tr>
+                  <th scope="row">Stack</th>
+                  <td class="is-lite">Tauri 2 + local Bun/TypeScript daemon</td>
+                  <td>Next.js web + Go backend + Electron desktop + Expo mobile</td>
+                </tr>
+                <tr>
+                  <th scope="row">Work types</th>
+                  <td class="is-lite">Documents, images, videos, websites, and code — any local folder</td>
+                  <td>Focused on coding agents, issues, and diffs</td>
+                </tr>
+                <tr>
+                  <th scope="row">AI tools</th>
+                  <td class="is-lite">Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, 19 ACP runtimes, custom commands</td>
+                  <td>31 coding agent CLIs such as Claude Code, Codex, Cursor, Copilot, OpenCode, CodeBuddy</td>
+                </tr>
+                <tr>
+                  <th scope="row">Review flow</th>
+                  <td class="is-lite">Explicit Start, To Review gate, screenshot feedback, per-file Git diff panel</td>
+                  <td>Agents pick up assigned issues, post results in comments, and review diffs together</td>
+                </tr>
+                <tr>
+                  <th scope="row">Team &amp; automation</th>
+                  <td class="is-lite">None by design — single-user and local</td>
+                  <td>Workspaces, roles, squads, shared agent pools, scheduled and webhook runs, Slack / Feishu / DingTalk / Telegram integrations, mobile apps</td>
+                </tr>
+                <tr>
+                  <th scope="row">License</th>
+                  <td class="is-lite">MIT</td>
+                  <td>Multica License (Apache 2.0 plus additional conditions)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="compare-picks">
+            <article class="compare-pick primary">
+              <h3>Choose Litecode if…</h3>
+              <p>You want a small, fast, local tool that handles documents and media as well as code, with nothing to host and no account to create.</p>
+            </article>
+            <article class="compare-pick">
+              <h3>Choose Multica if…</h3>
+              <p>Several people share agents and need permissions, scheduling, chat triggers, mobile apps, or a self-hosted server with PostgreSQL.</p>
+            </article>
+          </div>
+          <p class="compare-note">
+            Both support a task board, multiple agent CLIs, Skills, run history, and human review.
+            Multica facts reflect its public README at the time of writing — see
+            <a href="https://github.com/multica-ai/multica" target="_blank" rel="noopener noreferrer">github.com/multica-ai/multica</a>.
+          </p>
+        </div>
+      </section>
+
       <section id="faq" class="faq-section">
         <div class="container">
           <div class="section-head">
@@ -2155,6 +2376,10 @@
             <details class="faq-item" open>
               <summary>What is Litecode?</summary>
               <p>Litecode is a free, open-source desktop app that hands plain-language tasks to an AI assistant already installed and signed in on your computer, then lets you review the finished work. It works for documents, images, videos, websites, and code.</p>
+            </details>
+            <details class="faq-item">
+              <summary>How does Litecode compare with Multica?</summary>
+              <p>Both put AI agent work on a board and wait for a human to approve the result. Multica is a team workspace for coding agents with cloud or self-hosted servers, PostgreSQL, roles, squads, scheduling, and chat integrations. Litecode is a lightweight local desktop app for one person: no account, no server, SQLite storage, and it handles documents, images, videos, websites, and code as well as programming tasks.</p>
             </details>
             <details class="faq-item">
               <summary>Is Litecode free and open source?</summary>
@@ -2267,6 +2492,7 @@ bun run build:mac-x64
         <div class="footer-links">
           <a href="#features">Features</a>
           <a href="#runtimes">AI apps</a>
+          <a href="#compare">Compare</a>
           <a href="#download">Download</a>
           <a href="https://github.com/warm3snow/litecode" target="_blank" rel="noreferrer">GitHub</a>
           <a href="https://x.com/warm2snow" target="_blank" rel="noreferrer">X</a>

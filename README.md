@@ -39,6 +39,24 @@ Litecode is a free desktop app that gives an AI assistant a proper place to work
 
 Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes such as GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Goose, Cline, Kilo Code, and Kiro CLI. Custom commands are supported too — any executable that reads the prompt from stdin.
 
+## Litecode vs Multica
+
+[Multica](https://github.com/multica-ai/multica) is the closest project to Litecode — both put AI agent work on a board and wait for a human to approve the result. The difference is scope: Multica is a team workspace for coding agents, while Litecode is a lightweight local app for one person working on any kind of deliverable.
+
+| | Litecode | Multica |
+|---|---|---|
+| Best for | One person who wants a lightweight, zero-setup AI task board for any kind of work | Teams sharing agent pools, roles, schedules, and chat triggers |
+| Setup | Install the desktop app and pick a folder. No server, no sign-up. | Multica Cloud sign-up, desktop sign-in, or self-host the full stack (Docker Compose / Helm) |
+| Account & data | No account, no cloud. Everything stays in `~/.litecode/litecode.db` (SQLite) | Account required. Data lives in Multica Cloud or your own PostgreSQL 17 server |
+| Stack | Tauri 2 + local Bun/TypeScript daemon | Next.js web + Go backend + Electron desktop + Expo mobile |
+| Work types | Documents, images, videos, websites, and code — any local folder | Focused on coding agents, issues, and diffs |
+| AI tools | Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, 19 ACP runtimes, custom commands | 31 coding agent CLIs such as Claude Code, Codex, Cursor, Copilot, OpenCode, CodeBuddy |
+| Review flow | Explicit Start, To Review gate, screenshot feedback, per-file Git diff panel | Agents pick up assigned issues, post results in comments, and review diffs together |
+| Team & automation | None by design — single-user and local | Workspaces, roles, squads, shared agent pools, scheduled and webhook runs, Slack / Feishu / DingTalk / Telegram integrations, mobile apps |
+| License | MIT | Multica License (Apache 2.0 plus additional conditions) |
+
+Both support a task board, multiple agent CLIs, Skills, run history, and human review. Choose Multica when several people share agents and need permissions, scheduling, or chat triggers. Choose Litecode when you want a small, fast, local tool that handles documents and media as well as code, with nothing to host or sign up for.
+
 ## Install
 
 Pick the package for the system from [Releases](https://github.com/warm3snow/litecode/releases/latest):
