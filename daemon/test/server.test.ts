@@ -238,6 +238,82 @@ describe('server runs and websocket events', () => {
     expect(store.getIssue(issueId)!.status).toBe('in_review');
   });
 
+  test('auto_run starts the Agent on creation, Request Changes, and Reopen', async () => {
+    const project = (await post('/api/projects', { name: 'AutoRun', key: 'AUTO' })).data;
+    const agent = (await post('/api/agents', { name: 'Runner', provider: 'custom', command: script })).data;
+    const created = await post('/api/issues', {
+      project_id: project.id,
+      title: 'Auto task',
+      status: 'todo',
+      assignee_agent_id: agent.id,
+      auto_run: true,
+    });
+    expect(created.status).toBe(201);
+    expect(created.data.auto_run).toBe(true);
+    const issueId = created.data.id;
+    await waitUntil(() => {
+      const runs = store.listRuns(issueId);
+      return runs.length === 1 && store.getRun(runs[0].id)!.status === 'succeeded';
+    });
+    expect(store.getIssue(issueId)!.status).toBe('in_review');
+
+    const rejected = await post(`/api/issues/${issueId}/reject`, { comment: 'Please revise' });
+    expect(rejected.status).toBe(200);
+    await waitUntil(() => {
+      const runs = store.listRuns(issueId);
+      return runs.length === 2 && store.getRun(runs[0].id)!.status === 'succeeded';
+    });
+    expect(store.getIssue(issueId)!.status).toBe('in_review');
+
+    expect((await post(`/api/issues/${issueId}/accept`, {})).status).toBe(200);
+    expect(store.getIssue(issueId)!.status).toBe('done');
+    const reopened = await patch(`/api/issues/${issueId}`, { status: 'todo' });
+    expect(reopened.status).toBe(200);
+    await waitUntil(() => {
+      const runs = store.listRuns(issueId);
+      return runs.length === 3 && store.getRun(runs[0].id)!.status === 'succeeded';
+    });
+    expect(store.getIssue(issueId)!.status).toBe('in_review');
+  });
+
+  test('auto_run starts when a backlog task with an assigned Agent is moved to To Do', async () => {
+    const project = (await post('/api/projects', { name: 'AutoMove', key: 'AMOV' })).data;
+    const agent = (await post('/api/agents', { name: 'Runner', provider: 'custom', command: script })).data;
+    const created = await post('/api/issues', {
+      project_id: project.id,
+      title: 'Backlog auto task',
+      status: 'backlog',
+      assignee_agent_id: agent.id,
+      auto_run: true,
+    });
+    expect(created.status).toBe(201);
+    expect(created.data.auto_run).toBe(true);
+    await Bun.sleep(40);
+    expect(store.listRuns(created.data.id)).toHaveLength(0);
+    const moved = await patch(`/api/issues/${created.data.id}`, { status: 'todo' });
+    expect(moved.status).toBe(200);
+    await waitUntil(() => {
+      const runs = store.listRuns(created.data.id);
+      return runs.length === 1 && store.getRun(runs[0].id)!.status === 'succeeded';
+    });
+    expect(store.getIssue(created.data.id)!.status).toBe('in_review');
+  });
+
+  test('auto_run off waits for an explicit Start Agent click', async () => {
+    const project = (await post('/api/projects', { name: 'Manual', key: 'MAN' })).data;
+    const agent = (await post('/api/agents', { name: 'Runner', provider: 'custom', command: script })).data;
+    const created = await post('/api/issues', {
+      project_id: project.id,
+      title: 'Manual task',
+      status: 'todo',
+      assignee_agent_id: agent.id,
+      auto_run: false,
+    });
+    await Bun.sleep(60);
+    expect(store.getIssue(created.data.id)!.auto_run).toBe(false);
+    expect(store.listRuns(created.data.id)).toHaveLength(0);
+  });
+
   test('auto_start requires an assigned todo issue and is opt-in', async () => {
     const appendOnly = await createProjectAgentIssue({ auto_start: false });
     await Bun.sleep(40);

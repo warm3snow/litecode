@@ -491,6 +491,7 @@ export default function App() {
     priority: string;
     assignee_agent_id: string | null;
     auto_start: boolean;
+    auto_run: boolean;
   }) => {
     const created = await requireClient().createIssue(input);
     await refreshBootstrap();
@@ -502,7 +503,7 @@ export default function App() {
 
   const handleUpdateIssue = async (
     id: string,
-    patch: Partial<{ title: string; description: string; status: IssueStatus; priority: string; project_id: string; assignee_agent_id: string | null }>,
+    patch: Partial<{ title: string; description: string; status: IssueStatus; priority: string; project_id: string; assignee_agent_id: string | null; auto_run: boolean }>,
   ) => {
     const updated = await requireClient().updateIssue(id, patch);
     const preferActive = Boolean(updated.active_run) && (patch.assignee_agent_id !== undefined || patch.status !== undefined);

@@ -46,7 +46,7 @@ interface IssuePageProps {
   onClose: () => void;
   onUpdate: (
     id: string,
-    patch: Partial<{ title: string; description: string; status: IssueStatus; priority: string; project_id: string; assignee_agent_id: string | null }>,
+    patch: Partial<{ title: string; description: string; status: IssueStatus; priority: string; project_id: string; assignee_agent_id: string | null; auto_run: boolean }>,
   ) => Promise<void>;
   onDelete: (issue: IssueDetail) => void;
   onAddComment: (id: string, body: string, attachmentIds?: string[]) => Promise<void>;
@@ -623,7 +623,9 @@ export function IssuePage({
                         <>
                           Assigned to <strong>{issue.assignee?.name}</strong>
                           <span className="dot-sep">·</span>
-                          Click the button on the right to start the Agent; any unsent comments and screenshots are submitted with the run
+                          {issue.auto_run
+                            ? 'Auto-run is on; if the previous run failed, click Start Agent to retry'
+                            : 'Click the button on the right to start the Agent; any unsent comments and screenshots are submitted with the run'}
                         </>
                       ) : (
                         'Select an Agent under Assignee on the right before starting a run.'
@@ -996,6 +998,21 @@ export function IssuePage({
                       {agent.name} · {PROVIDER_LABEL[agent.provider] ?? agent.provider}
                     </option>
                   ))}
+                </select>
+              </label>
+              <label className="meta-field">
+                <span>Auto-run</span>
+                <select
+                  className="select"
+                  value={issue.auto_run ? 'on' : 'off'}
+                  onChange={(event) =>
+                    void act('auto-run', () => onUpdate(issue.id, { auto_run: event.target.value === 'on' }))
+                  }
+                  disabled={Boolean(activeRun)}
+                  title="Automatically start the assigned Agent on creation, after Request Changes, after Reopen, or when moved to To Do"
+                >
+                  <option value="off">Off</option>
+                  <option value="on">On</option>
                 </select>
               </label>
             </section>

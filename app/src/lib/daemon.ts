@@ -243,6 +243,7 @@ export class DaemonClient {
     priority?: string;
     assignee_agent_id?: string | null;
     auto_start?: boolean;
+    auto_run?: boolean;
   }): Promise<IssueDetail> {
     return this.request<IssueDetail>('/api/issues', { method: 'POST', body: input });
   }
@@ -256,6 +257,7 @@ export class DaemonClient {
       status: string;
       priority: string;
       assignee_agent_id: string | null;
+      auto_run: boolean;
     }>,
   ): Promise<IssueDetail> {
     return this.request<IssueDetail>(`/api/issues/${encodeURIComponent(id)}`, { method: 'PATCH', body: input });

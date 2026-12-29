@@ -73,6 +73,7 @@ export interface Issue {
   status: IssueStatus;
   priority: IssuePriority;
   assignee_agent_id: string | null;
+  auto_run: boolean;
   created_at: number;
   updated_at: number;
   project?: Project;

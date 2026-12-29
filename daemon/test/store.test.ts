@@ -147,6 +147,15 @@ describe('issues', () => {
     expect(a.priority).toBe('medium');
   });
 
+  test('round-trips the auto_run flag', () => {
+    const p = store.createProject({ name: 'Auto', key: 'AUTO' });
+    const issue = store.createIssue({ project_id: p.id, title: 'Auto task', auto_run: true });
+    expect(issue.auto_run).toBe(true);
+    expect(store.getIssue(issue.id)!.auto_run).toBe(true);
+    const updated = store.updateIssue(issue.id, { auto_run: false });
+    expect(updated.auto_run).toBe(false);
+  });
+
   test('validates issue relations and fields', () => {
     const p = store.createProject({ name: 'Alpha', key: 'ALP' });
     expect(() => store.createIssue({ project_id: 'missing', title: 'x' })).toThrow(/Project not found/);

@@ -5,6 +5,35 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-29
+
+### Added
+
+- **Per-runtime model selection** — creating or editing an Agent now offers a model picker populated from the selected Agent Runtime's common models (Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and more), plus a custom model input and a default option.
+- **Expanded Agent Runtime support** — added native Gemini CLI support and 19 ACP runtimes (GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code, MiMo Code).
+- **Manual Custom Runtimes** — add, edit, and delete named custom runtimes with a command, extra args, and description; assign them to Agents like built-in runtimes.
+- **Agent Runtime install / update** — startup version checks show an update arrow (`→ vX.Y.Z ↓`) for outdated runtimes and a download arrow for missing runtimes, with one-click npm / bun / brew / self-update execution.
+- **Agent Runtime login indicators** — installed runtimes show `Signed in`, `Sign in required`, or `No sign-in required`; sign-in opens the system Terminal with each runtime's own official CLI command (for example `claude auth login`, `codex login`, `qodercli login`, `opencode auth login`) and offers a Recheck button. Litecode never provides a unified login or stores credentials.
+- **Task-scoped Changes panel** — the Changes panel now shows every file changed by the task, including changes the Agent committed during the run as well as uncommitted files, organized in a directory tree; pre-existing unrelated untracked files are excluded.
+- **Task Auto-run** — tasks now have a persistent Auto-run option (checked by default when creating a task); when enabled, the assigned Agent starts automatically on creation and again after Request Changes, Reopen, or moving the task to To Do, instead of requiring Start Agent at each stage. Auto-run can also be toggled in the task Properties panel; failed runs still wait for an explicit retry.
+
+### Changed
+
+- Agent Runtime detection, version checks, and login status are cached after startup; manual Recheck refreshes login state on demand.
+- OpenCode, Cline, Goose, Kilo Code, and OMP are marked as configuration-only (`No sign-in required`).
+
+### Fixed
+
+- Qoder login status now reads the official `~/.qoder/.auth/user` session file so a successful `qodercli login` is recognized.
+- The task Changes panel no longer misses files that were committed by the Agent or shows unrelated working-tree leftovers.
+
+### Release artifacts
+
+- macOS arm64: `litecode-0.1.1-macos-arm64.dmg`
+- macOS x64: `litecode-0.1.1-macos-x64.dmg`
+- Linux x64: `litecode-0.1.1-linux-x64.deb`, `litecode-0.1.1-linux-x64.AppImage`
+- Windows x64: `litecode-0.1.1-windows-x64-setup.exe`
+
 ## [0.1.0] - 2026-12-28
 
 ### Added

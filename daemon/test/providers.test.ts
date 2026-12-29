@@ -255,6 +255,7 @@ describe('buildIssuePrompt', () => {
       status: 'todo',
       priority: 'high',
       assignee_agent_id: 'a1',
+      auto_run: false,
       created_at: 0,
       updated_at: 0,
     };
@@ -300,6 +301,7 @@ describe('buildIssuePrompt', () => {
       status: 'todo',
       priority: 'medium',
       assignee_agent_id: 'a1',
+      auto_run: false,
       created_at: 0,
       updated_at: 0,
     };

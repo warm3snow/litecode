@@ -24,6 +24,7 @@ interface IssueModalProps {
     priority: string;
     assignee_agent_id: string | null;
     auto_start: boolean;
+    auto_run: boolean;
   }) => Promise<void>;
 }
 
@@ -41,7 +42,7 @@ export function IssueModal({
   const [status, setStatus] = useState<IssueCreateStatus>(defaultStatus);
   const [priority, setPriority] = useState('medium');
   const [assigneeId, setAssigneeId] = useState('');
-  const [autoStart, setAutoStart] = useState(true);
+  const [autoRun, setAutoRun] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -66,7 +67,8 @@ export function IssueModal({
         status,
         priority,
         assignee_agent_id: assigneeId || null,
-        auto_start: autoStart && canAutoStart,
+        auto_start: autoRun && canAutoStart,
+        auto_run: autoRun,
       });
       onClose();
     } catch (err) {
@@ -178,20 +180,23 @@ export function IssueModal({
           </div>
         )}
 
-        <label className={`check-row ${canAutoStart ? '' : 'disabled'}`}>
+        <label className="check-row">
           <input
             type="checkbox"
-            checked={autoStart && canAutoStart}
-            disabled={!canAutoStart}
-            onChange={(event) => setAutoStart(event.target.checked)}
+            checked={autoRun}
+            onChange={(event) => setAutoRun(event.target.checked)}
           />
           <span className="check-box" />
           <span>
-            <Play size={13} /> Start the Agent immediately after creating
+            <Play size={13} /> Auto-run this task
             <small>
-              {canAutoStart
-                ? 'The task moves to In Progress, then To Review when the Agent finishes; you can accept or send it back'
-                : 'Assign an Agent and set status to To Do to start immediately'}
+              {autoRun
+                ? canAutoStart
+                  ? 'The Agent starts immediately after creating, and again after Request Changes, Reopen, or moving this task to To Do — no need to click Start Agent each stage.'
+                  : !assigneeId
+                    ? 'Auto-run is saved on this task. Assign an Agent and move it to To Do and it will start automatically.'
+                    : 'Auto-run is saved on this task. It starts automatically once the task is in To Do.'
+                : 'The Agent waits for you to click Start Agent each time.'}
             </small>
           </span>
         </label>

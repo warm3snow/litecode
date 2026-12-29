@@ -145,6 +145,7 @@ export interface CreateIssueInput {
   status?: string;
   priority?: string;
   assignee_agent_id?: string | null;
+  auto_run?: boolean;
 }
 
 export interface UpdateIssueInput {
@@ -154,6 +155,7 @@ export interface UpdateIssueInput {
   status?: string;
   priority?: string;
   assignee_agent_id?: string | null;
+  auto_run?: boolean;
 }
 
 export interface IssueFilter {
@@ -256,6 +258,7 @@ export class Store {
         status TEXT NOT NULL DEFAULT 'backlog',
         priority TEXT NOT NULL DEFAULT 'medium',
         assignee_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
+        auto_run INTEGER NOT NULL DEFAULT 0,
         base_commit TEXT,
         base_untracked TEXT,
         created_at INTEGER NOT NULL,
@@ -321,6 +324,9 @@ export class Store {
     }
     if (!issueColumns.some((column) => column.name === 'base_untracked')) {
       this.db.exec('ALTER TABLE issues ADD COLUMN base_untracked TEXT');
+    }
+    if (!issueColumns.some((column) => column.name === 'auto_run')) {
+      this.db.exec('ALTER TABLE issues ADD COLUMN auto_run INTEGER NOT NULL DEFAULT 0');
     }
   }
 
@@ -872,6 +878,7 @@ export class Store {
       status: asString(row.status, 'backlog') as IssueStatus,
       priority: asString(row.priority, 'medium') as IssuePriority,
       assignee_agent_id: assigneeId,
+      auto_run: asNumber(row.auto_run) === 1,
       created_at: asNumber(row.created_at),
       updated_at: asNumber(row.updated_at),
       project: project ?? undefined,
@@ -957,10 +964,22 @@ export class Store {
     const number = this.nextIssueNumber(project.id);
     this.db
       .query(
-        `INSERT INTO issues (id, project_id, number, title, description, status, priority, assignee_agent_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO issues (id, project_id, number, title, description, status, priority, assignee_agent_id, auto_run, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, project.id, number, title, (input.description ?? '').trim(), status, priority, assigneeId, ts, ts);
+      .run(
+        id,
+        project.id,
+        number,
+        title,
+        (input.description ?? '').trim(),
+        status,
+        priority,
+        assigneeId,
+        input.auto_run ? 1 : 0,
+        ts,
+        ts,
+      );
     return this.hydrateIssue(this.db.query(`${ISSUE_SELECT} WHERE i.id = ?`).get(id) as Row);
   }
 
@@ -1014,6 +1033,10 @@ export class Store {
       }
       sets.push('assignee_agent_id = ?');
       values.push(patch.assignee_agent_id);
+    }
+    if (patch.auto_run !== undefined) {
+      sets.push('auto_run = ?');
+      values.push(patch.auto_run ? 1 : 0);
     }
     if (!sets.length) return existing;
     sets.push('updated_at = ?');

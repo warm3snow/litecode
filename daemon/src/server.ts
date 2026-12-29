@@ -531,6 +531,7 @@ export function startServer(options: ServerOptions): ServerHandle {
         const assignee = optionalNullableString(body, 'assignee_agent_id');
         const status = optionalString(body, 'status');
         const autoStart = optionalBoolean(body, 'auto_start') ?? false;
+        const autoRun = optionalBoolean(body, 'auto_run') ?? false;
         if (autoStart) {
           if ((status ?? 'backlog') !== 'todo') {
             throw new ValidationError('Only tasks in To Do can start running immediately after creation');
@@ -546,8 +547,11 @@ export function startServer(options: ServerOptions): ServerHandle {
           status,
           priority: optionalString(body, 'priority'),
           assignee_agent_id: assignee,
+          auto_run: autoRun,
         });
-        if (autoStart) await maybeAutoStart(issue.id);
+        if (autoStart || (autoRun && (status ?? 'backlog') === 'todo' && Boolean(assignee))) {
+          await maybeAutoStart(issue.id);
+        }
         broadcast({ type: 'issue.updated', issueId: issue.id });
         return json(store.getIssue(issue.id), 201);
       }
@@ -563,6 +567,9 @@ export function startServer(options: ServerOptions): ServerHandle {
       }
       if (method === 'PATCH') {
         const body = await readBody(req);
+        const before = store.getIssue(id);
+        if (!before) throw new NotFoundError('Task not found');
+        const autoRunPatch = optionalBoolean(body, 'auto_run');
         store.updateIssue(id, {
           project_id: optionalString(body, 'project_id'),
           title: optionalString(body, 'title'),
@@ -570,7 +577,20 @@ export function startServer(options: ServerOptions): ServerHandle {
           status: optionalString(body, 'status'),
           priority: optionalString(body, 'priority'),
           assignee_agent_id: optionalNullableString(body, 'assignee_agent_id'),
+          auto_run: autoRunPatch,
         });
+        const updated = store.getIssue(id)!;
+        const enteringTodo = before.status !== 'todo' && updated.status === 'todo';
+        const assigneeAdded =
+          !before.assignee_agent_id && Boolean(updated.assignee_agent_id) && before.assignee_agent_id !== updated.assignee_agent_id;
+        const autoRunEnabled = autoRunPatch === true && !before.auto_run;
+        const shouldAutoStart =
+          updated.auto_run &&
+          updated.status === 'todo' &&
+          Boolean(updated.assignee_agent_id) &&
+          !updated.active_run &&
+          (enteringTodo || assigneeAdded || autoRunEnabled);
+        if (shouldAutoStart) await maybeAutoStart(id);
         broadcast({ type: 'issue.updated', issueId: id });
         return json(store.getIssue(id));
       }
@@ -637,7 +657,10 @@ export function startServer(options: ServerOptions): ServerHandle {
       const id = decodeURIComponent(match[1]);
       if (method === 'POST') {
         const body = await readBody(req);
-        store.rejectIssue(id, optionalString(body, 'comment'), optionalArgs(body, 'attachment_ids') ?? []);
+        const rejected = store.rejectIssue(id, optionalString(body, 'comment'), optionalArgs(body, 'attachment_ids') ?? []);
+        if (rejected.auto_run && rejected.assignee_agent_id) {
+          await maybeAutoStart(id);
+        }
         broadcast({ type: 'issue.updated', issueId: id });
         return json(store.getIssue(id));
       }

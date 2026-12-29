@@ -15,7 +15,7 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - **Review model:** an Agent's result waits in To Review. Accept it to close the task, or request changes with a comment and screenshots carried into the next run. Runs never start implicitly.
 - **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, internal workspace under `~/.litecode/workspaces/`.
 - **Runtime management:** the Agent Runtime page shows signed-in/sign-in-required status for installed runtimes, marks configuration-only runtimes (OpenCode, Cline, Goose, Kilo Code, OMP) as no sign-in required, opens each runtime's own official CLI login command in the system terminal (no unified Litecode login or stored credentials), shows an update/download arrow when a newer version or missing runtime is detected at startup, and lets you add custom runtimes.
-- **Current version:** 0.1.0.
+- **Current version:** 0.1.1.
 - **License:** MIT.
 
 ## Primary links
