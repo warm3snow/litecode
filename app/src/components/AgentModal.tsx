@@ -33,9 +33,12 @@ export function AgentModal({
 }: AgentModalProps) {
   const editing = Boolean(agent);
   const defaultProvider = agent?.provider ?? providers.find((p) => p.installed)?.id ?? providers[0]?.id ?? 'claude';
+  const initialModel = agent?.model ?? '';
+  const initialProviderModels = providers.find((p) => p.id === defaultProvider)?.models ?? [];
   const [name, setName] = useState(agent?.name ?? '');
   const [provider, setProvider] = useState<string>(defaultProvider);
-  const [model, setModel] = useState(agent?.model ?? '');
+  const [model, setModel] = useState(initialModel);
+  const [customModel, setCustomModel] = useState(initialModel !== '' && !initialProviderModels.includes(initialModel));
   const [command, setCommand] = useState(agent?.command ?? '');
   const [argsText, setArgsText] = useState((agent?.args ?? []).join('\n'));
   const [description, setDescription] = useState(agent?.description ?? '');
@@ -119,21 +122,54 @@ export function AgentModal({
               placeholder="e.g. Builder, Reviewer"
             />
           </label>
-          <label className="field grow">
-            <span className="field-label">Model (optional)</span>
-            <input
-              className="input input-lg mono-input"
-              value={model}
-              onChange={(event) => setModel(event.target.value)}
-              placeholder="Leave empty to use the Agent Runtime default"
-              list="agent-model-options"
-            />
-            <datalist id="agent-model-options">
-              {(selected?.models ?? []).map((item) => (
-                <option key={item} value={item} />
-              ))}
-            </datalist>
-          </label>
+          <div className="field grow">
+            <span className="field-label">Model</span>
+            {provider === 'custom' ? (
+              <div className="model-unavailable">
+                Custom commands receive model flags through Extra Args below.
+              </div>
+            ) : (
+              <>
+                <select
+                  className="select input-lg mono-input"
+                  value={customModel ? '__custom__' : model}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === '__custom__') {
+                      setCustomModel(true);
+                      setModel('');
+                    } else {
+                      setCustomModel(false);
+                      setModel(value);
+                    }
+                  }}
+                >
+                  <option value="">Default (Agent Runtime default)</option>
+                  {(selected?.models ?? []).map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                  <option value="__custom__">Custom model…</option>
+                </select>
+                {customModel && (
+                  <input
+                    className="input input-lg mono-input"
+                    autoFocus
+                    value={model}
+                    onChange={(event) => setModel(event.target.value)}
+                    placeholder="e.g. claude-sonnet-4-5"
+                  />
+                )}
+                <span className="field-note">
+                  {selected?.models.length
+                    ? `${selected.models.length} common models available for ${selected.displayName}. `
+                    : ''}
+                  Leave on default to use the Agent Runtime&apos;s own default.
+                </span>
+              </>
+            )}
+          </div>
         </div>
 
         <div className="field dependency-section">
@@ -158,6 +194,7 @@ export function AgentModal({
                       <>
                         {' · '}
                         {selected.installed ? (selected.version ? `v${selected.version}` : 'Configurable') : 'Not installed'}
+                        {provider !== 'custom' && ` · ${model || 'default model'}`}
                       </>
                     )}
                   </span>
@@ -176,7 +213,10 @@ export function AgentModal({
                           className={`provider-option ${active ? 'active' : ''} ${item.installed ? '' : 'missing'}`}
                           onClick={() => {
                             setProvider(item.id);
-                            if (item.id !== provider) setModel('');
+                            if (item.id !== provider) {
+                              setModel('');
+                              setCustomModel(false);
+                            }
                           }}
                         >
                           <span className={`status-dot ${item.installed ? 'online' : 'offline'}`} />
@@ -268,7 +308,7 @@ export function AgentModal({
             </div>
           </div>
           <span className="field-note">
-            Agent Runtime provides the execution environment; Skills provide reusable workflow instructions. Bound Skills are passed to the Agent at runtime with their descriptions and local SKILL.md paths.
+            Agent Runtime provides the execution environment and model; Skills provide reusable workflow instructions. Bound Skills are passed to the Agent at runtime with their descriptions and local SKILL.md paths.
           </span>
         </div>
 

@@ -129,6 +129,20 @@ describe('buildInvocation', () => {
 });
 
 describe('detectProviders', () => {
+  test('exposes common model lists for each Agent Runtime', () => {
+    const providers = detectProviders(true);
+    const models = Object.fromEntries(providers.map((provider) => [provider.id, provider.models]));
+    expect(models.claude).toEqual(['sonnet', 'opus', 'fable', 'haiku']);
+    expect(models.codex).toContain('gpt-5.3-codex');
+    expect(models.codex).toContain('gpt-5');
+    expect(models.codebuddy).toContain('deepseek-v4.1-flash');
+    expect(models.codebuddy).toContain('glm-5.4');
+    expect(models.opencode).toContain('anthropic/claude-sonnet-4-5');
+    expect(models.opencode).toContain('google/gemini-2.5-pro');
+    expect(models.opencode).toContain('deepseek/deepseek-chat');
+    expect(models.custom).toEqual([]);
+  });
+
   test('always reports custom as available and caches results', () => {
     const first = detectProviders();
     const second = detectProviders();

@@ -4239,3 +4239,13 @@ select:focus-visible {
   color: var(--text);
   background: #ececef;
 }
+
+.model-unavailable {
+  padding: 9px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-mute);
+  font-size: 11px;
+  line-height: 1.5;
+}

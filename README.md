@@ -62,6 +62,7 @@ Litecode keeps three things:
 - Only one active run per task; status, project, and assignee changes are locked while a run is active; supports manual stop, timeout termination, and recovery after restart
 - Skills: manage a local Skill library from the Agent page (create/edit/delete SKILL.md documents, or import SKILL.md and supporting files from `~/.agents/skills`); search and multi-select Skills when creating or editing an Agent; at runtime, bound Skills are materialized into a run directory and referenced in the prompt with name, description, and local SKILL.md path
 - Agent Runtime auto-detection: Claude Code, Codex, CodeBuddy, OpenCode
+- Model selection: when creating or editing an Agent, pick a model from the selected Agent Runtime's common model list (Claude Code: `sonnet` / `opus` / `fable` / `haiku`; Codex: GPT-6/GPT-5 series; CodeBuddy: DeepSeek / GLM / MiniMax / Kimi / Qwen; OpenCode: Anthropic / OpenAI / Google / DeepSeek / Qwen / Kimi / xAI / Zhipu models) or enter any custom model id; leaving it on default lets the Runtime choose its own model
 - Custom command Agents: prompt is passed on stdin, working directory is the project directory
 - Run history: final output, error, exit code, and full logs for every run
 
@@ -193,7 +194,7 @@ bun run seed --file seed.json --reset
 ## Usage Workflow
 
 1. Open the app and create a project (optionally bind a local project directory for code, video, image, or other deliverables; leave empty to use the internal workspace).
-2. Go to the Agent page and create an Agent: pick an installed Agent Runtime or configure a custom command, and optionally bind Skills.
+2. Go to the Agent page and create an Agent: pick an installed Agent Runtime, choose a common model or enter a custom one, optionally configure a custom command, and bind Skills.
 3. Return to the board and create a task in Backlog or To Do. To start right away, choose To Do, assign an Agent, and check "Start the Agent immediately after creating". Or create it first, open the task page, and click Start Agent.
 4. Click a card to open the full task page and inspect live logs, final output, comments, and the Changes entry; for Git projects, open the Changes panel to browse changed files by directory tree and inspect one file's diff at a time.
 5. Paste screenshots directly in the comment box and add text. When done, the task moves to To Review: click Accept to finish, or add feedback plus screenshots and click Request Changes to return it to To Do, then Start Agent again — comments and screenshots are included in the new run.
