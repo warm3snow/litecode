@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { augmentedEnv, findExecutable, readVersion } from '../bin-path';
@@ -62,7 +62,7 @@ const ACP_LOGIN_COMMANDS: Record<string, string> = {
   kiro: 'kiro-cli login',
   devin: 'devin',
   dsh: 'dsh',
-  qoder: 'qoder',
+  qoder: 'qodercli login',
   omp: 'omp',
   muse: 'muse',
   mimo: 'mimo',
@@ -314,10 +314,83 @@ function versionFromPath(bin: string): string | undefined {
   return undefined;
 }
 
-function loginStatus(meta: ProviderMeta): boolean | undefined {
+function hasAuthFile(file: string): boolean {
+  try {
+    const raw = readFileSync(file, 'utf8').trim();
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>;
+      if (record.accounts && typeof record.accounts === 'object') {
+        return Object.keys(record.accounts as Record<string, unknown>).length > 0;
+      }
+      if (record.tokens && typeof record.tokens === 'object') {
+        return Object.keys(record.tokens as Record<string, unknown>).length > 0;
+      }
+      return Object.keys(record).length > 0;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function probeLoginCommand(bin: string, args: string[], timeoutMs = 1800): string | null {
+  try {
+    const proc = Bun.spawnSync({
+      cmd: [bin, ...args],
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: timeoutMs,
+      env: augmentedEnv(),
+    });
+    return `${proc.stdout.toString()}\n${proc.stderr.toString()}`;
+  } catch {
+    return null;
+  }
+}
+
+function loginStatus(meta: ProviderMeta, bin?: string): boolean | undefined {
+  const home = homedir();
+  if (meta.id === 'claude' && bin) {
+    const output = probeLoginCommand(bin, ['auth', 'status']);
+    if (output) {
+      try {
+        const parsed = JSON.parse(output.trim()) as { loggedIn?: unknown };
+        if (typeof parsed.loggedIn === 'boolean') return parsed.loggedIn;
+      } catch {
+        /* fall through to text parsing */
+      }
+      const lower = output.toLowerCase();
+      if (/not logged in|logged out|login required/.test(lower)) return false;
+      if (/logged in|authenticated/.test(lower)) return true;
+    }
+    return hasAuthFile(join(home, '.claude', '.credentials.json'));
+  }
+  if (meta.id === 'codex' && bin) {
+    const output = probeLoginCommand(bin, ['login', 'status'], 1500);
+    if (output) {
+      const lower = output.toLowerCase();
+      if (/not logged in|logged out|login required/.test(lower)) return false;
+      if (/logged in|authenticated/.test(lower)) return true;
+    }
+    return hasAuthFile(join(home, '.codex', 'auth.json'));
+  }
+  if (meta.id === 'qoder') {
+    return hasAuthFile(join(home, '.qoder', 'qoder_oauth_creds.json'));
+  }
+  if (meta.id === 'opencode') {
+    return hasAuthFile(join(home, '.local', 'share', 'opencode', 'auth.json'));
+  }
+  if (meta.id === 'gemini') {
+    if (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_APPLICATION_CREDENTIALS) return true;
+    return (
+      hasAuthFile(join(home, '.gemini', 'oauth_creds.json')) ||
+      hasAuthFile(join(home, '.gemini', 'google_accounts.json'))
+    );
+  }
   const dirs = meta.loginDirs ?? meta.acp?.loginDirs ?? [];
   if (dirs.length === 0) return undefined;
-  const home = homedir();
   return dirs.some((dir) => existsSync(join(home, dir)));
 }
 
@@ -347,7 +420,7 @@ export function detectProviders(fresh = false): ProviderDetection[] {
     const plan = resolveInstallCommand(meta, detection);
     detection.can_update = Boolean(updateAvailable && plan);
     detection.can_download = Boolean(!installed && plan);
-    if (installed) detection.logged_in = loginStatus(meta);
+    if (installed) detection.logged_in = loginStatus(meta, bin ?? undefined);
     return detection;
   });
   detectionCache = data;
@@ -402,7 +475,7 @@ export function refreshProviderLogin(id: string): ProviderDetection | null {
   if (!current) return null;
   const updated: ProviderDetection = {
     ...current,
-    logged_in: current.installed ? loginStatus(meta) : undefined,
+    logged_in: current.installed ? loginStatus(meta, current.path) : undefined,
   };
   if (detectionCache) {
     detectionCache = detectionCache.map((provider) => (provider.id === id ? updated : provider));

@@ -213,6 +213,7 @@ describe('detectProviders', () => {
     expect(providers.find((provider) => provider.id === 'claude')?.login_command).toBe('claude auth login');
     expect(providers.find((provider) => provider.id === 'codex')?.login_command).toBe('codex login');
     expect(providers.find((provider) => provider.id === 'opencode')?.login_command).toBe('opencode auth login');
+    expect(providers.find((provider) => provider.id === 'qoder')?.login_command).toBe('qodercli login');
   });
 
   test('always reports custom as available and caches results', () => {
