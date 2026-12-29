@@ -4402,3 +4402,8 @@ select:focus-visible {
 .runtime-action.recheck {
   color: var(--text-dim);
 }
+
+.runtime-login-tag.no-login {
+  color: var(--text-dim);
+  background: var(--surface-2);
+}

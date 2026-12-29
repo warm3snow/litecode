@@ -208,12 +208,18 @@ describe('detectProviders', () => {
     for (const provider of providers.filter((item) => item.kind !== 'manual')) {
       expect(provider.login_command).toBeTruthy();
       expect(provider.login_hint).toBeTruthy();
-      if (provider.installed) expect(typeof provider.logged_in).toBe('boolean');
+      if (provider.installed && provider.login_required !== false) expect(typeof provider.logged_in).toBe('boolean');
     }
     expect(providers.find((provider) => provider.id === 'claude')?.login_command).toBe('claude auth login');
     expect(providers.find((provider) => provider.id === 'codex')?.login_command).toBe('codex login');
     expect(providers.find((provider) => provider.id === 'opencode')?.login_command).toBe('opencode auth login');
     expect(providers.find((provider) => provider.id === 'qoder')?.login_command).toBe('qodercli login');
+    const opencode = providers.find((provider) => provider.id === 'opencode')!;
+    expect(opencode.login_required).toBe(false);
+    if (opencode.installed) expect(opencode.logged_in).toBeUndefined();
+    expect(providers.find((provider) => provider.id === 'goose')?.login_required).toBe(false);
+    expect(providers.find((provider) => provider.id === 'cline')?.login_required).toBe(false);
+    expect(providers.find((provider) => provider.id === 'qoder')?.login_required).toBe(true);
   });
 
   test('always reports custom as available and caches results', () => {

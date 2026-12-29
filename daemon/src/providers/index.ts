@@ -23,6 +23,7 @@ export interface ProviderMeta {
   login_command?: string;
   login_hint?: string;
   loginDirs?: string[];
+  login_required?: boolean;
 }
 
 export interface ProviderDetection extends ProviderMeta {
@@ -35,6 +36,7 @@ export interface ProviderDetection extends ProviderMeta {
   can_download?: boolean;
   custom_runtime_id?: string;
   logged_in?: boolean;
+  login_required?: boolean;
 }
 
 export interface Invocation {
@@ -68,6 +70,8 @@ const ACP_LOGIN_COMMANDS: Record<string, string> = {
   mimo: 'mimo',
 };
 
+const NO_LOGIN_REQUIRED = new Set(['opencode', 'goose', 'cline', 'kilo', 'omp']);
+
 const ACP_NPM_PACKAGES: Record<string, string> = {
   copilot: '@github/copilot',
   qwen: '@qwen-code/qwen-code',
@@ -90,8 +94,11 @@ function acpProviderMeta(spec: AcpAgentSpec): ProviderMeta {
     models: spec.models ?? [],
     npmPackage: ACP_NPM_PACKAGES[spec.id],
     acp: spec,
+    login_required: !NO_LOGIN_REQUIRED.has(spec.id),
     login_command: ACP_LOGIN_COMMANDS[spec.id] ?? command,
-    login_hint: `${spec.displayName} uses its own official sign-in. Run \`${ACP_LOGIN_COMMANDS[spec.id] ?? command}\` in a terminal and complete the provider login flow; Litecode never stores your credentials.`,
+    login_hint: NO_LOGIN_REQUIRED.has(spec.id)
+      ? `${spec.displayName} only needs its model and provider configured — no account sign-in is required.`
+      : `${spec.displayName} uses its own official sign-in. Run \`${ACP_LOGIN_COMMANDS[spec.id] ?? command}\` in a terminal and complete the provider login flow; Litecode never stores your credentials.`,
     loginDirs: spec.loginDirs,
   };
 }
@@ -199,8 +206,9 @@ export const PROVIDERS: ProviderMeta[] = [
       'zhipuai/glm-4.6',
     ],
     npmPackage: 'opencode-ai',
+    login_required: false,
     login_command: 'opencode auth login',
-    login_hint: 'Run `opencode auth login` in a terminal to connect an AI provider.',
+    login_hint: 'OpenCode only needs its model and provider configured — no account sign-in is required.',
     loginDirs: ['.local/share/opencode', '.config/opencode'],
   },
   ...ACP_AGENT_SPECS.map(acpProviderMeta),
@@ -405,7 +413,7 @@ export function detectProviders(fresh = false): ProviderDetection[] {
     const override = process.env[`LITECODE_${String(meta.id).toUpperCase()}_PATH`]?.trim();
     const bin = (override && findExecutable(override)) || findExecutable(meta.commands);
     const installed = Boolean(bin);
-    const rawVersion = bin ? readVersion(bin, 1200) ?? versionFromPath(bin) : undefined;
+    const rawVersion = bin ? versionFromPath(bin) ?? readVersion(bin, 1200) : undefined;
     const version = rawVersion && /\d+\.\d+/.test(rawVersion) ? rawVersion.slice(0, 40) : undefined;
     const latest = meta.npmPackage ? latestVersionCache.get(meta.npmPackage) : undefined;
     const updateAvailable = Boolean(installed && latest && version && compareVersions(latest, version) > 0);
@@ -420,7 +428,9 @@ export function detectProviders(fresh = false): ProviderDetection[] {
     const plan = resolveInstallCommand(meta, detection);
     detection.can_update = Boolean(updateAvailable && plan);
     detection.can_download = Boolean(!installed && plan);
-    if (installed) detection.logged_in = loginStatus(meta, bin ?? undefined);
+    const loginRequired = meta.login_required !== false;
+    detection.login_required = loginRequired;
+    if (installed && loginRequired) detection.logged_in = loginStatus(meta, bin ?? undefined);
     return detection;
   });
   detectionCache = data;
@@ -473,9 +483,11 @@ export function refreshProviderLogin(id: string): ProviderDetection | null {
   const list = detectProviders();
   const current = list.find((provider) => provider.id === id);
   if (!current) return null;
+  const loginRequired = meta.login_required !== false;
   const updated: ProviderDetection = {
     ...current,
-    logged_in: current.installed ? loginStatus(meta, current.path) : undefined,
+    login_required: loginRequired,
+    logged_in: current.installed && loginRequired ? loginStatus(meta, current.path) : undefined,
   };
   if (detectionCache) {
     detectionCache = detectionCache.map((provider) => (provider.id === id ? updated : provider));

@@ -185,6 +185,7 @@ export interface ProviderDetection {
   manual?: boolean;
   custom_runtime_id?: string;
   logged_in?: boolean;
+  login_required?: boolean;
   login_command?: string;
   login_hint?: string;
 }

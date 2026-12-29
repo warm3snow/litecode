@@ -120,7 +120,7 @@ export function RuntimePage({
       <div className="runtime-row-meta" title={provider.path ?? provider.installHint}>
         {provider.installed ? provider.path ?? provider.installHint : provider.installHint}
       </div>
-      {provider.installed && provider.logged_in === false && provider.login_command && (
+      {provider.installed && provider.login_required !== false && provider.logged_in === false && provider.login_command && (
         <div className="runtime-login-hint" title={provider.login_hint}>
           <LogIn size={11} />
           Official sign-in: <code>{provider.login_command}</code>
@@ -183,12 +183,17 @@ export function RuntimePage({
                     {provider.installed ? 'Installed' : 'Not installed'}
                   </span>
                   {provider.installed && provider.version && <span className="tag">v{provider.version}</span>}
-                  {provider.installed && provider.logged_in === true && (
+                  {provider.installed && provider.login_required === false && (
+                    <span className="tag runtime-login-tag no-login" title={provider.login_hint}>
+                      No sign-in required
+                    </span>
+                  )}
+                  {provider.installed && provider.login_required !== false && provider.logged_in === true && (
                     <span className="tag runtime-login-tag signed-in">
                       <Check size={11} /> Signed in
                     </span>
                   )}
-                  {provider.installed && provider.logged_in === false && (
+                  {provider.installed && provider.login_required !== false && provider.logged_in === false && (
                     <span className="tag runtime-login-tag signed-out">
                       <LogIn size={11} /> Sign in required
                     </span>
@@ -198,7 +203,7 @@ export function RuntimePage({
                 {renderMeta(provider)}
               </div>
               <div className="runtime-row-actions">
-                {provider.installed && provider.logged_in === false && provider.login_command && (
+                {provider.installed && provider.login_required !== false && provider.logged_in === false && provider.login_command && (
                   loginOpened.has(provider.id) ? (
                     <button
                       className="runtime-action recheck"
