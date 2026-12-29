@@ -5,6 +5,25 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.4] - 2026-12-29
+
+### Added
+
+- **Cancel task mark** — tasks can be marked as canceled without changing their board status. Marked tasks show a `Canceled` pill, dimmed card styling, and a banner in the task view; the mark is cleared automatically when a new run starts. Backed by new `cancel-task` and `uncancel` endpoints.
+- **Board card context menu** — right-click any task card for Open task, Run task, Stop run, Cancel task / Clear cancel mark, and Delete task. Cards also show quick Stop Run and Delete buttons.
+- **Cancel controls in task detail** — cancel a task or clear its cancel mark directly from the task page header and banner.
+
+### Fixed
+
+- **Streamed ACP output** — streamed ACP message and thought chunks are now merged into single text and thinking blocks with throttled live updates, instead of one log entry per chunk, and the final output and agent comment keep the full merged text.
+
+### Release artifacts
+
+- macOS arm64: `litecode-0.1.4-macos-arm64.dmg`
+- macOS x64: `litecode-0.1.4-macos-x64.dmg`
+- Linux x64: `litecode-0.1.4-linux-x64.deb`, `litecode-0.1.4-linux-x64.AppImage`
+- Windows x64: `litecode-0.1.4-windows-x64-setup.exe`
+
 ## [0.1.3] - 2026-12-29
 
 ### Added

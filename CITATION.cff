@@ -8,7 +8,7 @@ authors:
 repository-code: "https://github.com/warm3snow/litecode"
 url: "https://warm3snow.github.io/litecode/"
 license: MIT
-version: 0.1.3
+version: 0.1.4
 date-released: 2026-12-29
 keywords:
   - local-first

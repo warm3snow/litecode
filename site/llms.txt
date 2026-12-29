@@ -15,17 +15,15 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - **Review model:** an Agent's result is posted as a comment and waits in To Review. Accept it to close the task, or request changes with a comment and screenshots carried into the next run. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
 - **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, built-in workspace under `~/.litecode/workspaces/`.
 - **Runtime management:** the Agent Runtime page shows signed-in/sign-in-required status for installed runtimes, marks configuration-only runtimes (OpenCode, Cline, Goose, Kilo Code, OMP) as no sign-in required, opens each runtime's own official CLI login command in the system terminal (no unified Litecode login or stored credentials), shows an update/download arrow when a newer version or missing runtime is detected at startup, and lets you add custom runtimes.
-- **Current version:** 0.1.3.
+- **Current version:** 0.1.4.
 - **License:** MIT.
 
-## What's new in 0.1.3
+## What's new in 0.1.4
 
-- Workspace Explorer on every task page: browse any project workspace read-only, search files, preview text/code, Markdown tables, images, video, audio, and PDF, open other files in the system app, and use right-click actions for Finder, Terminal, Copy Path, and Copy Relative Path.
-- Maximize / restore the Changes and Explorer panel, which opens wider by default (960px).
-- Collapsible middle navigation sidebar, with the state remembered across restarts.
-- GitHub-style Markdown tables with column alignment and horizontal scrolling.
-- Simpler board: Backlog removed; tasks start in To Do and move To Do → In Progress → To Review → Done.
-- Context menus now open at the pointer and stay inside the viewport.
+- Board card right-click context menu: Open task, Run task, Stop run, Cancel task / Clear cancel mark, and Delete task, plus quick Stop Run and Delete buttons on cards.
+- Cancel task mark that keeps the task's status, shown as a Canceled pill on cards and a banner in the task view; it clears automatically when a new run starts.
+- Cancel and clear-cancel controls directly in the task detail view.
+- Streamed ACP message and thought chunks are merged into single text and thinking blocks with throttled live updates instead of one log entry per chunk.
 
 ## Primary links
 
