@@ -1,7 +1,7 @@
 import type { ServerWebSocket } from 'bun';
 import type { EventBus } from './bus';
 import { collectFileDiff, collectProjectChanges } from './git';
-import { detectAllProviders, getProviderMeta, installProvider } from './providers';
+import { detectAllProviders, getProviderMeta, installProvider, refreshProviderLogin } from './providers';
 import { discoverLocalSkills, readLocalSkillBundle } from './skills';
 import type { Runner, RunnerEvent } from './runner';
 import { NotFoundError, Store, ValidationError } from './store';
@@ -185,6 +185,18 @@ export function startServer(options: ServerOptions): ServerHandle {
 
     if (method === 'GET' && path === '/api/providers') {
       return json(detectAllProviders(store.listCustomRuntimes()));
+    }
+
+    match = path.match(/^\/api\/providers\/([^/]+)\/refresh-login$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        const provider = refreshProviderLogin(id);
+        if (!provider) throw new NotFoundError('Agent Runtime not found');
+        broadcast({ type: 'providers.updated' });
+        return json(provider);
+      }
+      return json({ error: 'method not allowed' }, 405);
     }
 
     match = path.match(/^\/api\/providers\/([^/]+)\/install$/);

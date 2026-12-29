@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import {
   ArrowDown,
+  Check,
   ChevronLeft,
   Cpu,
   Loader2,
+  LogIn,
   Pencil,
   Plus,
   RefreshCw,
@@ -18,6 +20,8 @@ export interface RuntimePageProps {
   customRuntimes: CustomRuntime[];
   onBack: () => void;
   onInstall: (providerId: string) => Promise<void>;
+  onLogin: (provider: ProviderDetection) => Promise<void>;
+  onRefreshLogin: (providerId: string) => Promise<void>;
   onCreateCustomRuntime: (input: {
     name: string;
     command: string;
@@ -41,6 +45,8 @@ export function RuntimePage({
   customRuntimes,
   onBack,
   onInstall,
+  onLogin,
+  onRefreshLogin,
   onCreateCustomRuntime,
   onUpdateCustomRuntime,
   onDeleteCustomRuntime,
@@ -49,6 +55,8 @@ export function RuntimePage({
   const [error, setError] = useState('');
   const [modal, setModal] = useState<RuntimeModalState | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [loginOpened, setLoginOpened] = useState<Set<string>>(new Set());
+  const [loginBusyId, setLoginBusyId] = useState<string | null>(null);
 
   const autoProviders = providers
     .filter((provider) => !provider.manual && provider.id !== 'custom')
@@ -65,6 +73,28 @@ export function RuntimePage({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const signIn = async (provider: ProviderDetection) => {
+    setError('');
+    try {
+      await onLogin(provider);
+      setLoginOpened((prev) => new Set(prev).add(provider.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const recheckLogin = async (providerId: string) => {
+    setLoginBusyId(providerId);
+    setError('');
+    try {
+      await onRefreshLogin(providerId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoginBusyId(null);
     }
   };
 
@@ -90,6 +120,12 @@ export function RuntimePage({
       <div className="runtime-row-meta" title={provider.path ?? provider.installHint}>
         {provider.installed ? provider.path ?? provider.installHint : provider.installHint}
       </div>
+      {provider.installed && provider.logged_in === false && provider.login_command && (
+        <div className="runtime-login-hint" title={provider.login_hint}>
+          <LogIn size={11} />
+          Official sign-in: <code>{provider.login_command}</code>
+        </div>
+      )}
       {provider.models.length > 0 && (
         <div className="runtime-row-models">
           <span className="runtime-row-models-label">Models</span>
@@ -111,8 +147,9 @@ export function RuntimePage({
           <h1>Agent Runtime</h1>
           <p className="page-sub">
             {installedCount} of {autoProviders.length} auto-detected Agent Runtime
-            {autoProviders.length === 1 ? '' : 's'} installed on this machine. Detection and version checks run once
-            when Litecode starts; use the arrow on an item to download a missing runtime or update an installed one.
+            {autoProviders.length === 1 ? '' : 's'} installed on this machine. Detection, version checks, and login
+            status run once when Litecode starts. Sign-in uses each runtime's official CLI in your terminal — Litecode
+            does not handle credentials or provide a unified login.
           </p>
         </div>
         <div className="page-head-side">
@@ -146,11 +183,48 @@ export function RuntimePage({
                     {provider.installed ? 'Installed' : 'Not installed'}
                   </span>
                   {provider.installed && provider.version && <span className="tag">v{provider.version}</span>}
+                  {provider.installed && provider.logged_in === true && (
+                    <span className="tag runtime-login-tag signed-in">
+                      <Check size={11} /> Signed in
+                    </span>
+                  )}
+                  {provider.installed && provider.logged_in === false && (
+                    <span className="tag runtime-login-tag signed-out">
+                      <LogIn size={11} /> Sign in required
+                    </span>
+                  )}
                 </div>
                 <div className="skills-row-desc">{provider.description}</div>
                 {renderMeta(provider)}
               </div>
               <div className="runtime-row-actions">
+                {provider.installed && provider.logged_in === false && provider.login_command && (
+                  loginOpened.has(provider.id) ? (
+                    <button
+                      className="runtime-action recheck"
+                      onClick={() => void recheckLogin(provider.id)}
+                      disabled={loginBusyId === provider.id}
+                      title={provider.login_hint}
+                      type="button"
+                    >
+                      {loginBusyId === provider.id ? (
+                        <Loader2 size={12} className="spin" />
+                      ) : (
+                        <RefreshCw size={12} />
+                      )}
+                      Recheck
+                    </button>
+                  ) : (
+                    <button
+                      className="runtime-action login"
+                      onClick={() => void signIn(provider)}
+                      title={provider.login_hint}
+                      type="button"
+                    >
+                      <LogIn size={12} /> Sign in
+                    </button>
+                  )
+                )}
                 {busy ? (
                   <span className="runtime-action busy">
                     <Loader2 size={13} className="spin" />

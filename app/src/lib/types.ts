@@ -184,6 +184,9 @@ export interface ProviderDetection {
   can_download?: boolean;
   manual?: boolean;
   custom_runtime_id?: string;
+  logged_in?: boolean;
+  login_command?: string;
+  login_hint?: string;
 }
 
 export interface CustomRuntime {

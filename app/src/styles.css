@@ -4350,3 +4350,55 @@ select:focus-visible {
   font-size: 11px;
   line-height: 1.5;
 }
+
+/* ---------------- runtime login indicator ---------------- */
+
+.runtime-login-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.runtime-login-tag.signed-in {
+  color: var(--green);
+}
+
+.runtime-login-tag.signed-out {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #a16207;
+}
+
+.runtime-login-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  font-size: 10.5px;
+  color: var(--text-mute);
+}
+
+.runtime-login-hint code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.runtime-action.login {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #a16207;
+}
+
+.runtime-action.login:hover {
+  border-color: #fcd34d;
+  background: #fef3c7;
+  color: #854d0e;
+}
+
+.runtime-action.recheck {
+  color: var(--text-dim);
+}

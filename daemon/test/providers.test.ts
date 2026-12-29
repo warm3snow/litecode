@@ -205,6 +205,14 @@ describe('detectProviders', () => {
     expect(ids).toContain('qwen');
     expect(providers.find((provider) => provider.id === 'gemini')?.models).toContain('gemini-2.5-pro');
     expect(providers.find((provider) => provider.id === 'hermes')?.kind).toBe('acp');
+    for (const provider of providers.filter((item) => item.kind !== 'manual')) {
+      expect(provider.login_command).toBeTruthy();
+      expect(provider.login_hint).toBeTruthy();
+      if (provider.installed) expect(typeof provider.logged_in).toBe('boolean');
+    }
+    expect(providers.find((provider) => provider.id === 'claude')?.login_command).toBe('claude auth login');
+    expect(providers.find((provider) => provider.id === 'codex')?.login_command).toBe('codex login');
+    expect(providers.find((provider) => provider.id === 'opencode')?.login_command).toBe('opencode auth login');
   });
 
   test('always reports custom as available and caches results', () => {

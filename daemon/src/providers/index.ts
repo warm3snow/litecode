@@ -1,4 +1,5 @@
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { augmentedEnv, findExecutable, readVersion } from '../bin-path';
 import type { Agent, Comment, CustomRuntime, Issue, Project, ProviderId } from '../types';
@@ -19,6 +20,9 @@ export interface ProviderMeta {
   brewFormula?: string;
   manual?: boolean;
   acp?: AcpAgentSpec;
+  login_command?: string;
+  login_hint?: string;
+  loginDirs?: string[];
 }
 
 export interface ProviderDetection extends ProviderMeta {
@@ -30,6 +34,7 @@ export interface ProviderDetection extends ProviderMeta {
   can_update?: boolean;
   can_download?: boolean;
   custom_runtime_id?: string;
+  logged_in?: boolean;
 }
 
 export interface Invocation {
@@ -40,6 +45,28 @@ export interface Invocation {
   parser: 'claude' | 'codex' | 'opencode' | 'gemini' | 'plain';
   acp?: { model?: string };
 }
+
+const ACP_LOGIN_COMMANDS: Record<string, string> = {
+  copilot: 'copilot',
+  cursor: 'cursor-agent login',
+  grok: 'grok',
+  kimi: 'kimi',
+  qwen: 'qwen',
+  droid: 'droid',
+  goose: 'goose configure',
+  cline: 'cline',
+  kilo: 'kilo',
+  auggie: 'auggie login',
+  hermes: 'hermes',
+  antigravity: 'agy',
+  kiro: 'kiro-cli login',
+  devin: 'devin',
+  dsh: 'dsh',
+  qoder: 'qoder',
+  omp: 'omp',
+  muse: 'muse',
+  mimo: 'mimo',
+};
 
 const ACP_NPM_PACKAGES: Record<string, string> = {
   copilot: '@github/copilot',
@@ -63,6 +90,9 @@ function acpProviderMeta(spec: AcpAgentSpec): ProviderMeta {
     models: spec.models ?? [],
     npmPackage: ACP_NPM_PACKAGES[spec.id],
     acp: spec,
+    login_command: ACP_LOGIN_COMMANDS[spec.id] ?? command,
+    login_hint: `${spec.displayName} uses its own official sign-in. Run \`${ACP_LOGIN_COMMANDS[spec.id] ?? command}\` in a terminal and complete the provider login flow; Litecode never stores your credentials.`,
+    loginDirs: spec.loginDirs,
   };
 }
 
@@ -76,6 +106,9 @@ export const PROVIDERS: ProviderMeta[] = [
     commands: ['claude'],
     models: ['sonnet', 'opus', 'fable', 'haiku'],
     npmPackage: '@anthropic-ai/claude-code',
+    login_command: 'claude auth login',
+    login_hint: 'Run `claude auth login` in a terminal to sign in with your Anthropic account.',
+    loginDirs: ['.claude'],
   },
   {
     id: 'codex',
@@ -100,6 +133,9 @@ export const PROVIDERS: ProviderMeta[] = [
       'o4-mini',
     ],
     npmPackage: '@openai/codex',
+    login_command: 'codex login',
+    login_hint: 'Run `codex login` in a terminal to sign in with ChatGPT or your OpenAI account.',
+    loginDirs: ['.codex'],
   },
   {
     id: 'codebuddy',
@@ -121,6 +157,9 @@ export const PROVIDERS: ProviderMeta[] = [
       'custom-local:wlyd/deepseek-v4.1-flash-1214',
     ],
     npmPackage: '@tencent-ai/codebuddy-code',
+    login_command: 'codebuddy',
+    login_hint: 'Run `codebuddy` in a terminal and use `/login` to sign in with your CodeBuddy account.',
+    loginDirs: ['.codebuddy'],
   },
   {
     id: 'gemini',
@@ -132,6 +171,9 @@ export const PROVIDERS: ProviderMeta[] = [
     models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'],
     npmPackage: '@google/gemini-cli',
     brewFormula: 'gemini-cli',
+    login_command: 'gemini',
+    login_hint: 'Run `gemini` in a terminal and complete the official Google sign-in flow.',
+    loginDirs: ['.gemini'],
   },
   {
     id: 'opencode',
@@ -157,6 +199,9 @@ export const PROVIDERS: ProviderMeta[] = [
       'zhipuai/glm-4.6',
     ],
     npmPackage: 'opencode-ai',
+    login_command: 'opencode auth login',
+    login_hint: 'Run `opencode auth login` in a terminal to connect an AI provider.',
+    loginDirs: ['.local/share/opencode', '.config/opencode'],
   },
   ...ACP_AGENT_SPECS.map(acpProviderMeta),
   {
@@ -269,6 +314,13 @@ function versionFromPath(bin: string): string | undefined {
   return undefined;
 }
 
+function loginStatus(meta: ProviderMeta): boolean | undefined {
+  const dirs = meta.loginDirs ?? meta.acp?.loginDirs ?? [];
+  if (dirs.length === 0) return undefined;
+  const home = homedir();
+  return dirs.some((dir) => existsSync(join(home, dir)));
+}
+
 /** Detect local CLIs once at startup; results stay cached until an explicit install/update refresh. */
 export function detectProviders(fresh = false): ProviderDetection[] {
   if (!fresh && detectionCache) return detectionCache;
@@ -295,6 +347,7 @@ export function detectProviders(fresh = false): ProviderDetection[] {
     const plan = resolveInstallCommand(meta, detection);
     detection.can_update = Boolean(updateAvailable && plan);
     detection.can_download = Boolean(!installed && plan);
+    if (installed) detection.logged_in = loginStatus(meta);
     return detection;
   });
   detectionCache = data;
@@ -339,6 +392,22 @@ export function detectAllProviders(customRuntimes: CustomRuntime[] = [], fresh =
   const withoutTemplate = builtins.filter((provider) => provider.id !== 'custom');
   const template = builtins.find((provider) => provider.id === 'custom');
   return template ? [...withoutTemplate, ...customDetections, template] : [...withoutTemplate, ...customDetections];
+}
+
+export function refreshProviderLogin(id: string): ProviderDetection | null {
+  const meta = getProviderMeta(id);
+  if (!meta || meta.kind === 'manual') return null;
+  const list = detectProviders();
+  const current = list.find((provider) => provider.id === id);
+  if (!current) return null;
+  const updated: ProviderDetection = {
+    ...current,
+    logged_in: current.installed ? loginStatus(meta) : undefined,
+  };
+  if (detectionCache) {
+    detectionCache = detectionCache.map((provider) => (provider.id === id ? updated : provider));
+  }
+  return updated;
 }
 
 export async function installProvider(id: string): Promise<ProviderDetection> {

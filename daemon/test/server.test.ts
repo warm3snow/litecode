@@ -458,6 +458,11 @@ describe('server runs and websocket events', () => {
 
     expect((await post('/api/providers/custom/install', {})).status).toBe(400);
     expect((await post('/api/providers/not-a-runtime/install', {})).status).toBe(404);
+    expect((await post('/api/providers/not-a-runtime/refresh-login', {})).status).toBe(404);
+    expect((await post('/api/providers/custom/refresh-login', {})).status).toBe(404);
+    const refreshed = await post('/api/providers/gemini/refresh-login', {});
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.data.id).toBe('gemini');
   });
 
   test('manages skills, imports local skills and binds them to agents', async () => {

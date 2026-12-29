@@ -185,6 +185,13 @@ export class DaemonClient {
     });
   }
 
+  refreshProviderLogin(id: string): Promise<ProviderDetection> {
+    return this.request<ProviderDetection>(`/api/providers/${encodeURIComponent(id)}/refresh-login`, {
+      method: 'POST',
+      body: {},
+    });
+  }
+
   createCustomRuntime(input: {
     name: string;
     command: string;
@@ -413,6 +420,15 @@ export async function openExternalUrl(url: string): Promise<void> {
     return;
   }
   await invoke('open_url', { url });
+}
+
+export async function runLoginInTerminal(command: string): Promise<void> {
+  if (!isTauri()) {
+    await navigator.clipboard?.writeText(command).catch(() => {});
+    window.open(`data:text/plain,${encodeURIComponent(command)}`, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  await invoke('run_in_terminal', { command });
 }
 
 export async function pickDirectory(): Promise<string | null> {

@@ -66,7 +66,8 @@ Litecode keeps three things:
 - Manual Custom Runtimes: add, edit, and delete named runtimes with their own command and args (not auto-detected, no version check); each custom runtime can be assigned to Agents like a built-in runtime
 - Model selection: when creating or editing an Agent, pick a model from the selected Agent Runtime's common model list (Claude Code: `sonnet` / `opus` / `fable` / `haiku`; Codex: GPT-6/GPT-5 series; CodeBuddy: DeepSeek / GLM / MiniMax / Kimi / Qwen; OpenCode: Anthropic / OpenAI / Google / DeepSeek / Qwen / Kimi / xAI / Zhipu models) or enter any custom model id; leaving it on default lets the Runtime choose its own model
 - Custom command Agents: prompt is passed on stdin, working directory is the project directory
-- Startup-only detection: installed runtimes and latest versions are checked once when the daemon starts and cached for the process lifetime
+- Startup-only detection: installed runtimes, latest versions, and login status are checked once when the daemon starts and cached for the process lifetime
+- Agent Runtime login indicator: each installed runtime shows **Signed in** or **Sign in required**; for sign-in, Litecode opens your system Terminal with the runtime's own official login command (for example `claude auth login`, `codex login`, `opencode auth login`, or the runtime CLI's interactive login) and offers a Recheck button — Litecode never implements a unified login or stores credentials itself
 - Run history: final output, error, exit code, and full logs for every run
 
 State machine design: `docs/plans/2026-12-28-litecode-state-machine.md`.
@@ -231,7 +232,7 @@ All `/api/*` requests require `X-Litecode-Token` or `Authorization: Bearer <toke
 - `POST /api/issues/:id/accept`, `POST /api/issues/:id/reject` (`{ comment, attachment_ids }` optional)
 - `POST /api/attachments` (multipart image upload), `GET /api/attachments/:id` (header or `?token=` auth)
 - `GET /api/runs/:id`, `GET /api/runs/:id/events`
-- `GET /api/providers`, `POST /api/providers/:id/install` (download or update a built-in runtime)
+- `GET /api/providers`, `POST /api/providers/:id/install` (download or update a built-in runtime), `POST /api/providers/:id/refresh-login` (recheck official CLI login status)
 - `GET|POST /api/custom-runtimes`, `PATCH|DELETE /api/custom-runtimes/:id`
 
 ## Repository Structure

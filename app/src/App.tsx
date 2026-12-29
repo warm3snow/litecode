@@ -12,7 +12,7 @@ import { ProjectsView } from './components/ProjectsView';
 import { RuntimePage } from './components/RuntimePage';
 import { Sidebar, type AgentFilter, type ProjectFilter, type View } from './components/Sidebar';
 import { SkillsPage } from './components/SkillsPage';
-import { DaemonClient, openExternalUrl, openLocalPath, waitForDaemon } from './lib/daemon';
+import { DaemonClient, openExternalUrl, openLocalPath, runLoginInTerminal, waitForDaemon } from './lib/daemon';
 import type { IssueCreateStatus } from './lib/format';
 import type {
   Agent,
@@ -26,6 +26,7 @@ import type {
   LocalSkill,
   Project,
   ProjectChanges,
+  ProviderDetection,
   RunEvent,
   Skill,
   WSMessage,
@@ -413,6 +414,19 @@ export default function App() {
     );
   };
 
+  const handleLoginProvider = async (provider: ProviderDetection) => {
+    if (!provider.login_command) throw new Error(`No official login command is configured for ${provider.displayName}`);
+    await runLoginInTerminal(provider.login_command);
+    pushToast('info', `Opened Terminal for the official ${provider.displayName} sign-in`);
+  };
+
+  const handleRefreshProviderLogin = async (providerId: string) => {
+    const provider = await requireClient().refreshProviderLogin(providerId);
+    await refreshBootstrap();
+    if (provider.logged_in) pushToast('success', `${provider.displayName} signed in`);
+    else pushToast('info', `${provider.displayName} is not signed in yet`);
+  };
+
   const handleCreateCustomRuntime = async (input: {
     name: string;
     command: string;
@@ -691,6 +705,8 @@ export default function App() {
             customRuntimes={customRuntimes}
             onBack={() => setRuntimePageOpen(false)}
             onInstall={handleInstallProvider}
+            onLogin={handleLoginProvider}
+            onRefreshLogin={handleRefreshProviderLogin}
             onCreateCustomRuntime={handleCreateCustomRuntime}
             onUpdateCustomRuntime={handleUpdateCustomRuntime}
             onDeleteCustomRuntime={handleDeleteCustomRuntime}

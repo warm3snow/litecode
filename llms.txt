@@ -14,7 +14,7 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - **Core capabilities:** task board (Backlog / To Do / In Progress / To Review / Done), full task page, comments with pasted screenshots, run history with live logs, Projects bound to local folders or an internal workspace, Skills library imported from `~/.agents/skills`, and a per-file Git changes panel for bound repositories.
 - **Review model:** an Agent's result waits in To Review. Accept it to close the task, or request changes with a comment and screenshots carried into the next run. Runs never start implicitly.
 - **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, internal workspace under `~/.litecode/workspaces/`.
-- **Runtime management:** the Agent Runtime page shows an update/download arrow when a newer version or missing runtime is detected at startup; custom runtimes can be added manually and bound to Agents.
+- **Runtime management:** the Agent Runtime page shows signed-in/sign-in-required status for installed runtimes, opens each runtime's own official CLI login command in the system terminal (no unified Litecode login or stored credentials), shows an update/download arrow when a newer version or missing runtime is detected at startup, and lets you add custom runtimes.
 - **Current version:** 0.1.0.
 - **License:** MIT.
 
