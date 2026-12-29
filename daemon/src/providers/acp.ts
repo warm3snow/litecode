@@ -311,13 +311,13 @@ export async function runAcpTurn(options: AcpTurnOptions): Promise<void> {
       if (kind === 'agent_message_chunk') {
         const content = (update.content && typeof update.content === 'object' ? update.content : {}) as Record<string, unknown>;
         const text = content.type === 'text' ? String(content.text ?? '') : '';
-        if (text) onEvent({ type: 'text', content: text });
+        if (text) onEvent({ type: 'text', content: text, delta: true });
         return;
       }
       if (kind === 'agent_thought_chunk') {
         const content = (update.content && typeof update.content === 'object' ? update.content : {}) as Record<string, unknown>;
         const text = content.type === 'text' ? String(content.text ?? '') : '';
-        if (text) onEvent({ type: 'thinking', content: text });
+        if (text) onEvent({ type: 'thinking', content: text, delta: true });
         return;
       }
       if (kind === 'tool_call') {

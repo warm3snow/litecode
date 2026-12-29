@@ -296,6 +296,64 @@ rl.on('line', (line) => {
     }
   });
 
+  test('merges streamed ACP message chunks into one text block', async () => {
+    const fake = join(tmp, 'fake-acp-stream.js');
+    writeFileSync(
+      fake,
+      `const readline = require('node:readline');
+const rl = readline.createInterface({ input: process.stdin });
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');
+const chunk = (text) => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'acp-sess-2', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+const thought = (text) => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'acp-sess-2', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } } } });
+rl.on('line', (line) => {
+  let msg;
+  try { msg = JSON.parse(line); } catch { return; }
+  const id = msg.id;
+  if (msg.method === 'initialize') send({ jsonrpc: '2.0', id, result: { protocolVersion: 1, agentCapabilities: { loadSession: false } } });
+  else if (msg.method === 'session/new') send({ jsonrpc: '2.0', id, result: { sessionId: 'acp-sess-2' } });
+  else if (msg.method === 'session/prompt') {
+    thought('思考');
+    thought('片段');
+    chunk('**');
+    chunk('结论');
+    chunk('**：不是');
+    chunk('。');
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'acp-sess-2', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'execute', title: 'Run command', rawInput: { command: 'echo hi' }, status: 'completed' } } });
+    chunk('第二段');
+    chunk('内容');
+    send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+  }
+});`,
+    );
+    const script = makeScript('fake-acp-stream.sh', `exec "${process.execPath}" "${fake}"`);
+    const previous = process.env.LITECODE_COPILOT_PATH;
+    process.env.LITECODE_COPILOT_PATH = script;
+    try {
+      const runner = makeRunner();
+      const project = store.createProject({ name: 'ACP Stream', key: 'ACPS' });
+      const agent = store.createAgent({ name: 'Copilot', provider: 'copilot' });
+      const issue = store.createIssue({
+        project_id: project.id,
+        title: 'Stream chunks',
+        status: 'todo',
+        assignee_agent_id: agent.id,
+      });
+      const run = await runner.start(issue.id);
+      await runner.waitForIdle();
+      const detail = store.getIssue(issue.id)!;
+      expect(detail.runs[0].status).toBe('succeeded');
+      expect(detail.runs[0].output).toBe('**结论**：不是。\n\n第二段内容');
+      expect(detail.comments.find((item) => item.author_type === 'agent')!.body).toBe('**结论**：不是。\n\n第二段内容');
+      const textEvents = store.listRunEvents(run.id).filter((event) => event.type === 'text');
+      expect(textEvents.map((event) => event.content)).toEqual(['**结论**：不是。', '第二段内容']);
+      const thinkingEvents = store.listRunEvents(run.id).filter((event) => event.type === 'thinking');
+      expect(thinkingEvents.map((event) => event.content)).toEqual(['思考片段']);
+    } finally {
+      if (previous === undefined) delete process.env.LITECODE_COPILOT_PATH;
+      else process.env.LITECODE_COPILOT_PATH = previous;
+    }
+  });
+
   test('runs a claude provider through the stream-json path', async () => {
     const script = makeScript(
       'fake-claude',

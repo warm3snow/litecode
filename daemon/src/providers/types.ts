@@ -4,4 +4,6 @@ export interface AgentEvent {
   type: AgentEventType;
   content: string;
   ok?: boolean;
+  /** True when content is an incremental chunk that should be appended to the previous text. */
+  delta?: boolean;
 }
