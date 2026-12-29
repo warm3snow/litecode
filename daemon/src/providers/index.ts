@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { augmentedEnv, findExecutable, readVersion } from '../bin-path';
@@ -385,6 +385,17 @@ function loginStatus(meta: ProviderMeta, bin?: string): boolean | undefined {
     return hasAuthFile(join(home, '.codex', 'auth.json'));
   }
   if (meta.id === 'qoder') {
+    // Official qodercli login stores the session under ~/.qoder/.auth/user (or user.<env>).
+    const authDir = join(home, '.qoder', '.auth');
+    try {
+      for (const name of readdirSync(authDir)) {
+        if (name !== 'user' && !name.startsWith('user.')) continue;
+        const stat = statSync(join(authDir, name));
+        if (stat.isFile() && stat.size > 0) return true;
+      }
+    } catch {
+      /* fall through to oauth credential file */
+    }
     return hasAuthFile(join(home, '.qoder', 'qoder_oauth_creds.json'));
   }
   if (meta.id === 'opencode') {
