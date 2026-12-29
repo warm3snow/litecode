@@ -10,10 +10,11 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - **Platforms:** macOS (arm64 and x64 DMG), Linux x64 (DEB and AppImage), Windows x64 (NSIS installer).
 - **Price:** free and open source, MIT license.
 - **Account required:** none.
-- **AI tools (Agent Runtimes):** Claude Code, OpenAI Codex, CodeBuddy, and OpenCode are auto-detected; a custom command is also supported (prompt on stdin, project directory as cwd).
+- **AI tools (Agent Runtimes):** Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes (GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code, MiMo Code) are auto-detected once at startup; manual Custom Runtimes and a per-Agent custom command are also supported.
 - **Core capabilities:** task board (Backlog / To Do / In Progress / To Review / Done), full task page, comments with pasted screenshots, run history with live logs, Projects bound to local folders or an internal workspace, Skills library imported from `~/.agents/skills`, and a per-file Git changes panel for bound repositories.
 - **Review model:** an Agent's result waits in To Review. Accept it to close the task, or request changes with a comment and screenshots carried into the next run. Runs never start implicitly.
 - **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, internal workspace under `~/.litecode/workspaces/`.
+- **Runtime management:** the Agent Runtime page shows an update/download arrow when a newer version or missing runtime is detected at startup; custom runtimes can be added manually and bound to Agents.
 - **Current version:** 0.1.0.
 - **License:** MIT.
 

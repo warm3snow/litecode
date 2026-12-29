@@ -302,3 +302,56 @@ export function parseOpencodeLine(line: string): AgentEvent[] {
 
   return [];
 }
+
+/** Parser for Gemini CLI `--output-format stream-json`. */
+export function parseGeminiLine(line: string): AgentEvent[] {
+  const msg = parseJson(line);
+  if (!msg) return [];
+  const type = msg.type;
+
+  if (type === 'init') {
+    const sid = msg.session_id ?? msg.sessionId;
+    return [{ type: 'status', content: typeof sid === 'string' && sid ? `Session started · ${sid}` : 'Session started' }];
+  }
+
+  if (type === 'message') {
+    const role = msg.role;
+    if (typeof role === 'string' && role !== 'assistant' && role !== 'model') return [];
+    const content = typeof msg.content === 'string' ? msg.content : '';
+    if (!content.trim()) return [];
+    return [{ type: 'text', content }];
+  }
+
+  if (type === 'tool_call') {
+    const tool = String(msg.tool_name ?? msg.name ?? 'tool');
+    const input = (msg.parameters ?? msg.args ?? msg.input ?? {}) as Record<string, unknown>;
+    return [{ type: 'tool', content: describeTool(tool, input) }];
+  }
+
+  if (type === 'tool_result') {
+    const output = typeof msg.output === 'string' ? msg.output : typeof msg.error === 'string' ? msg.error : '';
+    const failed = msg.status === 'error' || msg.status === 'failed' || Boolean(msg.error);
+    return [
+      {
+        type: 'tool_result',
+        ok: !failed,
+        content: failed ? `Failed · ${snippet(output, 280) || 'Tool execution failed'}` : snippet(output, 280) || 'Done',
+      },
+    ];
+  }
+
+  if (type === 'result') {
+    const ok = msg.status === 'success' || msg.status === undefined;
+    const err = msg.error as { message?: unknown } | string | undefined;
+    const message = typeof err === 'string' ? err : typeof err?.message === 'string' ? err.message : '';
+    return [{ type: 'result', ok, content: ok ? '' : message || String(msg.status ?? 'Gemini run failed') }];
+  }
+
+  if (type === 'error') {
+    const err = msg.error as { message?: unknown } | string | undefined;
+    const message = typeof err === 'string' ? err : typeof err?.message === 'string' ? err.message : '';
+    return [{ type: 'result', ok: false, content: message || 'Gemini run failed' }];
+  }
+
+  return [];
+}

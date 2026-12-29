@@ -9,8 +9,44 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 
 export const ACTIVE_RUN_STATUSES: RunStatus[] = ['queued', 'running'];
 
-export const PROVIDER_IDS = ['claude', 'codex', 'codebuddy', 'opencode', 'custom'] as const;
-export type ProviderId = (typeof PROVIDER_IDS)[number];
+export const PROVIDER_IDS = [
+  'claude',
+  'codex',
+  'codebuddy',
+  'gemini',
+  'opencode',
+  'copilot',
+  'cursor',
+  'grok',
+  'kimi',
+  'qwen',
+  'droid',
+  'goose',
+  'cline',
+  'kilo',
+  'auggie',
+  'hermes',
+  'antigravity',
+  'kiro',
+  'devin',
+  'dsh',
+  'qoder',
+  'omp',
+  'muse',
+  'mimo',
+  'custom',
+] as const;
+export type ProviderId = (typeof PROVIDER_IDS)[number] | `custom:${string}`;
+
+export interface CustomRuntime {
+  id: string;
+  name: string;
+  command: string;
+  args: string[];
+  description: string;
+  created_at: number;
+  updated_at: number;
+}
 
 export interface Project {
   id: string;

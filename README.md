@@ -21,7 +21,7 @@
 | **What it is** | A free, open-source desktop app (local-first AI task workbench) that hands tasks to an AI assistant installed on your computer and lets you review the result |
 | **Platforms** | macOS (arm64 / x64), Linux x64 (DEB / AppImage), Windows x64 (NSIS installer) |
 | **License / price** | MIT, free — no account, no subscription, no cloud VM |
-| **Agent Runtimes** | Claude Code, OpenAI Codex, CodeBuddy, OpenCode (auto-detected) or any custom command |
+| **Agent Runtimes** | Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, plus 19 ACP runtimes (Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo, Auggie, Hermes, Antigravity, Kiro, Devin, DeepSeek Harness, Qoder, OMP, Muse Code, MiMo Code) auto-detected at startup, or manually added Custom Runtimes |
 | **Deliverables** | Documents, images, videos, websites, and code — in any bound local folder or the internal workspace |
 | **Skills** | Reusable `SKILL.md` workflows created in-app or imported from `~/.agents/skills` and bound per Agent |
 | **Data location** | `~/.litecode/litecode.db` (SQLite) — local to your machine |
@@ -34,7 +34,7 @@
 - **A human decision before anything is finished.** AI output is posted as a comment and waits in To Review. Accept it to close the task, or request changes to send it back. Nothing auto-starts or skips review unless explicitly asked.
 - **Feedback that reaches the AI.** Paste a screenshot straight into a comment and say what to change. The next run carries the latest comments and screenshot paths along with the work.
 - **Beyond code.** Bind any local folder for documents, images, videos, websites, or code — or use the built-in workspace. Finished files land where expected.
-- **Uses the AI tools already installed and signed in.** Claude Code, Codex, CodeBuddy, OpenCode are detected automatically; a custom command also works. No API keys to copy around and no model lock-in.
+- **Uses the AI tools already installed and signed in.** Litecode auto-detects Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes once at startup; you can also add a manual Custom Runtime. Missing runtimes can be downloaded and outdated ones updated directly from the Agent Runtime page. No API keys to copy around and no model lock-in.
 - **Reusable Skills.** Save tone-of-voice notes, checklists, or review processes as Skills and attach them to any Agent, so every run follows the same way of working.
 - **Visible progress.** Watch steps, tool calls, and output as they happen, replay every run, and inspect changed files one at a time.
 - **Local and lightweight.** No account, no cloud, no subscription. Projects, tasks, Agents, Skills, and run history live in `~/.litecode/litecode.db`.
@@ -61,22 +61,38 @@ Litecode keeps three things:
 - Done tasks can be reopened; To Review tasks cannot start another run until accepted or sent back, avoiding state loops
 - Only one active run per task; status, project, and assignee changes are locked while a run is active; supports manual stop, timeout termination, and recovery after restart
 - Skills: manage a local Skill library from the Agent page (create/edit/delete SKILL.md documents, or import SKILL.md and supporting files from `~/.agents/skills`); search and multi-select Skills when creating or editing an Agent; at runtime, bound Skills are materialized into a run directory and referenced in the prompt with name, description, and local SKILL.md path
-- Agent Runtime auto-detection: Claude Code, Codex, CodeBuddy, OpenCode
+- Agent Runtime auto-detection (once at startup): Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, plus 19 ACP runtimes (GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code, MiMo Code)
+- Agent Runtime install / update: the Agent Runtime page shows a `→ vX.Y.Z ↓` action when a newer version exists or a `Download ↓` action when a runtime is missing; clicking runs the npm / bun / brew / self-update command and refreshes detection
+- Manual Custom Runtimes: add, edit, and delete named runtimes with their own command and args (not auto-detected, no version check); each custom runtime can be assigned to Agents like a built-in runtime
 - Model selection: when creating or editing an Agent, pick a model from the selected Agent Runtime's common model list (Claude Code: `sonnet` / `opus` / `fable` / `haiku`; Codex: GPT-6/GPT-5 series; CodeBuddy: DeepSeek / GLM / MiniMax / Kimi / Qwen; OpenCode: Anthropic / OpenAI / Google / DeepSeek / Qwen / Kimi / xAI / Zhipu models) or enter any custom model id; leaving it on default lets the Runtime choose its own model
 - Custom command Agents: prompt is passed on stdin, working directory is the project directory
+- Startup-only detection: installed runtimes and latest versions are checked once when the daemon starts and cached for the process lifetime
 - Run history: final output, error, exit code, and full logs for every run
 
 State machine design: `docs/plans/2026-12-28-litecode-state-machine.md`.
 
 ## Supported Agent Runtimes
 
+### Native streaming providers
+
 | Provider | Executable | Invocation |
 |---|---|---|
-| Claude Code | `claude` | `claude -p --output-format stream-json --input-format stream-json --verbose`, prompt via stdin |
+| Claude Code | `claude` | `claude -p --output-format stream-json --input-format stream-json --verbose` (+ `--model`), prompt via stdin |
 | Codex | `codex` | `codex exec --json --skip-git-repo-check -C <cwd> ... <prompt>` |
 | CodeBuddy | `codebuddy` / `cbc` | Same stream-json protocol as Claude Code |
+| Gemini CLI | `gemini` | `gemini -p <prompt> --output-format stream-json --approval-mode <mode>` (+ `--model`) |
 | OpenCode | `opencode` | `opencode run --format json ... <prompt>` |
-| Custom Command | Any executable | Run command + extra args, prompt written to stdin |
+
+### ACP runtimes
+
+Auto-detected and connected over the Agent Client Protocol (ACP) JSON-RPC bridge: GitHub Copilot CLI (`copilot --acp`), Cursor CLI (`cursor-agent acp`), Grok (`grok agent stdio`), Kimi Code (`kimi acp`), Qwen Code (`qwen --acp`), Droid (`droid exec --output-format acp`), Goose (`goose acp`), Cline (`cline --acp`), Kilo Code (`kilo acp`), Auggie (`auggie --acp`), Hermes Agent (`hermes acp`), Antigravity (`agy acp`), Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code, and MiMo Code. ACP permission requests respect the Agent's **Auto-approve tool calls** setting.
+
+### Manual providers
+
+| Provider | Invocation |
+|---|---|
+| Custom Runtime | Named runtime added on the Agent Runtime page with a command and extra args; prompt written to stdin, cwd is the project directory |
+| Custom Command | Per-Agent manual command; prompt written to stdin, cwd is the project directory |
 
 Agents use the `auto` permission mode by default so regular reads, writes, and commands are evaluated automatically during non-interactive runs; Claude Code additionally uses `--permission-prompts none`, and if CodeBuddy still sends a `control_request` permission request, Litecode automatically allows or denies it based on the Agent config and continues without waiting for a human. You can explicitly enable "Auto-approve tool calls" when creating an Agent to pass each Runtime's skip-permission flags (for example `--dangerously-skip-permissions` / `-y` for Claude/CodeBuddy, `--dangerously-bypass-approvals-and-sandbox` for Codex, `--auto` for OpenCode). Only enable this for projects you trust.
 
@@ -95,7 +111,7 @@ Bun daemon (compiled to a single binary)
   ├─ SQLite (~/.litecode/litecode.db, WAL)
   ├─ Store: projects / issues / comments / agents / skills / runs / run_events
   ├─ Runner: starts Agent Runtimes, parses event streams, timeouts/cancellation, writes comments and status
-  └─ Providers: claude / codex / codebuddy / opencode / custom
+  └─ Providers: native (claude / codex / codebuddy / gemini / opencode) + ACP specs + manual custom runtimes
 ```
 
 In development, the Rust shell runs `bun run daemon/src/main.ts` directly. In release builds it runs the compiled `Contents/Resources/bin/litecode-daemon` (or `bin\litecode-daemon.exe` on Windows).
@@ -194,7 +210,7 @@ bun run seed --file seed.json --reset
 ## Usage Workflow
 
 1. Open the app and create a project (optionally bind a local project directory for code, video, image, or other deliverables; leave empty to use the internal workspace).
-2. Go to the Agent page and create an Agent: pick an installed Agent Runtime, choose a common model or enter a custom one, optionally configure a custom command, and bind Skills.
+2. Go to the Agent page and create an Agent: pick an installed Agent Runtime, choose a common model or enter a custom one, and bind Skills. Use the Agent Runtime page to download missing runtimes, update outdated ones, or add a manual Custom Runtime.
 3. Return to the board and create a task in Backlog or To Do. To start right away, choose To Do, assign an Agent, and check "Start the Agent immediately after creating". Or create it first, open the task page, and click Start Agent.
 4. Click a card to open the full task page and inspect live logs, final output, comments, and the Changes entry; for Git projects, open the Changes panel to browse changed files by directory tree and inspect one file's diff at a time.
 5. Paste screenshots directly in the comment box and add text. When done, the task moves to To Review: click Accept to finish, or add feedback plus screenshots and click Request Changes to return it to To Do, then Start Agent again — comments and screenshots are included in the new run.
@@ -215,7 +231,8 @@ All `/api/*` requests require `X-Litecode-Token` or `Authorization: Bearer <toke
 - `POST /api/issues/:id/accept`, `POST /api/issues/:id/reject` (`{ comment, attachment_ids }` optional)
 - `POST /api/attachments` (multipart image upload), `GET /api/attachments/:id` (header or `?token=` auth)
 - `GET /api/runs/:id`, `GET /api/runs/:id/events`
-- `GET /api/providers`
+- `GET /api/providers`, `POST /api/providers/:id/install` (download or update a built-in runtime)
+- `GET|POST /api/custom-runtimes`, `PATCH|DELETE /api/custom-runtimes/:id`
 
 ## Repository Structure
 
@@ -227,7 +244,7 @@ daemon/                 Bun + TypeScript local daemon
   src/skills.ts         Local Skill discovery, import, and run directory materialization
   src/seed.ts           Core seed data writer
   src/runner.ts         Agent runner (subprocess, stream parsing, timeout/cancel)
-  src/providers/        Agent Runtime detection, invocation args, and event stream parsers
+  src/providers/        Agent Runtime detection, version checks, ACP client, invocation args, and event stream parsers
   src/server.ts         Local HTTP API + WebSocket event broadcasting
   src/main.ts           Entry point
   test/                 bun:test suite
@@ -255,7 +272,7 @@ No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daem
 
 ### Which AI tools or Agent Runtimes does Litecode support?
 
-Litecode automatically detects Claude Code, OpenAI Codex, CodeBuddy, and OpenCode installed on the machine. You can also configure a custom command; Litecode passes the prompt on stdin and runs it in the project directory.
+Litecode automatically detects Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes (GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, and more) once at startup. You can also add manual Custom Runtimes or configure a per-Agent custom command; Litecode passes the prompt on stdin and runs it in the project directory.
 
 ### Which platforms does Litecode run on?
 

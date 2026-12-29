@@ -65,6 +65,34 @@ describe('agents', () => {
   });
 });
 
+describe('custom runtimes', () => {
+  test('creates, updates, validates and deletes custom runtimes', () => {
+    const runtime = store.createCustomRuntime({
+      name: 'My Agent',
+      command: '/usr/local/bin/my-agent',
+      args: ['--fast'],
+      description: 'local wrapper',
+    });
+    expect(runtime.name).toBe('My Agent');
+    expect(runtime.args).toEqual(['--fast']);
+    expect(store.listCustomRuntimes()).toHaveLength(1);
+    expect(() => store.createCustomRuntime({ name: 'my agent', command: 'x' })).toThrow(/already exists/);
+    expect(() => store.createCustomRuntime({ name: '  ', command: 'x' })).toThrow(/name/);
+    expect(() => store.createCustomRuntime({ name: 'No Command', command: '  ' })).toThrow(/command/);
+
+    const updated = store.updateCustomRuntime(runtime.id, { name: 'My Agent 2', args: ['--slow'] });
+    expect(updated.name).toBe('My Agent 2');
+    expect(updated.args).toEqual(['--slow']);
+
+    const agent = store.createAgent({ name: 'Builder', provider: `custom:${runtime.id}` });
+    expect(agent.provider).toBe(`custom:${runtime.id}`);
+    expect(() => store.deleteCustomRuntime(runtime.id)).toThrow(/used by an Agent/);
+    store.deleteAgent(agent.id);
+    expect(store.deleteCustomRuntime(runtime.id)).toBe(true);
+    expect(store.getCustomRuntime(runtime.id)).toBeNull();
+  });
+});
+
 describe('skills', () => {
   test('creates, updates, deduplicates and deletes skills with files', () => {
     const skill = store.createSkill({

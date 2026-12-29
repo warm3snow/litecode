@@ -428,6 +428,38 @@ describe('server runs and websocket events', () => {
     expect(stored.attachments[0].name).toBe('shot.png');
   });
 
+  test('manages custom runtimes and exposes them as assignable providers', async () => {
+    const created = await post('/api/custom-runtimes', {
+      name: 'Manual Agent',
+      command: script,
+      args: ['--flag'],
+      description: 'my wrapper',
+    });
+    expect(created.status).toBe(201);
+    const runtime = created.data;
+    const providerId = `custom:${runtime.id}`;
+    const bootstrap = await api('/api/bootstrap');
+    expect(bootstrap.data.custom_runtimes.some((item: any) => item.id === runtime.id)).toBe(true);
+    const detected = bootstrap.data.providers.find((item: any) => item.id === providerId);
+    expect(detected).toBeTruthy();
+    expect(detected.installed).toBe(true);
+    expect(detected.manual).toBe(true);
+
+    const agent = await post('/api/agents', { name: 'Manual', provider: providerId });
+    expect(agent.status).toBe(201);
+    expect((await del(`/api/custom-runtimes/${runtime.id}`)).status).toBe(400);
+    await del(`/api/agents/${agent.data.id}`);
+
+    const patched = await patch(`/api/custom-runtimes/${runtime.id}`, { name: 'Manual Agent 2' });
+    expect(patched.status).toBe(200);
+    expect(patched.data.name).toBe('Manual Agent 2');
+    expect((await del(`/api/custom-runtimes/${runtime.id}`)).status).toBe(200);
+    expect((await api('/api/custom-runtimes')).data).toEqual([]);
+
+    expect((await post('/api/providers/custom/install', {})).status).toBe(400);
+    expect((await post('/api/providers/not-a-runtime/install', {})).status).toBe(404);
+  });
+
   test('manages skills, imports local skills and binds them to agents', async () => {
     const skill = await post('/api/skills', { name: 'helper', description: 'helps', content: '# Helper' });
     expect(skill.status).toBe(201);

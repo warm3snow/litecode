@@ -2,10 +2,10 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildInvocation, buildIssuePrompt, detectProviders } from '../src/providers';
+import { buildInvocation, buildIssuePrompt, compareVersions, detectProviders } from '../src/providers';
 import type { Agent, Comment, Issue, Project } from '../src/types';
 
-const ENV_KEYS = ['CLAUDE', 'CODEX', 'CODEBUDDY', 'OPENCODE'].map((name) => `LITECODE_${name}_PATH`);
+const ENV_KEYS = ['CLAUDE', 'CODEX', 'CODEBUDDY', 'OPENCODE', 'GEMINI', 'COPILOT', 'CURSOR'].map((name) => `LITECODE_${name}_PATH`);
 const tempDirs: string[] = [];
 
 afterEach(() => {
@@ -106,6 +106,57 @@ describe('buildInvocation', () => {
     expect(opencode.parser).toBe('opencode');
   });
 
+  test('gemini uses stream-json, prompt arg and model flag', () => {
+    useFakeBins();
+    const gemini = buildInvocation(
+      agent({ provider: 'gemini', model: 'gemini-2.5-pro', auto_approve: true, args: ['--debug'] }),
+      { cwd: '/repo', prompt: 'summarize' },
+    );
+    expect(gemini.cmd.slice(0, 4)).toEqual(['/bin/sh', '-p', 'summarize', '--output-format']);
+    expect(gemini.cmd).toContain('stream-json');
+    expect(gemini.cmd).toContain('--approval-mode');
+    expect(gemini.cmd).toContain('yolo');
+    expect(gemini.cmd).toContain('--model');
+    expect(gemini.cmd).toContain('gemini-2.5-pro');
+    expect(gemini.cmd).toContain('--debug');
+    expect(gemini.parser).toBe('gemini');
+  });
+
+  test('ACP runtimes launch the CLI in ACP mode and keep the model selection', () => {
+    useFakeBins();
+    const copilot = buildInvocation(agent({ provider: 'copilot', model: 'gpt-5' }), { cwd: '/repo', prompt: 'hello' });
+    expect(copilot.cmd).toEqual(['/bin/sh', '--acp']);
+    expect(copilot.acp).toEqual({ model: 'gpt-5' });
+    expect(copilot.unsetEnv).toContain('COPILOT_ALLOW_ALL');
+    const cursor = buildInvocation(agent({ provider: 'cursor' }), { cwd: '/repo', prompt: 'hello' });
+    expect(cursor.cmd).toEqual(['/bin/sh', '--disable-auto-update', 'acp']);
+  });
+
+  test('named custom runtimes run their configured command with runtime args first', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'litecode-custom-runtime-'));
+    tempDirs.push(dir);
+    writeFileSync(join(dir, 'agent.sh'), '#!/bin/sh\necho hi\n');
+    chmodSync(join(dir, 'agent.sh'), 0o755);
+    const runtime = {
+      id: 'r1',
+      name: 'My Agent',
+      command: './agent.sh',
+      args: ['--mode', 'fast'],
+      description: '',
+      created_at: 0,
+      updated_at: 0,
+    };
+    const invocation = buildInvocation(agent({ provider: 'custom:r1', args: ['--extra'] }), {
+      cwd: dir,
+      prompt: 'from stdin',
+      customRuntimes: [runtime],
+    });
+    expect(invocation.cmd).toEqual([join(dir, 'agent.sh'), '--mode', 'fast', '--extra']);
+    expect(invocation.stdin).toBe('from stdin');
+    expect(invocation.parser).toBe('plain');
+    expect(() => buildInvocation(agent({ provider: 'custom:missing' }), { cwd: dir, prompt: 'x' })).toThrow(/not found/);
+  });
+
   test('custom resolves a relative command against the project directory and passes the prompt on stdin', () => {
     const dir = mkdtempSync(join(tmpdir(), 'litecode-provider-'));
     tempDirs.push(dir);
@@ -141,6 +192,19 @@ describe('detectProviders', () => {
     expect(models.opencode).toContain('google/gemini-2.5-pro');
     expect(models.opencode).toContain('deepseek/deepseek-chat');
     expect(models.custom).toEqual([]);
+  });
+
+  test('compares runtime versions and exposes Gemini and ACP runtimes', () => {
+    expect(compareVersions('2.1.358', '2.1.356')).toBe(1);
+    expect(compareVersions('1.0.0', '1.0.0')).toBe(0);
+    expect(compareVersions('0.9.9', '1.0.0')).toBe(-1);
+    const providers = detectProviders(true);
+    const ids = providers.map((provider) => provider.id);
+    expect(ids).toContain('gemini');
+    expect(ids).toContain('copilot');
+    expect(ids).toContain('qwen');
+    expect(providers.find((provider) => provider.id === 'gemini')?.models).toContain('gemini-2.5-pro');
+    expect(providers.find((provider) => provider.id === 'hermes')?.kind).toBe('acp');
   });
 
   test('always reports custom as available and caches results', () => {

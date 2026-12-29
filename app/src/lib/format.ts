@@ -49,11 +49,31 @@ export const RUN_STATUS_META: Record<RunStatus, { label: string; en: string }> =
   canceled: { label: 'Canceled', en: 'CANCELED' },
 };
 
-export const PROVIDER_LABEL: Record<ProviderId, string> = {
+export const PROVIDER_LABEL: Record<string, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
   codebuddy: 'CodeBuddy',
+  gemini: 'Gemini CLI',
   opencode: 'OpenCode',
+  copilot: 'GitHub Copilot CLI',
+  cursor: 'Cursor CLI',
+  grok: 'Grok',
+  kimi: 'Kimi Code',
+  qwen: 'Qwen Code',
+  droid: 'Droid (Factory)',
+  goose: 'Goose',
+  cline: 'Cline',
+  kilo: 'Kilo Code',
+  auggie: 'Auggie',
+  hermes: 'Hermes Agent',
+  antigravity: 'Antigravity',
+  kiro: 'Kiro CLI',
+  devin: 'Devin',
+  dsh: 'DeepSeek Harness',
+  qoder: 'Qoder CLI',
+  omp: 'OMP',
+  muse: 'Muse Code',
+  mimo: 'MiMo Code',
   custom: 'Custom Command',
 };
 

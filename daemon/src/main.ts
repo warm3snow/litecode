@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { EventBus } from './bus';
 import { dataDir, dbFile, workspaceRoot } from './paths';
+import { prefetchLatestVersions, detectProviders } from './providers';
 import { Runner, type RunnerEvent } from './runner';
 import { startServer } from './server';
 import { Store } from './store';
@@ -45,6 +46,10 @@ async function main(): Promise<void> {
 
   mkdirSync(dataDir(), { recursive: true, mode: 0o700 });
   const store = new Store(dbFile());
+
+  // Agent Runtime detection and latest-version checks happen once at startup and stay cached.
+  await prefetchLatestVersions();
+  detectProviders();
 
   const recovered = store.recoverStaleRuns();
   if (recovered.length) log(`recovered ${recovered.length} interrupted run(s)`);

@@ -77,7 +77,8 @@ export function Sidebar({
   const linkedCount = projects.filter((project) => project.repo_path.trim()).length;
   const workingCount = agents.filter((agent) => agent.status === 'working').length;
   const idleCount = agents.length - workingCount;
-  const installedRuntimeCount = providers.filter((provider) => provider.installed && provider.id !== 'custom').length;
+  const autoProviders = providers.filter((provider) => !provider.manual && provider.id !== 'custom');
+  const installedRuntimeCount = autoProviders.filter((provider) => provider.installed).length;
   const filters: Array<{ id: AgentFilter; label: string; count: number; icon: typeof Bot }> = [
     { id: 'all', label: 'All Agents', count: agents.length, icon: Bot },
     { id: 'working', label: 'Working', count: workingCount, icon: Zap },
@@ -252,7 +253,7 @@ export function Sidebar({
                 <Cpu size={15} strokeWidth={1.8} className="project-icon" />
                 <span className="project-link-name">Agent Runtime</span>
                 <span className="project-count">
-                  {installedRuntimeCount}/{providers.length}
+                  {installedRuntimeCount}/{autoProviders.length}
                 </span>
               </button>
               <button

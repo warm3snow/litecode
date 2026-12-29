@@ -1,7 +1,7 @@
 import type { ServerWebSocket } from 'bun';
 import type { EventBus } from './bus';
 import { collectFileDiff, collectProjectChanges } from './git';
-import { detectProviders } from './providers';
+import { detectAllProviders, getProviderMeta, installProvider } from './providers';
 import { discoverLocalSkills, readLocalSkillBundle } from './skills';
 import type { Runner, RunnerEvent } from './runner';
 import { NotFoundError, Store, ValidationError } from './store';
@@ -171,18 +171,73 @@ export function startServer(options: ServerOptions): ServerHandle {
     let match: RegExpMatchArray | null;
 
     if (method === 'GET' && path === '/api/bootstrap') {
+      const customRuntimes = store.listCustomRuntimes();
       return json({
         version,
-        providers: detectProviders(),
+        providers: detectAllProviders(customRuntimes),
         projects: store.listProjects(),
         agents: store.listAgents(),
         issues: store.listIssues(),
         skills: store.listSkills(),
+        custom_runtimes: customRuntimes,
       });
     }
 
     if (method === 'GET' && path === '/api/providers') {
-      return json(detectProviders());
+      return json(detectAllProviders(store.listCustomRuntimes()));
+    }
+
+    match = path.match(/^\/api\/providers\/([^/]+)\/install$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        if (id === 'custom' || id.startsWith('custom:')) {
+          throw new ValidationError('Only built-in Agent Runtimes support automatic install or update');
+        }
+        if (!getProviderMeta(id)) throw new NotFoundError('Agent Runtime not found');
+        const provider = await installProvider(id);
+        broadcast({ type: 'providers.updated' });
+        return json(provider);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+
+    /* ---------- custom runtimes ---------- */
+    if (path === '/api/custom-runtimes') {
+      if (method === 'GET') return json(store.listCustomRuntimes());
+      if (method === 'POST') {
+        const body = await readBody(req);
+        const runtime = store.createCustomRuntime({
+          name: String(body.name ?? ''),
+          command: optionalString(body, 'command') ?? '',
+          args: optionalArgs(body, 'args'),
+          description: optionalString(body, 'description'),
+        });
+        broadcast({ type: 'providers.updated' });
+        return json(runtime, 201);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/custom-runtimes\/([^/]+)$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'PATCH') {
+        const body = await readBody(req);
+        const runtime = store.updateCustomRuntime(id, {
+          name: optionalString(body, 'name'),
+          command: optionalString(body, 'command'),
+          args: optionalArgs(body, 'args'),
+          description: optionalString(body, 'description'),
+        });
+        broadcast({ type: 'providers.updated' });
+        return json(runtime);
+      }
+      if (method === 'DELETE') {
+        if (!store.deleteCustomRuntime(id)) throw new NotFoundError('Custom runtime not found');
+        broadcast({ type: 'providers.updated' });
+        return json({ ok: true });
+      }
+      return json({ error: 'method not allowed' }, 405);
     }
 
     /* ---------- attachments ---------- */

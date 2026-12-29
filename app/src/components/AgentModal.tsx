@@ -32,7 +32,11 @@ export function AgentModal({
   onManageSkills,
 }: AgentModalProps) {
   const editing = Boolean(agent);
-  const defaultProvider = agent?.provider ?? providers.find((p) => p.installed)?.id ?? providers[0]?.id ?? 'claude';
+  const defaultProvider =
+    agent?.provider ??
+    providers.find((p) => p.installed && !p.manual)?.id ??
+    providers.find((p) => p.id !== 'custom')?.id ??
+    'claude';
   const initialModel = agent?.model ?? '';
   const initialProviderModels = providers.find((p) => p.id === defaultProvider)?.models ?? [];
   const [name, setName] = useState(agent?.name ?? '');
@@ -52,8 +56,12 @@ export function AgentModal({
   const [error, setError] = useState('');
 
   const selected = useMemo(() => providers.find((p) => p.id === provider), [providers, provider]);
+  const isCustomProvider = provider === 'custom' || provider.startsWith('custom:');
   const providerOptions = useMemo(() => {
-    return [...providers].sort((a, b) => Number(b.installed) - Number(a.installed));
+    return [...providers].sort((a, b) => {
+      if (Boolean(a.manual) !== Boolean(b.manual)) return Number(a.manual) - Number(b.manual);
+      return Number(b.installed) - Number(a.installed);
+    });
   }, [providers]);
 
   const submit = async () => {
@@ -124,9 +132,9 @@ export function AgentModal({
           </label>
           <div className="field grow">
             <span className="field-label">Model</span>
-            {provider === 'custom' ? (
+            {isCustomProvider ? (
               <div className="model-unavailable">
-                Custom commands receive model flags through Extra Args below.
+                Custom runtimes receive model flags through Extra Args below.
               </div>
             ) : (
               <>
@@ -194,7 +202,7 @@ export function AgentModal({
                       <>
                         {' · '}
                         {selected.installed ? (selected.version ? `v${selected.version}` : 'Configurable') : 'Not installed'}
-                        {provider !== 'custom' && ` · ${model || 'default model'}`}
+                        {!isCustomProvider && ` · ${model || 'default model'}`}
                       </>
                     )}
                   </span>
@@ -222,7 +230,13 @@ export function AgentModal({
                           <span className={`status-dot ${item.installed ? 'online' : 'offline'}`} />
                           <span className="provider-option-name">{PROVIDER_LABEL[item.id] ?? item.displayName}</span>
                           <span className="provider-option-meta">
-                            {item.installed ? (item.version ? `v${item.version}` : 'Configurable') : 'Not installed'}
+                            {item.installed
+                              ? item.version
+                                ? `v${item.version}`
+                                : item.manual
+                                  ? 'Manual'
+                                  : 'Configurable'
+                              : 'Not installed'}
                           </span>
                           {active && <Check size={14} className="provider-option-check" />}
                         </button>
@@ -247,14 +261,23 @@ export function AgentModal({
 
                   {provider === 'custom' && (
                     <label className="field">
-                      <span className="field-label">Command</span>
+                      <span className="field-label">Command (per Agent)</span>
                       <input
                         className="input mono-input"
                         value={command}
                         onChange={(event) => setCommand(event.target.value)}
                         placeholder="/usr/local/bin/my-agent or a script path"
                       />
+                      <span className="field-note">
+                        Manual option: not auto-detected. Litecode sends the task prompt on stdin and runs it in the
+                        project directory.
+                      </span>
                     </label>
+                  )}
+                  {provider.startsWith('custom:') && (
+                    <div className="model-unavailable">
+                      Manually added custom runtime. Edit its command on the Agent Runtime page.
+                    </div>
                   )}
                 </div>
               )}

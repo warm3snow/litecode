@@ -18,6 +18,7 @@ import {
   type Agent,
   type Attachment,
   type Comment,
+  type CustomRuntime,
   type Issue,
   type IssueDetail,
   type IssuePriority,
@@ -110,6 +111,20 @@ export interface UpdateAgentInput {
   skill_ids?: string[];
 }
 
+export interface CreateCustomRuntimeInput {
+  name: string;
+  command: string;
+  args?: string[];
+  description?: string;
+}
+
+export interface UpdateCustomRuntimeInput {
+  name?: string;
+  command?: string;
+  args?: string[];
+  description?: string;
+}
+
 export interface CreateSkillInput {
   name: string;
   description?: string;
@@ -199,6 +214,15 @@ export class Store {
         args TEXT NOT NULL DEFAULT '[]',
         description TEXT NOT NULL DEFAULT '',
         auto_approve INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS custom_runtimes (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        command TEXT NOT NULL,
+        args TEXT NOT NULL DEFAULT '[]',
+        description TEXT NOT NULL DEFAULT '',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -476,13 +500,19 @@ export class Store {
     `;
   }
 
+  private providerExists(provider: string): boolean {
+    if ((PROVIDER_IDS as readonly string[]).includes(provider)) return true;
+    if (provider.startsWith('custom:')) return Boolean(this.getCustomRuntime(provider.slice('custom:'.length)));
+    return false;
+  }
+
   private validateAgentFields(input: CreateAgentInput | UpdateAgentInput, partial: boolean): void {
     if (!partial || input.name !== undefined) {
       if (!(input.name ?? '').trim()) throw new ValidationError('Agent name cannot be empty');
     }
     if (!partial || input.provider !== undefined) {
       const provider = (input.provider ?? '').trim();
-      if (!(PROVIDER_IDS as readonly string[]).includes(provider)) {
+      if (!this.providerExists(provider)) {
         throw new ValidationError(`Unsupported Provider: ${provider || '(empty)'}`);
       }
       if (provider === 'custom' && partial && input.command !== undefined && !input.command.trim()) {
@@ -683,6 +713,106 @@ export class Store {
 
   deleteSkill(id: string): boolean {
     const result = this.db.query('DELETE FROM skills WHERE id = ?').run(id);
+    return result.changes > 0;
+  }
+
+  /* ---------------- custom runtimes ---------------- */
+
+  private customRuntimeRow(row: Row): CustomRuntime {
+    return {
+      id: asString(row.id),
+      name: asString(row.name),
+      command: asString(row.command),
+      args: parseArgs(row.args),
+      description: asString(row.description),
+      created_at: asNumber(row.created_at),
+      updated_at: asNumber(row.updated_at),
+    };
+  }
+
+  private validateCustomRuntimeName(name: string, excludeId?: string): string {
+    const trimmed = name.trim();
+    if (!trimmed) throw new ValidationError('Runtime name cannot be empty');
+    if (trimmed.length > 120) throw new ValidationError('Runtime name cannot exceed 120 characters');
+    const duplicate = this.db
+      .query('SELECT id FROM custom_runtimes WHERE lower(name) = lower(?) AND id != ?')
+      .get(trimmed, excludeId ?? '') as Row | null;
+    if (duplicate) throw new ValidationError(`A custom runtime with this name already exists: ${trimmed}`);
+    return trimmed;
+  }
+
+  listCustomRuntimes(): CustomRuntime[] {
+    const rows = this.db
+      .query('SELECT * FROM custom_runtimes ORDER BY created_at ASC, rowid ASC')
+      .all() as Row[];
+    return rows.map((row) => this.customRuntimeRow(row));
+  }
+
+  getCustomRuntime(id: string): CustomRuntime | null {
+    const row = this.db.query('SELECT * FROM custom_runtimes WHERE id = ?').get(id) as Row | null;
+    return row ? this.customRuntimeRow(row) : null;
+  }
+
+  createCustomRuntime(input: CreateCustomRuntimeInput): CustomRuntime {
+    const name = this.validateCustomRuntimeName(input.name);
+    const command = (input.command ?? '').trim();
+    if (!command) throw new ValidationError('Custom runtime requires a command');
+    if (input.args !== undefined && (!Array.isArray(input.args) || input.args.some((x) => typeof x !== 'string'))) {
+      throw new ValidationError('Runtime args must be an array of strings');
+    }
+    const id = crypto.randomUUID();
+    const ts = now();
+    this.db
+      .query(
+        'INSERT INTO custom_runtimes (id, name, command, args, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(id, name, command, JSON.stringify(input.args ?? []), (input.description ?? '').trim(), ts, ts);
+    return this.getCustomRuntime(id)!;
+  }
+
+  updateCustomRuntime(id: string, patch: UpdateCustomRuntimeInput): CustomRuntime {
+    const existing = this.getCustomRuntime(id);
+    if (!existing) throw new NotFoundError('Custom runtime not found');
+    const sets: string[] = [];
+    const values: (string | number)[] = [];
+    if (patch.name !== undefined) {
+      sets.push('name = ?');
+      values.push(this.validateCustomRuntimeName(patch.name, id));
+    }
+    if (patch.command !== undefined) {
+      const command = patch.command.trim();
+      if (!command) throw new ValidationError('Custom runtime requires a command');
+      sets.push('command = ?');
+      values.push(command);
+    }
+    if (patch.args !== undefined) {
+      if (!Array.isArray(patch.args) || patch.args.some((x) => typeof x !== 'string')) {
+        throw new ValidationError('Runtime args must be an array of strings');
+      }
+      sets.push('args = ?');
+      values.push(JSON.stringify(patch.args));
+    }
+    if (patch.description !== undefined) {
+      sets.push('description = ?');
+      values.push(patch.description.trim());
+    }
+    if (!sets.length) return existing;
+    sets.push('updated_at = ?');
+    values.push(now(), id);
+    this.db.query(`UPDATE custom_runtimes SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+    return this.getCustomRuntime(id)!;
+  }
+
+  deleteCustomRuntime(id: string): boolean {
+    const existing = this.getCustomRuntime(id);
+    if (!existing) return false;
+    const used = this.db
+      .query('SELECT COUNT(*) AS count FROM agents WHERE provider = ?')
+      .get(`custom:${id}`) as Row;
+    if (asNumber(used.count) > 0) {
+      throw new ValidationError('This custom runtime is used by an Agent; reassign or delete that Agent first');
+    }
+    const result = this.db.query('DELETE FROM custom_runtimes WHERE id = ?').run(id);
     return result.changes > 0;
   }
 

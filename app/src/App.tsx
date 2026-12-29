@@ -18,6 +18,7 @@ import type {
   Agent,
   Attachment,
   Bootstrap,
+  CustomRuntime,
   DaemonInfo,
   GitFileDiff,
   IssueDetail,
@@ -319,7 +320,8 @@ export default function App() {
           break;
         }
         case 'agent.updated':
-        case 'project.updated': {
+        case 'project.updated':
+        case 'providers.updated': {
           scheduleBootstrap();
           break;
         }
@@ -400,6 +402,41 @@ export default function App() {
     await requireClient().updateAgent(agent.id, input);
     await refreshBootstrap();
     pushToast('success', 'Agent updated');
+  };
+
+  const handleInstallProvider = async (providerId: string) => {
+    const provider = await requireClient().installProvider(providerId);
+    await refreshBootstrap();
+    pushToast(
+      'success',
+      `${provider.displayName} ${provider.installed ? 'updated' : 'installed'}${provider.version ? ` · v${provider.version}` : ''}`,
+    );
+  };
+
+  const handleCreateCustomRuntime = async (input: {
+    name: string;
+    command: string;
+    args: string[];
+    description: string;
+  }) => {
+    const runtime = await requireClient().createCustomRuntime(input);
+    await refreshBootstrap();
+    pushToast('success', `Custom runtime "${runtime.name}" added`);
+  };
+
+  const handleUpdateCustomRuntime = async (
+    id: string,
+    input: { name: string; command: string; args: string[]; description: string },
+  ) => {
+    const runtime = await requireClient().updateCustomRuntime(id, input);
+    await refreshBootstrap();
+    pushToast('success', `Custom runtime "${runtime.name}" updated`);
+  };
+
+  const handleDeleteCustomRuntime = async (id: string) => {
+    await requireClient().deleteCustomRuntime(id);
+    await refreshBootstrap();
+    pushToast('success', 'Custom runtime deleted');
   };
 
   const handleLoadLocalSkills = useCallback(async (): Promise<LocalSkill[]> => {
@@ -575,6 +612,7 @@ export default function App() {
   const issues = bootstrap?.issues ?? [];
   const providers = bootstrap?.providers ?? [];
   const skills = bootstrap?.skills ?? [];
+  const customRuntimes = bootstrap?.custom_runtimes ?? [];
 
   const selectedProject = selectedProjectId ? projects.find((project) => project.id === selectedProjectId) ?? null : null;
   const ready = Boolean(daemonInfo && bootstrap);
@@ -648,7 +686,15 @@ export default function App() {
             onSelectRun={selectRun}
           />
         ) : runtimePageOpen ? (
-          <RuntimePage providers={providers} onBack={() => setRuntimePageOpen(false)} />
+          <RuntimePage
+            providers={providers}
+            customRuntimes={customRuntimes}
+            onBack={() => setRuntimePageOpen(false)}
+            onInstall={handleInstallProvider}
+            onCreateCustomRuntime={handleCreateCustomRuntime}
+            onUpdateCustomRuntime={handleUpdateCustomRuntime}
+            onDeleteCustomRuntime={handleDeleteCustomRuntime}
+          />
         ) : skillsPageOpen ? (
           <SkillsPage
             skills={skills}

@@ -4,6 +4,7 @@ import {
   parseClaudeLine,
   parseCodexLine,
   parseControlRequestLine,
+  parseGeminiLine,
   parseOpencodeLine,
 } from '../src/providers/parse';
 
@@ -185,5 +186,27 @@ describe('OpenCode JSONL parser', () => {
     expect(err[0].type).toBe('result');
     expect(err[0].ok).toBe(false);
     expect(err[0].content).toContain('not logged in');
+  });
+});
+
+
+describe('Gemini stream-json parser', () => {
+  test('maps init, messages, tool calls and results', () => {
+    expect(parseGeminiLine(JSON.stringify({ type: 'init', session_id: 'g-1' }))[0].content).toContain('g-1');
+    expect(parseGeminiLine(JSON.stringify({ type: 'message', role: 'assistant', content: 'Hello from Gemini' }))[0]).toEqual({
+      type: 'text',
+      content: 'Hello from Gemini',
+    });
+    const tool = parseGeminiLine(
+      JSON.stringify({ type: 'tool_call', tool_name: 'run_shell_command', parameters: { command: 'ls' } }),
+    );
+    expect(tool[0].type).toBe('tool');
+    expect(tool[0].content).toContain('ls');
+    const done = parseGeminiLine(JSON.stringify({ type: 'tool_result', output: 'ok', status: 'success' }));
+    expect(done[0]).toMatchObject({ type: 'tool_result', ok: true });
+    const result = parseGeminiLine(JSON.stringify({ type: 'result', status: 'success' }));
+    expect(result[0]).toEqual({ type: 'result', ok: true, content: '' });
+    const failed = parseGeminiLine(JSON.stringify({ type: 'error', error: { message: 'quota exceeded' } }));
+    expect(failed[0]).toEqual({ type: 'result', ok: false, content: 'quota exceeded' });
   });
 });

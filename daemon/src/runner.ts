@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { augmentedEnv } from './bin-path';
 import { buildInvocation, buildIssuePrompt, parserFor, type Invocation } from './providers';
+import { runAcpTurn } from './providers/acp';
 import { buildControlResponseLine, describeTool, parseControlRequestLine } from './providers/parse';
 import type { AgentEvent } from './providers/types';
 import { NotFoundError, Store, ValidationError } from './store';
@@ -234,7 +235,11 @@ export class Runner {
       this.emit({ type: 'agent.updated' });
       push('status', `Starting ${agent.name} · ${agent.provider}`);
 
-      const invocation: Invocation = buildInvocation(agent, { cwd, prompt });
+      const invocation: Invocation = buildInvocation(agent, {
+        cwd,
+        prompt,
+        customRuntimes: this.store.listCustomRuntimes(),
+      });
 
       if (entry.canceled) {
         status = 'canceled';
@@ -249,6 +254,78 @@ export class Runner {
           LITECODE_PROJECT_ID: issue.project.id,
           LITECODE_AGENT_ID: agent.id,
         };
+        for (const key of invocation.unsetEnv ?? []) delete env[key];
+
+        const processEvent = (event: AgentEvent): void => {
+          switch (event.type) {
+            case 'result':
+              resultEvent = event;
+              closeStdin?.();
+              if (event.ok === false) {
+                errorText = event.content || 'Agent run failed';
+                push('error', errorText);
+              } else if (event.content && assistantParts.length === 0) {
+                push('text', event.content);
+              }
+              break;
+            case 'text':
+              assistantParts.push(event.content);
+              push('text', event.content);
+              break;
+            case 'thinking':
+              push('thinking', event.content);
+              break;
+            case 'tool':
+              push('tool', event.content);
+              break;
+            case 'tool_result':
+              push('tool_result', event.content);
+              break;
+            case 'status':
+              push('status', event.content);
+              break;
+            case 'error':
+              errorText = event.content;
+              push('error', event.content);
+              break;
+            case 'log':
+              push('log', event.content);
+              break;
+          }
+        };
+
+        if (invocation.acp) {
+          if (this.timeoutMs > 0) {
+            entry.timer = setTimeout(() => {
+              timedOut = true;
+              this.kill(entry);
+            }, this.timeoutMs);
+          }
+          const onAcpStderr = (line: string): void => {
+            const text = line.length > 4000 ? `${line.slice(0, 4000)}…` : line;
+            stderrLines.push(text);
+            push('stderr', text);
+          };
+          await runAcpTurn({
+            cmd: invocation.cmd,
+            cwd,
+            env,
+            prompt,
+            model: invocation.acp.model,
+            autoApprove: agent.auto_approve,
+            onSpawn: (proc) => {
+              entry.proc = proc;
+            },
+            onEvent: processEvent,
+            onStderr: onAcpStderr,
+          });
+          exitCode = 0;
+          resultEvent = { type: 'result', ok: true, content: '' };
+          if (entry.timer) {
+            clearTimeout(entry.timer);
+            entry.timer = undefined;
+          }
+        } else {
         const interactiveStdin = invocation.parser === 'claude' && invocation.stdin !== undefined;
         const proc = Bun.spawn({
           cmd: invocation.cmd,
@@ -320,43 +397,7 @@ export class Runner {
             if (!line.trim().startsWith('{')) push('log', line);
             return;
           }
-          for (const event of events) {
-            switch (event.type) {
-              case 'result':
-                resultEvent = event;
-                closeStdin?.();
-                if (event.ok === false) {
-                  errorText = event.content || 'Agent run failed';
-                  push('error', errorText);
-                } else if (event.content && assistantParts.length === 0) {
-                  push('text', event.content);
-                }
-                break;
-              case 'text':
-                assistantParts.push(event.content);
-                push('text', event.content);
-                break;
-              case 'thinking':
-                push('thinking', event.content);
-                break;
-              case 'tool':
-                push('tool', event.content);
-                break;
-              case 'tool_result':
-                push('tool_result', event.content);
-                break;
-              case 'status':
-                push('status', event.content);
-                break;
-              case 'error':
-                errorText = event.content;
-                push('error', event.content);
-                break;
-              case 'log':
-                push('log', event.content);
-                break;
-            }
-          }
+          for (const event of events) processEvent(event);
         };
         const onStderr = (line: string): void => {
           const text = line.length > 4000 ? `${line.slice(0, 4000)}…` : line;
@@ -372,6 +413,8 @@ export class Runner {
         if (entry.timer) {
           clearTimeout(entry.timer);
           entry.timer = undefined;
+        }
+
         }
 
         // The result is assigned inside the stdout closure, which control-flow analysis cannot see.
@@ -397,7 +440,11 @@ export class Runner {
       }
     } catch (err) {
       status = entry.canceled ? 'canceled' : 'failed';
-      errorText = err instanceof Error ? err.message : String(err);
+      errorText = timedOut
+        ? `Run timed out after ${Math.round(this.timeoutMs / 1000)}s`
+        : err instanceof Error
+          ? err.message
+          : String(err);
       if (!errorText) errorText = 'Run failed';
       try {
         push('error', errorText);

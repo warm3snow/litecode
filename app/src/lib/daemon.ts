@@ -5,6 +5,7 @@ import type {
   Attachment,
   Bootstrap,
   Comment,
+  CustomRuntime,
   DaemonInfo,
   GitFileDiff,
   Issue,
@@ -12,6 +13,7 @@ import type {
   LocalSkill,
   Project,
   ProjectChanges,
+  ProviderDetection,
   Run,
   RunDetail,
   RunEvent,
@@ -174,6 +176,36 @@ export class DaemonClient {
 
   deleteAgent(id: string): Promise<{ ok: boolean }> {
     return this.request(`/api/agents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  installProvider(id: string): Promise<ProviderDetection> {
+    return this.request<ProviderDetection>(`/api/providers/${encodeURIComponent(id)}/install`, {
+      method: 'POST',
+      body: {},
+    });
+  }
+
+  createCustomRuntime(input: {
+    name: string;
+    command: string;
+    args?: string[];
+    description?: string;
+  }): Promise<CustomRuntime> {
+    return this.request<CustomRuntime>('/api/custom-runtimes', { method: 'POST', body: input });
+  }
+
+  updateCustomRuntime(
+    id: string,
+    input: Partial<{ name: string; command: string; args: string[]; description: string }>,
+  ): Promise<CustomRuntime> {
+    return this.request<CustomRuntime>(`/api/custom-runtimes/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: input,
+    });
+  }
+
+  deleteCustomRuntime(id: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/custom-runtimes/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   listLocalSkills(): Promise<LocalSkill[]> {

@@ -26,7 +26,9 @@ export function AgentsView({
   onDelete,
   onOpenIssue,
 }: AgentsViewProps) {
-  const installedCount = providers.filter((p) => p.installed && p.id !== 'custom').length;
+  const autoProviders = providers.filter((p) => !p.manual && p.id !== 'custom');
+  const installedCount = autoProviders.filter((p) => p.installed).length;
+  const readyProviders = providers.filter((p) => p.installed && p.id !== 'custom');
   const visibleAgents = agents.filter((agent) => {
     if (filter === 'working') return agent.status === 'working';
     if (filter === 'idle') return agent.status === 'idle';
@@ -58,13 +60,13 @@ export function AgentsView({
       <section className="runtime-strip">
         <div className="section-label">Agent Runtime</div>
         <div className="runtime-grid">
-          {providers.map((provider) => (
+          {readyProviders.map((provider) => (
             <div key={provider.id} className={`runtime-chip ${provider.installed ? 'ready' : 'missing'}`} title={provider.path ?? provider.installHint}>
               <span className={`status-dot ${provider.installed ? 'online' : 'offline'}`} />
               <div className="runtime-chip-main">
                 <div className="runtime-name">
                   {provider.displayName}
-                  {provider.id === 'custom' && <span className="tiny-tag">Any command</span>}
+                  {provider.manual && <span className="tiny-tag">Manual</span>}
                 </div>
                 <div className="runtime-meta">
                   {provider.installed ? (provider.version ? `v${provider.version}` : 'Configurable') : 'Not installed'}
@@ -83,7 +85,7 @@ export function AgentsView({
             <Bot size={34} strokeWidth={1.4} />
           </div>
           <h3>No Agents yet</h3>
-          <p>Connect a local Claude Code / Codex / CodeBuddy / OpenCode runtime, or configure a custom command.</p>
+          <p>Connect a local Agent Runtime, or add a custom runtime on the Agent Runtime page.</p>
           <button className="btn primary" onClick={onNew} type="button">
             <Plus size={16} /> New Agent
           </button>

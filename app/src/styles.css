@@ -1912,6 +1912,9 @@ select:focus-visible {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  max-height: 228px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .provider-option {
@@ -4243,6 +4246,104 @@ select:focus-visible {
 .model-unavailable {
   padding: 9px 10px;
   border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-mute);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* ---------------- runtime page actions ---------------- */
+
+.runtime-error {
+  max-width: 920px;
+  margin-bottom: 12px;
+}
+
+.runtime-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 920px;
+  margin: 18px 0 8px;
+}
+
+.runtime-section-note {
+  font-size: 11px;
+  color: var(--text-mute);
+}
+
+.runtime-section-help {
+  max-width: 920px;
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-mute);
+}
+
+.runtime-row-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: center;
+}
+
+.runtime-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.runtime-action:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.runtime-action.update {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.runtime-action.update:hover {
+  border-color: #93c5fd;
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.runtime-action.busy {
+  cursor: default;
+  color: var(--text-mute);
+}
+
+.runtime-manual-empty {
+  max-width: 920px;
+  padding: 18px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  color: var(--text-mute);
+  font-size: 12px;
+  text-align: center;
+}
+
+.custom-runtime-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
   border-radius: 8px;
   background: var(--surface-2);
   color: var(--text-mute);

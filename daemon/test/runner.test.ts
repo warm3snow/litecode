@@ -244,6 +244,58 @@ describe('Runner', () => {
     expect(detail.status).toBe('todo');
   });
 
+  test('runs an ACP runtime, streams updates and reports the selected model', async () => {
+    const fake = join(tmp, 'fake-acp.js');
+    writeFileSync(
+      fake,
+      `const readline = require('node:readline');
+const rl = readline.createInterface({ input: process.stdin });
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');
+rl.on('line', (line) => {
+  let msg;
+  try { msg = JSON.parse(line); } catch { return; }
+  const id = msg.id;
+  if (msg.method === 'initialize') send({ jsonrpc: '2.0', id, result: { protocolVersion: 1, agentCapabilities: { loadSession: false } } });
+  else if (msg.method === 'session/new') send({ jsonrpc: '2.0', id, result: { sessionId: 'acp-sess-1' } });
+  else if (msg.method === 'session/set_model') { process.stderr.write('model=' + msg.params.modelId + '\\n'); send({ jsonrpc: '2.0', id, result: {} }); }
+  else if (msg.method === 'session/prompt') {
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'acp-sess-1', update: { sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'execute', title: 'Run command', rawInput: { command: 'echo hi' }, status: 'in_progress' } } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'acp-sess-1', update: { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed', rawOutput: 'hi' } } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'acp-sess-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ACP says hi' } } } });
+    send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+  }
+});`,
+    );
+    const script = makeScript('fake-acp.sh', `exec "${process.execPath}" "${fake}"`);
+    const previous = process.env.LITECODE_COPILOT_PATH;
+    process.env.LITECODE_COPILOT_PATH = script;
+    try {
+      const runner = makeRunner();
+      const project = store.createProject({ name: 'ACP', key: 'ACP' });
+      const agent = store.createAgent({ name: 'Copilot', provider: 'copilot', model: 'gpt-test' });
+      const issue = store.createIssue({
+        project_id: project.id,
+        title: 'Use ACP',
+        status: 'todo',
+        assignee_agent_id: agent.id,
+      });
+      await runner.start(issue.id);
+      await runner.waitForIdle();
+      const detail = store.getIssue(issue.id)!;
+      expect(detail.runs[0].status).toBe('succeeded');
+      expect(detail.runs[0].output).toContain('ACP says hi');
+      const comment = detail.comments.find((item) => item.author_type === 'agent')!;
+      expect(comment.body).toContain('ACP says hi');
+      const events = store.listRunEvents(detail.runs[0].id);
+      expect(events.some((event) => event.type === 'tool' && event.content.includes('echo hi'))).toBe(true);
+      expect(events.some((event) => event.type === 'status' && event.content.includes('Model selected'))).toBe(true);
+      expect(events.some((event) => event.type === 'stderr' && event.content.includes('model=gpt-test'))).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env.LITECODE_COPILOT_PATH;
+      else process.env.LITECODE_COPILOT_PATH = previous;
+    }
+  });
+
   test('runs a claude provider through the stream-json path', async () => {
     const script = makeScript(
       'fake-claude',

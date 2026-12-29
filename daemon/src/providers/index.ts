@@ -1,42 +1,85 @@
+import { realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { findExecutable, readVersion } from '../bin-path';
-import type { Agent, Comment, Issue, Project, ProviderId } from '../types';
-import { parseClaudeLine, parseCodexLine, parseOpencodeLine } from './parse';
+import { augmentedEnv, findExecutable, readVersion } from '../bin-path';
+import type { Agent, Comment, CustomRuntime, Issue, Project, ProviderId } from '../types';
+import { runAcpTurn } from './acp';
+import { ACP_AGENT_SPECS, type AcpAgentSpec } from './acp-specs';
+import { parseClaudeLine, parseCodexLine, parseGeminiLine, parseOpencodeLine } from './parse';
 import type { AgentEvent } from './types';
 
 export interface ProviderMeta {
   id: ProviderId;
+  kind: 'native' | 'acp' | 'manual';
   displayName: string;
   description: string;
   installHint: string;
   commands: string[];
   models: string[];
+  npmPackage?: string;
+  brewFormula?: string;
+  manual?: boolean;
+  acp?: AcpAgentSpec;
 }
 
 export interface ProviderDetection extends ProviderMeta {
   installed: boolean;
   version?: string;
   path?: string;
+  latest_version?: string;
+  update_available?: boolean;
+  can_update?: boolean;
+  can_download?: boolean;
+  custom_runtime_id?: string;
 }
 
 export interface Invocation {
   cmd: string[];
   env?: Record<string, string>;
+  unsetEnv?: string[];
   stdin?: string;
-  parser: 'claude' | 'codex' | 'opencode' | 'plain';
+  parser: 'claude' | 'codex' | 'opencode' | 'gemini' | 'plain';
+  acp?: { model?: string };
+}
+
+const ACP_NPM_PACKAGES: Record<string, string> = {
+  copilot: '@github/copilot',
+  qwen: '@qwen-code/qwen-code',
+  cline: 'cline',
+  kilo: '@kilocode/cli',
+  auggie: '@augmentcode/auggie',
+  qoder: '@qoder-ai/qodercli',
+  dsh: '@deepseek-ai/dsh',
+};
+
+function acpProviderMeta(spec: AcpAgentSpec): ProviderMeta {
+  const command = spec.commands[0] ?? spec.id;
+  return {
+    id: spec.id as ProviderId,
+    kind: 'acp',
+    displayName: spec.displayName,
+    description: `${spec.displayName} runtime connected over ACP (Agent Client Protocol). Auto-detected from the local \`${command}\` executable.`,
+    installHint: `Install and sign in to ${spec.displayName} so \`${command} --version\` works in the terminal`,
+    commands: spec.commands,
+    models: spec.models ?? [],
+    npmPackage: ACP_NPM_PACKAGES[spec.id],
+    acp: spec,
+  };
 }
 
 export const PROVIDERS: ProviderMeta[] = [
   {
     id: 'claude',
+    kind: 'native',
     displayName: 'Claude Code',
     description: 'Official Anthropic coding agent runtime with streaming stream-json output.',
     installHint: 'Install and sign in to Claude Code so `claude --version` works in the terminal',
     commands: ['claude'],
     models: ['sonnet', 'opus', 'fable', 'haiku'],
+    npmPackage: '@anthropic-ai/claude-code',
   },
   {
     id: 'codex',
+    kind: 'native',
     displayName: 'OpenAI Codex',
     description: 'OpenAI Codex runtime, executed non-interactively via codex exec --json.',
     installHint: 'Install and sign in to Codex so `codex --version` works in the terminal',
@@ -56,9 +99,11 @@ export const PROVIDERS: ProviderMeta[] = [
       'o3',
       'o4-mini',
     ],
+    npmPackage: '@openai/codex',
   },
   {
     id: 'codebuddy',
+    kind: 'native',
     displayName: 'CodeBuddy',
     description: 'CodeBuddy Code runtime with streaming stream-json output.',
     installHint: 'Install and sign in to CodeBuddy so `codebuddy --version` works in the terminal',
@@ -75,9 +120,22 @@ export const PROVIDERS: ProviderMeta[] = [
       'space-bunny',
       'custom-local:wlyd/deepseek-v4.1-flash-1214',
     ],
+    npmPackage: '@tencent-ai/codebuddy-code',
+  },
+  {
+    id: 'gemini',
+    kind: 'native',
+    displayName: 'Gemini CLI',
+    description: 'Google Gemini CLI runtime with stream-json output.',
+    installHint: 'Install and sign in to Gemini CLI so `gemini --version` works in the terminal',
+    commands: ['gemini'],
+    models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+    npmPackage: '@google/gemini-cli',
+    brewFormula: 'gemini-cli',
   },
   {
     id: 'opencode',
+    kind: 'native',
     displayName: 'OpenCode',
     description: 'OpenCode runtime, executed via opencode run --format json.',
     installHint: 'Install and sign in to OpenCode so `opencode --version` works in the terminal',
@@ -98,39 +156,232 @@ export const PROVIDERS: ProviderMeta[] = [
       'xai/grok-code-fast-1',
       'zhipuai/glm-4.6',
     ],
+    npmPackage: 'opencode-ai',
   },
+  ...ACP_AGENT_SPECS.map(acpProviderMeta),
   {
     id: 'custom',
+    kind: 'manual',
     displayName: 'Custom Command',
-    description: 'Run any command: the prompt is passed on stdin, with the project directory as cwd.',
-    installHint: 'Provide an executable and optional args',
+    description:
+      'Manual option, not auto-detected. Type any executable in the Agent form; Litecode sends the task prompt on stdin with the project directory as cwd. For reusable commands, add a named Custom Runtime instead.',
+    installHint: 'Configure the executable in each Agent, or add a reusable Custom Runtime from the Agent Runtime page',
     commands: [],
     models: [],
+    manual: true,
   },
 ];
+
+const latestVersionCache = new Map<string, string>();
+let versionPrefetchDone = false;
 
 export function getProviderMeta(id: string): ProviderMeta | undefined {
   return PROVIDERS.find((p) => p.id === id);
 }
 
-let detectionCache: { at: number; data: ProviderDetection[] } | null = null;
-const DETECTION_TTL_MS = 15_000;
-
-/** Detect local CLIs, caching `--version` probes for a short window to keep bootstrap fast. */
-export function detectProviders(fresh = false): ProviderDetection[] {
-  if (!fresh && detectionCache && Date.now() - detectionCache.at < DETECTION_TTL_MS) {
-    return detectionCache.data;
+export function compareVersions(a: string, b: string): number {
+  const parse = (value: string): number[] => {
+    const match = value.match(/\d+(?:\.\d+)*/);
+    return match ? match[0].split('.').map((part) => Number(part) || 0) : [0];
+  };
+  const left = parse(a);
+  const right = parse(b);
+  const len = Math.max(left.length, right.length);
+  for (let i = 0; i < len; i++) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
   }
+  return 0;
+}
+
+async function fetchLatestNpmVersion(pkg: string, timeoutMs = 2000): Promise<string | null> {
+  const registry = (process.env.LITECODE_NPM_REGISTRY?.trim() || 'https://registry.npmjs.org').replace(/\/$/, '');
+  try {
+    const res = await fetch(`${registry}/${pkg}/latest`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { version?: unknown };
+    return typeof data.version === 'string' && data.version.trim() ? data.version.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Check latest versions once at daemon startup; results stay cached for the process lifetime. */
+export async function prefetchLatestVersions(): Promise<void> {
+  if (versionPrefetchDone) return;
+  versionPrefetchDone = true;
+  if (process.env.LITECODE_VERSION_CHECK === '0') return;
+  const packages = [...new Set(PROVIDERS.map((p) => p.npmPackage).filter((pkg): pkg is string => Boolean(pkg)))];
+  await Promise.all(
+    packages.map(async (pkg) => {
+      const latest = await fetchLatestNpmVersion(pkg);
+      if (latest) latestVersionCache.set(pkg, latest);
+    }),
+  );
+  detectionCache = null;
+}
+
+let detectionCache: ProviderDetection[] | null = null;
+
+function resolveInstallCommand(meta: ProviderMeta, detection: ProviderDetection): string[] | null {
+  if (meta.kind === 'manual' || meta.id === 'custom') return null;
+  const bin = detection.path ?? '';
+  let resolved = bin;
+  try {
+    if (bin) resolved = realpathSync(bin);
+  } catch {
+    /* keep raw path */
+  }
+  if (
+    meta.id === 'codex' &&
+    detection.installed &&
+    (resolved.includes('/.codex/packages/standalone/') || resolved.includes('codex/packages/standalone'))
+  ) {
+    return [detection.path || 'codex', 'update'];
+  }
+  const looksBrew = resolved.includes('/Cellar/') || resolved.includes('/homebrew/') || bin.includes('/Cellar/');
+  if (looksBrew && meta.brewFormula) {
+    const brew = findExecutable('brew');
+    if (brew) return [brew, detection.installed ? 'upgrade' : 'install', meta.brewFormula];
+  }
+  if (meta.npmPackage) {
+    const looksBun = resolved.includes('/.bun/') || bin.includes('/.bun/');
+    const bun = findExecutable('bun');
+    const npm = findExecutable('npm');
+    if (looksBun && bun) return [bun, 'add', '-g', `${meta.npmPackage}@latest`];
+    if (npm) return [npm, 'install', '-g', `${meta.npmPackage}@latest`];
+    if (bun) return [bun, 'add', '-g', `${meta.npmPackage}@latest`];
+  }
+  return null;
+}
+
+function versionFromPath(bin: string): string | undefined {
+  try {
+    const resolved = realpathSync(bin);
+    const match = resolved.match(/(?:Cellar|node_modules)\/[^/]+\/(\d+\.\d+\.\d+[^/]*)/);
+    if (match) return match[1].replace(/-.*$/, '');
+  } catch {
+    /* ignore */
+  }
+  return undefined;
+}
+
+/** Detect local CLIs once at startup; results stay cached until an explicit install/update refresh. */
+export function detectProviders(fresh = false): ProviderDetection[] {
+  if (!fresh && detectionCache) return detectionCache;
   const data = PROVIDERS.map((meta) => {
-    if (meta.id === 'custom') return { ...meta, installed: true };
-    const override = process.env[`LITECODE_${meta.id.toUpperCase()}_PATH`]?.trim();
+    const base: ProviderDetection = { ...meta, installed: false };
+    if (meta.id === 'custom') {
+      return { ...base, installed: true, manual: true };
+    }
+    const override = process.env[`LITECODE_${String(meta.id).toUpperCase()}_PATH`]?.trim();
     const bin = (override && findExecutable(override)) || findExecutable(meta.commands);
-    if (!bin) return { ...meta, installed: false };
-    return { ...meta, installed: true, path: bin, version: readVersion(bin) };
+    const installed = Boolean(bin);
+    const rawVersion = bin ? readVersion(bin, 1200) ?? versionFromPath(bin) : undefined;
+    const version = rawVersion && /\d+\.\d+/.test(rawVersion) ? rawVersion.slice(0, 40) : undefined;
+    const latest = meta.npmPackage ? latestVersionCache.get(meta.npmPackage) : undefined;
+    const updateAvailable = Boolean(installed && latest && version && compareVersions(latest, version) > 0);
+    const detection: ProviderDetection = {
+      ...base,
+      installed,
+      ...(bin ? { path: bin } : {}),
+      ...(version ? { version } : {}),
+      ...(latest ? { latest_version: latest } : {}),
+      update_available: updateAvailable,
+    };
+    const plan = resolveInstallCommand(meta, detection);
+    detection.can_update = Boolean(updateAvailable && plan);
+    detection.can_download = Boolean(!installed && plan);
+    return detection;
   });
-  detectionCache = { at: Date.now(), data };
+  detectionCache = data;
   return data;
 }
+
+const customDetectionCache = new Map<string, { key: string; detection: ProviderDetection }>();
+
+function customRuntimeDetection(runtime: CustomRuntime, fresh = false): ProviderDetection {
+  const cacheKey = `${runtime.updated_at}:${runtime.name}:${runtime.command}:${runtime.args.join('\u0000')}`;
+  const cached = customDetectionCache.get(runtime.id);
+  if (!fresh && cached && cached.key === cacheKey) return cached.detection;
+  const command = runtime.command.trim();
+  const candidate = command.includes('/') && !isAbsolute(command) ? join(process.cwd(), command) : command;
+  const bin = command ? findExecutable(candidate) : null;
+  const rawVersion = bin ? readVersion(bin) : undefined;
+  const version = rawVersion && /\d+\.\d+/.test(rawVersion) ? rawVersion.slice(0, 40) : undefined;
+  const detection: ProviderDetection = {
+    id: `custom:${runtime.id}` as ProviderId,
+    kind: 'manual',
+    displayName: runtime.name,
+    description: runtime.description || 'Manually added custom runtime. Litecode sends the task prompt on stdin and uses the project directory as cwd.',
+    installHint: `Command: ${[runtime.command, ...runtime.args].join(' ')}`,
+    commands: [runtime.command],
+    models: [],
+    installed: Boolean(bin),
+    ...(bin ? { path: bin } : {}),
+    ...(version ? { version } : {}),
+    manual: true,
+    custom_runtime_id: runtime.id,
+    update_available: false,
+    can_update: false,
+    can_download: false,
+  };
+  customDetectionCache.set(runtime.id, { key: cacheKey, detection });
+  return detection;
+}
+
+export function detectAllProviders(customRuntimes: CustomRuntime[] = [], fresh = false): ProviderDetection[] {
+  const builtins = detectProviders(fresh);
+  const customDetections = customRuntimes.map((runtime) => customRuntimeDetection(runtime, fresh));
+  const withoutTemplate = builtins.filter((provider) => provider.id !== 'custom');
+  const template = builtins.find((provider) => provider.id === 'custom');
+  return template ? [...withoutTemplate, ...customDetections, template] : [...withoutTemplate, ...customDetections];
+}
+
+export async function installProvider(id: string): Promise<ProviderDetection> {
+  const meta = getProviderMeta(id);
+  if (!meta) throw new Error(`Unknown Agent Runtime: ${id}`);
+  const current = detectProviders(true).find((provider) => provider.id === id);
+  if (!current) throw new Error(`Unknown Agent Runtime: ${id}`);
+  const cmd = resolveInstallCommand(meta, current);
+  if (!cmd) throw new Error('No automatic install or update method is available for this runtime');
+  const proc = Bun.spawn({
+    cmd,
+    env: augmentedEnv(),
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const timer = setTimeout(() => {
+    try {
+      proc.kill();
+    } catch {
+      /* already exited */
+    }
+  }, 180_000);
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(proc.stdout as ReadableStream<Uint8Array>).text().catch(() => ''),
+    new Response(proc.stderr as ReadableStream<Uint8Array>).text().catch(() => ''),
+    proc.exited,
+  ]);
+  clearTimeout(timer);
+  if (exitCode !== 0) {
+    const tail = `${stderr}\n${stdout}`.trim().split('\n').slice(-3).join(' ').slice(0, 400);
+    throw new Error(`Install command failed (exit ${exitCode})${tail ? `: ${tail}` : ''}`);
+  }
+  if (meta.npmPackage) {
+    latestVersionCache.delete(meta.npmPackage);
+    const latest = await fetchLatestNpmVersion(meta.npmPackage);
+    if (latest) latestVersionCache.set(meta.npmPackage, latest);
+  }
+  const fresh = detectProviders(true);
+  return fresh.find((provider) => provider.id === id)!;
+}
+
+export type AcpTurn = typeof runAcpTurn;
 
 export function parserFor(parser: Invocation['parser']): (line: string) => AgentEvent[] {
   switch (parser) {
@@ -140,6 +391,8 @@ export function parserFor(parser: Invocation['parser']): (line: string) => Agent
       return parseCodexLine;
     case 'opencode':
       return parseOpencodeLine;
+    case 'gemini':
+      return parseGeminiLine;
     default:
       return () => [];
   }
@@ -152,6 +405,7 @@ function claudeStylePrompt(prompt: string): string {
 export interface InvocationContext {
   cwd: string;
   prompt: string;
+  customRuntimes?: CustomRuntime[];
 }
 
 /** Allow overriding a provider's executable, e.g. LITECODE_CLAUDE_PATH=/custom/claude. */
@@ -167,6 +421,31 @@ function resolveBin(provider: string, commands: string[]): string | null {
 export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocation {
   const extra = agent.args ?? [];
   const model = agent.model.trim();
+
+  if (agent.provider.startsWith('custom:')) {
+    const runtimeId = agent.provider.slice('custom:'.length);
+    const runtime = ctx.customRuntimes?.find((item) => item.id === runtimeId);
+    if (!runtime) throw new Error('Custom runtime not found');
+    const command = runtime.command.trim();
+    if (!command) throw new Error('Custom runtime has no command configured');
+    const candidate = command.includes('/') && !isAbsolute(command) ? join(ctx.cwd, command) : command;
+    const bin = findExecutable(candidate);
+    if (!bin) throw new Error(`Custom command not found: ${command}`);
+    return { cmd: [bin, ...(runtime.args ?? []), ...extra], stdin: ctx.prompt, parser: 'plain' };
+  }
+
+  const meta = getProviderMeta(agent.provider);
+  if (meta?.kind === 'acp' && meta.acp) {
+    const bin = resolveBin(String(meta.id), meta.commands);
+    if (!bin) throw new Error(`${meta.commands[0] ?? meta.id} command not found; install and sign in to ${meta.displayName} first`);
+    return {
+      cmd: [bin, ...meta.acp.args],
+      env: meta.acp.env,
+      unsetEnv: meta.acp.unsetEnv,
+      parser: 'plain',
+      acp: { model: model || undefined },
+    };
+  }
 
   switch (agent.provider) {
     case 'claude': {
@@ -201,6 +480,14 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
       }
       args.push(...extra, ctx.prompt);
       return { cmd: [bin, ...args], parser: 'codex' };
+    }
+    case 'gemini': {
+      const bin = resolveBin('gemini', ['gemini']);
+      if (!bin) throw new Error('gemini command not found; install and sign in to Gemini CLI first');
+      const args = ['-p', ctx.prompt, '--output-format', 'stream-json', '--approval-mode', agent.auto_approve ? 'yolo' : 'default'];
+      if (model) args.push('--model', model);
+      args.push(...extra);
+      return { cmd: [bin, ...args], parser: 'gemini' };
     }
     case 'opencode': {
       const bin = resolveBin('opencode', ['opencode']);

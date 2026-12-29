@@ -1,7 +1,7 @@
 export type IssueStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done';
 export type IssuePriority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled';
-export type ProviderId = 'claude' | 'codex' | 'codebuddy' | 'opencode' | 'custom';
+export type ProviderId = string;
 
 export interface Project {
   id: string;
@@ -169,6 +169,7 @@ export interface RunDetail {
 
 export interface ProviderDetection {
   id: ProviderId;
+  kind: 'native' | 'acp' | 'manual';
   displayName: string;
   description: string;
   installHint: string;
@@ -177,6 +178,22 @@ export interface ProviderDetection {
   installed: boolean;
   version?: string;
   path?: string;
+  latest_version?: string;
+  update_available?: boolean;
+  can_update?: boolean;
+  can_download?: boolean;
+  manual?: boolean;
+  custom_runtime_id?: string;
+}
+
+export interface CustomRuntime {
+  id: string;
+  name: string;
+  command: string;
+  args: string[];
+  description: string;
+  created_at: number;
+  updated_at: number;
 }
 
 export interface Bootstrap {
@@ -186,6 +203,7 @@ export interface Bootstrap {
   agents: Agent[];
   issues: Issue[];
   skills: Skill[];
+  custom_runtimes: CustomRuntime[];
 }
 
 export interface DaemonInfo {
@@ -204,4 +222,5 @@ export type WSMessage =
   | { type: 'run.updated'; runId: string; issueId: string; run: Run }
   | { type: 'run.event'; runId: string; issueId: string; event: RunEvent }
   | { type: 'agent.updated' }
-  | { type: 'project.updated' };
+  | { type: 'project.updated' }
+  | { type: 'providers.updated' };
