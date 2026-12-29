@@ -67,7 +67,7 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [bootError, setBootError] = useState('');
-  const [view, setView] = useState<View>('board');
+  const [view, setView] = useState<View>('projects');
   const [agentFilter, setAgentFilter] = useState<AgentFilter>('all');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [openIssueId, setOpenIssueId] = useState<string | null>(null);
@@ -591,7 +591,10 @@ export default function App() {
       const client = requireClient();
       if (modal.kind === 'confirm-delete-project') {
         await client.deleteProject(modal.project.id);
-        if (selectedProjectId === modal.project.id) setSelectedProjectId(null);
+        if (selectedProjectId === modal.project.id) {
+          setSelectedProjectId(null);
+          if (view === 'board') setView('projects');
+        }
         if (issueDetail?.project_id === modal.project.id) closeIssue();
         pushToast('success', `Project "${modal.project.name}" deleted`);
       } else if (modal.kind === 'confirm-delete-agent') {

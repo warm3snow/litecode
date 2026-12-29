@@ -29,19 +29,18 @@ interface SidebarProps {
 }
 
 const NAV: Array<{ id: View; label: string; icon: typeof LayoutGrid }> = [
-  { id: 'board', label: 'Tasks', icon: LayoutGrid },
   { id: 'projects', label: 'Projects', icon: FolderKanban },
   { id: 'agents', label: 'Agent', icon: Bot },
 ];
 
 const VIEW_TITLE: Record<View, string> = {
-  board: 'Tasks',
+  board: 'Projects',
   projects: 'Projects',
   agents: 'Agent',
 };
 
 const VIEW_SUB: Record<View, string> = {
-  board: 'Filter tasks by project',
+  board: 'Projects and their tasks',
   projects: 'Manage workspaces',
   agents: 'Agent Runtimes and execution status',
 };
@@ -88,7 +87,7 @@ export function Sidebar({
         <div className="rail-nav">
           {NAV.map((item) => {
             const Icon = item.icon;
-            const active = view === item.id;
+            const active = item.id === view || (item.id === 'projects' && view === 'board');
             return (
               <button
                 key={item.id}
@@ -124,14 +123,14 @@ export function Sidebar({
           <div className="sidebar-sub">{VIEW_SUB[view]}</div>
         </div>
 
-        {view === 'board' && (
+        {(view === 'board' || view === 'projects') && (
           <>
             <div className="side-section">
               <div className="side-label-row">
                 <span className="side-label">Views</span>
               </div>
               <button
-                className={`project-link ${selectedProjectId === null ? 'active' : ''}`}
+                className={`project-link ${view === 'board' && selectedProjectId === null ? 'active' : ''}`}
                 onClick={() => onSelectProject(null)}
                 type="button"
               >
@@ -147,7 +146,7 @@ export function Sidebar({
               {projects.map((project) => (
                 <button
                   key={project.id}
-                  className={`project-link ${selectedProjectId === project.id ? 'active' : ''}`}
+                  className={`project-link ${view === 'board' && selectedProjectId === project.id ? 'active' : ''}`}
                   onClick={() => onSelectProject(project.id)}
                   type="button"
                 >
@@ -159,27 +158,6 @@ export function Sidebar({
               {projects.length === 0 && <div className="side-empty">No projects yet. Create one first.</div>}
             </div>
           </>
-        )}
-
-        {view === 'projects' && (
-          <div className="side-section side-grow">
-            <div className="side-label-row">
-              <span className="side-label">Projects</span>
-            </div>
-            {projects.map((project) => (
-              <button
-                key={project.id}
-                className={`project-link ${selectedProjectId === project.id ? 'active' : ''}`}
-                onClick={() => onSelectProject(project.id)}
-                type="button"
-              >
-                <Folder size={15} strokeWidth={1.8} className="project-icon" />
-                <span className="project-link-name">{project.name}</span>
-                <span className="project-count">{project.open_count}</span>
-              </button>
-            ))}
-            {projects.length === 0 && <div className="side-empty">No projects yet. Create one first.</div>}
-          </div>
         )}
 
         {view === 'agents' && (

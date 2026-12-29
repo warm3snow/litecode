@@ -5,6 +5,22 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-29
+
+### Changed
+
+- **Project-centric navigation** — Projects is now the top-level work view; each project opens its own task board, and `All Tasks` remains available as a secondary view in the sidebar. Litecode opens on the Projects list, and deleting the active project returns to it.
+- **Unified workspace naming** — the project form and project views consistently call the working folder `Workspace` and no longer split projects into Bound directories and Internal workspace.
+- **Optional Git** — projects now have an `Enable Git` toggle in the project dialog (off by default, best suited to code and docs rather than images or videos). Enabling it initializes Git in the workspace when needed, while existing Git repositories keep working regardless of the toggle.
+- **Wrapped diff lines** — long lines in the Changes panel wrap instead of forcing horizontal scrolling.
+
+### Release artifacts
+
+- macOS arm64: `litecode-0.1.2-macos-arm64.dmg`
+- macOS x64: `litecode-0.1.2-macos-x64.dmg`
+- Linux x64: `litecode-0.1.2-linux-x64.deb`, `litecode-0.1.2-linux-x64.AppImage`
+- Windows x64: `litecode-0.1.2-windows-x64-setup.exe`
+
 ## [0.1.1] - 2026-12-29
 
 ### Added
