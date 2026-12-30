@@ -49,6 +49,8 @@ jobs:
           STAGE="$(mktemp -d)"
           cp -R "$APP" "$STAGE/"
           ln -s /Applications "$STAGE/Applications"
+          # Free Cargo build artifacts so hdiutil has room on small macOS runners.
+          rm -rf app/src-tauri/target
           hdiutil create -volname "Litecode" -srcfolder "$STAGE" -ov -format UDZO "release/${{ matrix.asset }}" >/dev/null
           rm -rf "$STAGE"
           ls -lh "release/${{ matrix.asset }}"
