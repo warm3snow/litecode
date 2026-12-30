@@ -473,6 +473,84 @@ select:focus-visible {
   border-top: 1px solid var(--line);
 }
 
+.daemon-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.update-trigger {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: -3px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-mute);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.update-trigger:hover:not(:disabled) {
+  background: #ececef;
+  color: var(--text);
+}
+
+.update-trigger:disabled {
+  cursor: default;
+}
+
+.update-trigger.active {
+  color: var(--text-dim);
+}
+
+.daemon-update-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.daemon-update-progress .update-progress-track {
+  height: 3px;
+}
+
+.update-progress-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: #ececef;
+  overflow: hidden;
+}
+
+.update-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.18s ease;
+}
+
+.update-progress-text {
+  flex: none;
+  font-size: 10px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
 .daemon-card {
   width: 100%;
   padding: 9px 10px;
@@ -480,7 +558,6 @@ select:focus-visible {
   border-radius: 10px;
   background: var(--surface);
   color: var(--text-dim);
-  cursor: pointer;
   text-align: left;
   transition: border-color 0.16s, background 0.16s;
 }
@@ -528,6 +605,15 @@ select:focus-visible {
 
 .daemon-meta svg {
   flex: none;
+}
+
+.daemon-meta-btn {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
 }
 
 .status-dot {

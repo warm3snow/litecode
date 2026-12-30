@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   Agent,
+  AppUpdateInfo,
+  AppUpdateProgress,
   Attachment,
   Bootstrap,
   Comment,
@@ -534,4 +536,23 @@ export async function pickDirectory(): Promise<string | null> {
   const { open } = await import('@tauri-apps/plugin-dialog');
   const result = await open({ directory: true, multiple: false, title: 'Select project working directory' });
   return typeof result === 'string' ? result : null;
+}
+
+export async function checkAppUpdate(): Promise<AppUpdateInfo> {
+  if (!isTauri()) throw new Error('Auto-update is only available in the Litecode desktop app.');
+  return invoke<AppUpdateInfo>('check_app_update');
+}
+
+export async function downloadAndInstallUpdate(input: {
+  url: string;
+  size: number;
+  version: string;
+}): Promise<void> {
+  await invoke('download_and_install_update', input);
+}
+
+export function listenAppUpdateProgress(
+  handler: (progress: AppUpdateProgress) => void,
+): Promise<UnlistenFn> {
+  return listen<AppUpdateProgress>('app-update-progress', (event) => handler(event.payload));
 }

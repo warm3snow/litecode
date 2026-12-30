@@ -5,6 +5,19 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.7] - 2026-12-30
+
+### Added
+
+- **In-app updates** — a refresh icon beside the version number in the bottom-left card checks GitHub Releases on click. If Litecode is up to date it shows a notice; otherwise it downloads the new release with a compact progress bar, installs it automatically, and restarts the app. Supports macOS DMG/ZIP, Windows NSIS installer, and Linux AppImage packages.
+
+### Release artifacts
+
+- macOS arm64: `litecode-0.1.7-macos-arm64.dmg`
+- macOS x64: `litecode-0.1.7-macos-x64.dmg`
+- Linux x64: `litecode-0.1.7-linux-x64.deb`, `litecode-0.1.7-linux-x64.AppImage`
+- Windows x64: `litecode-0.1.7-windows-x64-setup.exe`
+
 ## [0.1.6] - 2026-12-30
 
 ### Added

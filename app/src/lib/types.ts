@@ -250,6 +250,31 @@ export interface Bootstrap {
   custom_runtimes: CustomRuntime[];
 }
 
+export interface AppUpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  downloadUrl: string | null;
+  downloadSize: number | null;
+  assetName: string | null;
+}
+
+export interface AppUpdateProgress {
+  stage: 'downloading' | 'installing' | 'restarting';
+  version: string;
+  downloaded: number;
+  total: number;
+  percent: number;
+}
+
+export type AppUpdateState =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'downloading'; version: string; percent: number; downloaded: number; total: number }
+  | { kind: 'installing'; version: string }
+  | { kind: 'restarting'; version: string };
+
 export interface DaemonInfo {
   url: string;
   wsUrl: string;

@@ -12,10 +12,11 @@ import { ProjectsView } from './components/ProjectsView';
 import { RuntimePage } from './components/RuntimePage';
 import { Sidebar, type AgentFilter, type View } from './components/Sidebar';
 import { SkillsPage } from './components/SkillsPage';
-import { DaemonClient, openExternalUrl, openLocalPath, runLoginInTerminal, waitForDaemon } from './lib/daemon';
+import { DaemonClient, checkAppUpdate, downloadAndInstallUpdate, listenAppUpdateProgress, openExternalUrl, openLocalPath, runLoginInTerminal, waitForDaemon } from './lib/daemon';
 import type { IssueCreateStatus } from './lib/format';
 import type {
   Agent,
+  AppUpdateState,
   Attachment,
   Bootstrap,
   DaemonInfo,
@@ -81,6 +82,7 @@ export default function App() {
   const [runtimePageOpen, setRuntimePageOpen] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [updateState, setUpdateState] = useState<AppUpdateState>({ kind: 'idle' });
 
   const clientRef = useRef<DaemonClient | null>(null);
   const openIssueIdRef = useRef<string | null>(null);
@@ -90,6 +92,7 @@ export default function App() {
   const issueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastId = useRef(0);
   const wsHandlerRef = useRef<(message: WSMessage) => void>(() => {});
+  const updateRunningRef = useRef(false);
 
   const pushToast = useCallback((kind: Toast['kind'], text: string) => {
     const id = ++toastId.current;
@@ -97,6 +100,34 @@ export default function App() {
     setTimeout(() => {
       setToasts((prev) => prev.filter((toast) => toast.id !== id));
     }, 4500);
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listenAppUpdateProgress((progress) => {
+      if (disposed) return;
+      if (progress.stage === 'downloading') {
+        setUpdateState({
+          kind: 'downloading',
+          version: progress.version,
+          percent: progress.percent,
+          downloaded: progress.downloaded,
+          total: progress.total,
+        });
+      } else if (progress.stage === 'installing') {
+        setUpdateState({ kind: 'installing', version: progress.version });
+      } else if (progress.stage === 'restarting') {
+        setUpdateState({ kind: 'restarting', version: progress.version });
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, []);
 
   /* ---------------- bootstrap ---------------- */
@@ -371,6 +402,34 @@ export default function App() {
   };
 
   const toastError = (err: unknown) => pushToast('error', errorText(err));
+
+  const handleCheckUpdate = async () => {
+    if (updateRunningRef.current) return;
+    updateRunningRef.current = true;
+    setUpdateState({ kind: 'checking' });
+    try {
+      const info = await checkAppUpdate();
+      if (!info.hasUpdate) {
+        setUpdateState({ kind: 'idle' });
+        updateRunningRef.current = false;
+        pushToast('success', `Litecode is up to date (v${info.currentVersion})`);
+        return;
+      }
+      if (!info.downloadUrl) {
+        throw new Error(`No update package is available for this platform (v${info.latestVersion}).`);
+      }
+      const version = info.latestVersion;
+      const size = info.downloadSize ?? 0;
+      setUpdateState({ kind: 'downloading', version, percent: 0, downloaded: 0, total: size });
+      pushToast('info', `Update v${version} found — downloading and installing automatically.`);
+      await downloadAndInstallUpdate({ url: info.downloadUrl, size, version });
+      setUpdateState({ kind: 'restarting', version });
+    } catch (err) {
+      setUpdateState({ kind: 'idle' });
+      updateRunningRef.current = false;
+      pushToast('error', `Update failed: ${errorText(err)}`);
+    }
+  };
 
   const handleCreateProject = async (input: {
     name: string;
@@ -739,6 +798,8 @@ export default function App() {
         connected={connected}
         version={daemonInfo?.version ?? bootstrap?.version ?? ''}
         dataDir={daemonInfo?.dataDir ?? ''}
+        updateState={updateState}
+        onCheckUpdate={() => void handleCheckUpdate()}
         onOpenDataDir={() => {
           if (daemonInfo?.dataDir) void openLocalPath(daemonInfo.dataDir).catch((err) => toastError(err));
         }}

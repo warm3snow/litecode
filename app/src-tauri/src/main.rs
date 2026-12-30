@@ -4,13 +4,17 @@ use flate2::read::GzDecoder;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+
+const UPDATE_ENDPOINT_DEFAULT: &str = "https://api.github.com/repos/warm3snow/litecode/releases/latest";
+const UPDATE_PROGRESS_EVENT: &str = "app-update-progress";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -258,11 +262,582 @@ fn toggle_main_window(app: &AppHandle) {
     }
 }
 
+fn stop_daemon(app: &AppHandle) {
+    if let Ok(mut guard) = app.state::<DaemonState>().child.lock() {
+        if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/* ---------------- app updates ---------------- */
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateCheck {
+    current_version: String,
+    latest_version: String,
+    has_update: bool,
+    release_url: String,
+    download_url: Option<String>,
+    download_size: Option<u64>,
+    asset_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateProgress {
+    stage: String,
+    version: String,
+    downloaded: u64,
+    total: u64,
+    percent: u8,
+}
+
+fn curl_program() -> &'static str {
+    if cfg!(windows) {
+        "curl.exe"
+    } else {
+        "curl"
+    }
+}
+
+fn curl_get_text(url: &str, max_time_secs: u64) -> Result<String, String> {
+    let output = Command::new(curl_program())
+        .args([
+            "-fsSL",
+            "--max-time",
+            &max_time_secs.to_string(),
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            "User-Agent: Litecode",
+        ])
+        .arg(url)
+        .output()
+        .map_err(|e| format!("Unable to check for updates: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let detail = stderr.trim();
+        return Err(if detail.is_empty() {
+            format!("Update check failed (curl exited with {})", output.status)
+        } else {
+            format!("Update check failed: {detail}")
+        });
+    }
+    String::from_utf8(output.stdout).map_err(|e| format!("Invalid update response: {e}"))
+}
+
+fn version_parts(version: &str) -> Vec<u64> {
+    version
+        .trim()
+        .trim_start_matches('v')
+        .split('.')
+        .map(|part| {
+            let digits: String = part.chars().take_while(|ch| ch.is_ascii_digit()).collect();
+            digits.parse::<u64>().unwrap_or(0)
+        })
+        .collect()
+}
+
+fn version_is_newer(latest: &str, current: &str) -> bool {
+    let mut latest_parts = version_parts(latest);
+    let mut current_parts = version_parts(current);
+    let len = latest_parts.len().max(current_parts.len());
+    latest_parts.resize(len, 0);
+    current_parts.resize(len, 0);
+    latest_parts > current_parts
+}
+
+fn platform_asset_suffixes() -> Vec<&'static str> {
+    if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "aarch64") {
+            vec!["-macos-arm64.app.zip", "-macos-arm64.dmg"]
+        } else {
+            vec!["-macos-x64.app.zip", "-macos-x64.dmg"]
+        }
+    } else if cfg!(target_os = "windows") {
+        if cfg!(target_arch = "aarch64") {
+            vec!["-windows-arm64-setup.exe"]
+        } else {
+            vec!["-windows-x64-setup.exe"]
+        }
+    } else if cfg!(target_arch = "aarch64") {
+        vec!["-linux-arm64.AppImage", "-linux-arm64.deb"]
+    } else {
+        vec!["-linux-x64.AppImage", "-linux-x64.deb"]
+    }
+}
+
+fn check_for_update_blocking() -> Result<UpdateCheck, String> {
+    let endpoint = std::env::var("LITECODE_UPDATE_ENDPOINT")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| UPDATE_ENDPOINT_DEFAULT.to_string());
+    let body = curl_get_text(&endpoint, 20)?;
+    let release: serde_json::Value =
+        serde_json::from_str(&body).map_err(|e| format!("Invalid update response: {e}"))?;
+    let tag = release
+        .get("tag_name")
+        .and_then(|value| value.as_str())
+        .ok_or_else(|| "Update response is missing a release tag".to_string())?;
+    let latest_version = tag.trim().trim_start_matches('v').to_string();
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let has_update = version_is_newer(&latest_version, &current_version);
+    let release_url = release
+        .get("html_url")
+        .and_then(|value| value.as_str())
+        .unwrap_or("https://github.com/warm3snow/litecode/releases/latest")
+        .to_string();
+
+    let mut download_url = None;
+    let mut download_size = None;
+    let mut asset_name = None;
+    if let Some(assets) = release.get("assets").and_then(|value| value.as_array()) {
+        'outer: for suffix in platform_asset_suffixes() {
+            for asset in assets {
+                let name = asset
+                    .get("name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("");
+                if !name.ends_with(suffix) {
+                    continue;
+                }
+                let url = asset
+                    .get("browser_download_url")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("");
+                if url.is_empty() {
+                    continue;
+                }
+                download_url = Some(url.to_string());
+                download_size = asset.get("size").and_then(|value| value.as_u64());
+                asset_name = Some(name.to_string());
+                break 'outer;
+            }
+        }
+    }
+
+    Ok(UpdateCheck {
+        current_version,
+        latest_version,
+        has_update,
+        release_url,
+        download_url,
+        download_size,
+        asset_name,
+    })
+}
+
+#[tauri::command]
+async fn check_app_update() -> Result<UpdateCheck, String> {
+    match tauri::async_runtime::spawn_blocking(check_for_update_blocking).await {
+        Ok(result) => result,
+        Err(err) => Err(format!("Update check failed: {err}")),
+    }
+}
+
+fn emit_update_progress(app: &AppHandle, stage: &str, version: &str, downloaded: u64, total: u64) {
+    let percent = if total > 0 {
+        ((downloaded.min(total).saturating_mul(100)) / total).min(100) as u8
+    } else {
+        0
+    };
+    let _ = app.emit(
+        UPDATE_PROGRESS_EVENT,
+        UpdateProgress {
+            stage: stage.to_string(),
+            version: version.to_string(),
+            downloaded,
+            total,
+            percent,
+        },
+    );
+}
+
+fn update_file_name(url: &str, version: &str) -> String {
+    let raw = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .rsplit('/')
+        .next()
+        .unwrap_or("");
+    let sanitized: String = raw
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let base = if sanitized.is_empty() {
+        "litecode-update".to_string()
+    } else {
+        sanitized
+    };
+    format!("{version}-{base}")
+}
+
+fn download_update(app: &AppHandle, url: &str, size: u64, version: &str) -> Result<PathBuf, String> {
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("Unable to locate cache directory: {e}"))?
+        .join("updates");
+    fs::create_dir_all(&cache_dir).map_err(|e| format!("Unable to create update cache: {e}"))?;
+    let target = cache_dir.join(update_file_name(url, version));
+    let _ = fs::remove_file(&target);
+
+    emit_update_progress(app, "downloading", version, 0, size);
+
+    let mut child = Command::new(curl_program())
+        .args([
+            "-fL",
+            "--silent",
+            "--show-error",
+            "--retry",
+            "3",
+            "--connect-timeout",
+            "30",
+            "-o",
+        ])
+        .arg(&target)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Unable to start update download: {e}"))?;
+
+    let mut last_percent = 0u8;
+    let mut last_emitted = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    let mut detail = String::new();
+                    if let Some(mut stderr) = child.stderr.take() {
+                        let _ = stderr.read_to_string(&mut detail);
+                    }
+                    let _ = fs::remove_file(&target);
+                    let message = detail.trim();
+                    return Err(if message.is_empty() {
+                        format!("Update download failed ({status})")
+                    } else {
+                        format!("Update download failed: {message}")
+                    });
+                }
+                break;
+            }
+            Ok(None) => {
+                let downloaded = fs::metadata(&target).map(|meta| meta.len()).unwrap_or(0);
+                let total = if size > 0 { size.max(downloaded) } else { 0 };
+                let percent = if total > 0 {
+                    ((downloaded.min(total) * 100) / total) as u8
+                } else {
+                    0
+                };
+                if percent != last_percent || last_emitted.elapsed() >= Duration::from_millis(500) {
+                    emit_update_progress(app, "downloading", version, downloaded, total);
+                    last_percent = percent;
+                    last_emitted = Instant::now();
+                }
+                std::thread::sleep(Duration::from_millis(120));
+            }
+            Err(err) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = fs::remove_file(&target);
+                return Err(format!("Update download failed: {err}"));
+            }
+        }
+    }
+
+    let downloaded = fs::metadata(&target).map(|meta| meta.len()).unwrap_or(0);
+    if downloaded == 0 {
+        let _ = fs::remove_file(&target);
+        return Err("The downloaded update package is empty".to_string());
+    }
+    let total = if size > 0 { size.max(downloaded) } else { downloaded };
+    emit_update_progress(app, "downloading", version, downloaded, total);
+    Ok(target)
+}
+
+#[cfg(target_os = "macos")]
+fn find_app_bundle(dir: &Path) -> Result<PathBuf, String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("Unable to inspect update package: {e}"))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() && path.extension().and_then(|ext| ext.to_str()) == Some("app") {
+            return Ok(path);
+        }
+    }
+    Err("The update package does not contain Litecode.app".to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn current_app_bundle() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("Unable to locate Litecode.app: {e}"))?;
+    exe.ancestors()
+        .find(|path| path.extension().and_then(|ext| ext.to_str()) == Some("app"))
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "Auto-update is only available in the packaged Litecode.app".to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn install_update_file(package: &Path) -> Result<(), String> {
+    let ext = package
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ext != "dmg" && ext != "zip" {
+        return Err(format!("Unsupported update package: {}", package.display()));
+    }
+    let app_path = current_app_bundle()?;
+    let parent = app_path
+        .parent()
+        .ok_or_else(|| "Unable to resolve the app install directory".to_string())?;
+    let app_name = app_path
+        .file_name()
+        .ok_or_else(|| "Unable to resolve the app bundle name".to_string())?
+        .to_os_string();
+
+    let temp_root = std::env::temp_dir().join(format!("litecode-update-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_root);
+    fs::create_dir_all(&temp_root).map_err(|e| format!("Unable to prepare update workspace: {e}"))?;
+
+    let mut mount_point: Option<PathBuf> = None;
+    let install_result = (|| -> Result<(), String> {
+        let source_dir = if ext == "zip" {
+            let extracted = temp_root.join("extracted");
+            fs::create_dir_all(&extracted)
+                .map_err(|e| format!("Unable to prepare update workspace: {e}"))?;
+            let output = Command::new("ditto")
+                .args(["-x", "-k"])
+                .arg(package)
+                .arg(&extracted)
+                .output()
+                .map_err(|e| format!("Unable to unpack update package: {e}"))?;
+            if !output.status.success() {
+                return Err("Unable to unpack update package".to_string());
+            }
+            extracted
+        } else {
+            let mount = temp_root.join("mnt");
+            fs::create_dir_all(&mount).map_err(|e| format!("Unable to prepare update mount: {e}"))?;
+            let output = Command::new("hdiutil")
+                .args(["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint"])
+                .arg(&mount)
+                .arg(package)
+                .output()
+                .map_err(|e| format!("Unable to mount update package: {e}"))?;
+            if !output.status.success() {
+                let detail = String::from_utf8_lossy(&output.stderr);
+                return Err(format!("Unable to mount update package: {}", detail.trim()));
+            }
+            mount_point = Some(mount.clone());
+            mount
+        };
+
+        let new_app = find_app_bundle(&source_dir)?;
+        let staging = parent.join(format!(".{}.update-new", app_name.to_string_lossy()));
+        let backup = parent.join(format!(".{}.update-old", app_name.to_string_lossy()));
+        let _ = fs::remove_dir_all(&staging);
+        let _ = fs::remove_dir_all(&backup);
+        let output = Command::new("ditto")
+            .arg(&new_app)
+            .arg(&staging)
+            .output()
+            .map_err(|e| format!("Unable to stage the new version: {e}"))?;
+        if !output.status.success() {
+            let _ = fs::remove_dir_all(&staging);
+            return Err("Unable to copy the new version into the Applications folder".to_string());
+        }
+        fs::rename(&app_path, &backup).map_err(|e| {
+            let _ = fs::remove_dir_all(&staging);
+            format!("Unable to replace the current app (check permissions): {e}")
+        })?;
+        if let Err(err) = fs::rename(&staging, &app_path) {
+            let _ = fs::rename(&backup, &app_path);
+            let _ = fs::remove_dir_all(&staging);
+            return Err(format!("Unable to activate the new version: {err}"));
+        }
+        let _ = fs::remove_dir_all(&backup);
+        Ok(())
+    })();
+
+    if let Some(mount) = mount_point {
+        let _ = Command::new("hdiutil")
+            .args(["detach", "-quiet"])
+            .arg(&mount)
+            .output();
+    }
+    let _ = fs::remove_dir_all(&temp_root);
+    install_result
+}
+
+#[cfg(target_os = "macos")]
+fn schedule_relaunch() -> Result<(), String> {
+    let app_path = current_app_bundle()?;
+    let escaped = app_path.to_string_lossy().replace('\'', "'\\''");
+    let script = format!("sleep 1; /usr/bin/open -n '{}'", escaped);
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(script)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Unable to restart Litecode: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn install_update_file(package: &Path) -> Result<(), String> {
+    if package.extension().and_then(|value| value.to_str()) != Some("exe") {
+        return Err(format!("Unsupported update package: {}", package.display()));
+    }
+    let exe = std::env::current_exe().map_err(|e| format!("Unable to locate Litecode.exe: {e}"))?;
+    let script = format!(
+        "timeout /t 2 /nobreak >nul & \"{}\" /S & timeout /t 2 /nobreak >nul & start \"\" \"{}\"",
+        package.display(),
+        exe.display()
+    );
+    Command::new("cmd")
+        .args(["/C", &script])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Unable to launch the update installer: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn schedule_relaunch() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn install_update_file(package: &Path) -> Result<(), String> {
+    let ext = package
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ext != "appimage" {
+        return Err(format!(
+            "Update downloaded to {}. Install it with your system package manager.",
+            package.display()
+        ));
+    }
+    let target = std::env::var("APPIMAGE")
+        .ok()
+        .map(PathBuf::from)
+        .filter(|path| path.exists())
+        .or_else(|| std::env::current_exe().ok())
+        .ok_or_else(|| "Unable to locate the running AppImage".to_string())?;
+    let parent = target
+        .parent()
+        .ok_or_else(|| "Unable to resolve the AppImage directory".to_string())?;
+    let name = target
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| "litecode.AppImage".to_string());
+    let staging = parent.join(format!(".{name}.update"));
+    fs::copy(package, &staging).map_err(|e| format!("Unable to stage the new AppImage: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&staging, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("Unable to mark the new AppImage executable: {e}"))?;
+    }
+    fs::rename(&staging, &target).map_err(|e| {
+        let _ = fs::remove_file(&staging);
+        format!("Unable to replace the current AppImage: {e}")
+    })?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn schedule_relaunch() -> Result<(), String> {
+    let target = std::env::var("APPIMAGE")
+        .ok()
+        .map(PathBuf::from)
+        .filter(|path| path.exists())
+        .or_else(|| std::env::current_exe().ok())
+        .ok_or_else(|| "Unable to locate the running AppImage".to_string())?;
+    let escaped = target.to_string_lossy().replace('\'', "'\\''");
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(format!("sleep 1; nohup '{}' >/dev/null 2>&1 &", escaped))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Unable to restart Litecode: {e}"))?;
+    Ok(())
+}
+
+fn download_and_install_blocking(
+    app: AppHandle,
+    url: String,
+    size: u64,
+    version: String,
+) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("file://")) {
+        return Err(format!("Unsupported update URL: {url}"));
+    }
+    let package = download_update(&app, &url, size, &version)?;
+    let downloaded = fs::metadata(&package).map(|meta| meta.len()).unwrap_or(0);
+    let total = if size > 0 { size.max(downloaded) } else { downloaded };
+    emit_update_progress(&app, "installing", &version, downloaded, total);
+    let install_result = install_update_file(&package);
+    let _ = fs::remove_file(&package);
+    install_result?;
+    emit_update_progress(&app, "restarting", &version, downloaded, total);
+    schedule_relaunch()?;
+    stop_daemon(&app);
+    std::thread::sleep(Duration::from_millis(350));
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+async fn download_and_install_update(
+    app: AppHandle,
+    url: String,
+    size: u64,
+    version: String,
+) -> Result<(), String> {
+    match tauri::async_runtime::spawn_blocking(move || {
+        download_and_install_blocking(app, url, size, version)
+    })
+    .await
+    {
+        Ok(result) => result,
+        Err(err) => Err(format!("Update failed: {err}")),
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(DaemonState::default())
-        .invoke_handler(tauri::generate_handler![daemon_info, open_path, open_url, run_in_terminal])
+        .invoke_handler(tauri::generate_handler![
+            daemon_info,
+            open_path,
+            open_url,
+            run_in_terminal,
+            check_app_update,
+            download_and_install_update
+        ])
         .setup(|app| {
             // 菜单栏托盘图标：点击显示/隐藏主窗口，右键菜单可单独退出
             let show_i = MenuItem::with_id(app, "show", "Show Litecode", true, None::<&str>)?;
@@ -330,12 +905,7 @@ fn main() {
                 show_main_window(app_handle);
             }
             RunEvent::Exit => {
-                if let Ok(mut guard) = app_handle.state::<DaemonState>().child.lock() {
-                    if let Some(mut child) = guard.take() {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                    }
-                }
+                stop_daemon(app_handle);
             }
             _ => {}
         });

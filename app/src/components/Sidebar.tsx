@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Bot, Circle, Cpu, Folder, FolderKanban, Layers, LayoutGrid, PanelLeftClose, PanelLeftOpen, Plus, Radio, Sparkles, Zap } from 'lucide-react';
-import type { Agent, Project, ProviderDetection, Skill } from '../lib/types';
+import { Bot, Circle, Cpu, Folder, FolderKanban, Layers, LayoutGrid, Loader2, PanelLeftClose, PanelLeftOpen, Plus, Radio, RefreshCw, Sparkles, Zap } from 'lucide-react';
+import type { Agent, AppUpdateState, Project, ProviderDetection, Skill } from '../lib/types';
 import { BrandMark } from './BrandMark';
 
 export type View = 'board' | 'projects' | 'agents';
@@ -26,6 +26,8 @@ interface SidebarProps {
   connected: boolean;
   version: string;
   dataDir: string;
+  updateState: AppUpdateState;
+  onCheckUpdate: () => void;
   onOpenDataDir: () => void;
   onOpenUrl: (url: string) => void;
 }
@@ -47,6 +49,21 @@ const VIEW_SUB: Record<View, string> = {
   agents: 'Agent Runtimes and execution status',
 };
 
+function updateTitle(state: AppUpdateState): string {
+  switch (state.kind) {
+    case 'idle':
+      return 'Check for updates';
+    case 'checking':
+      return 'Checking for updates…';
+    case 'downloading':
+      return `Downloading v${state.version}… ${state.percent}%`;
+    case 'installing':
+      return `Installing v${state.version}…`;
+    case 'restarting':
+      return 'Restarting Litecode…';
+  }
+}
+
 export function Sidebar({
   view,
   onView,
@@ -67,6 +84,8 @@ export function Sidebar({
   connected,
   version,
   dataDir,
+  updateState,
+  onCheckUpdate,
   onOpenDataDir,
   onOpenUrl,
 }: SidebarProps) {
@@ -262,17 +281,54 @@ export function Sidebar({
         )}
 
         <div className="sidebar-foot">
-          <button className="daemon-card" onClick={onOpenDataDir} title={dataDir || 'Data directory'} type="button">
+          <div className="daemon-card">
             <div className="daemon-row">
-              <span className={`status-dot ${connected ? 'online' : 'offline'}`} />
-              <span className="daemon-title">{connected ? 'Local daemon online' : 'Reconnecting to daemon'}</span>
+              <button
+                className="daemon-open"
+                onClick={onOpenDataDir}
+                title={dataDir || 'Data directory'}
+                type="button"
+              >
+                <span className={`status-dot ${connected ? 'online' : 'offline'}`} />
+                <span className="daemon-title">{connected ? 'Local daemon online' : 'Reconnecting to daemon'}</span>
+              </button>
               <span className="daemon-ver">v{version || '…'}</span>
+              <button
+                className={`update-trigger ${updateState.kind === 'idle' ? '' : 'active'}`}
+                onClick={onCheckUpdate}
+                disabled={updateState.kind !== 'idle'}
+                title={updateTitle(updateState)}
+                aria-label={updateTitle(updateState)}
+                type="button"
+              >
+                {updateState.kind === 'idle' ? (
+                  <RefreshCw size={12} strokeWidth={2} />
+                ) : (
+                  <Loader2 size={12} className="spin" />
+                )}
+              </button>
             </div>
-            <div className="daemon-meta">
+            {updateState.kind === 'downloading' && (
+              <div className="daemon-update-progress">
+                <span className="update-progress-track">
+                  <span
+                    className="update-progress-fill"
+                    style={{ width: `${Math.max(2, updateState.percent)}%` }}
+                  />
+                </span>
+                <span className="update-progress-text">{updateState.percent}%</span>
+              </div>
+            )}
+            <button
+              className="daemon-meta daemon-meta-btn"
+              onClick={onOpenDataDir}
+              title={dataDir || 'Data directory'}
+              type="button"
+            >
               <Radio size={12} />
               <span>{dataDir ? dataDir.replace(/^\/Users\/[^/]+/, '~') : 'Local data'}</span>
-            </div>
-          </button>
+            </button>
+          </div>
           <div className="sidebar-social-row">
             <span className="sidebar-social-note">MIT licensed</span>
             <div className="social-links">

@@ -15,16 +15,13 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - **Review model:** an Agent's result is posted as a comment and waits in To Review. Accept it to close the task, or send a comment with screenshots: the task returns to To Do and, with Auto-run enabled, starts the assigned Agent again in the same session. Comments sent while a run is in progress are queued and run in order. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
 - **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, built-in workspace under `~/.litecode/workspaces/`.
 - **Runtime management:** the Agent Runtime page shows signed-in/sign-in-required status for installed runtimes, marks configuration-only runtimes (OpenCode, Cline, Goose, Kilo Code, OMP) as no sign-in required, opens each runtime's own official CLI login command in the system terminal (no unified Litecode login or stored credentials), shows an update/download arrow when a newer version or missing runtime is detected at startup, and lets you add custom runtimes.
-- **Current version:** 0.1.6.
+- **Current version:** 0.1.7.
 - **License:** MIT.
 
-## What's new in 0.1.6
+## What's new in 0.1.7
 
-- System tray icon: left-click toggles the main window, the tray menu shows Litecode or quits completely, closing the window minimizes it so background runs continue, and clicking the Dock icon restores the window.
-- Workspace Explorer is back beside Changes: lazy directory tree, file search, changed-file markers, text/code/Markdown/image/video/audio/PDF previews, right-click Finder / Terminal / path actions, and maximize, backed by workspace-confined `/api/issues/:id/files` endpoints.
-- Task thread header provides `Explore Files` and `View Changes` shortcuts; To Review shows Accept while feedback comments still return the task to To Do and can auto-run in the same session.
-- Extracted daemon sidecar in the app cache refreshes when the bundled compressed sidecar is newer.
-- Added `AGENTS.md` developer guide with architecture, commands, implementation rules, verification, and release steps.
+- In-app updates: a refresh icon beside the version number in the bottom-left card checks GitHub Releases when clicked, shows an up-to-date notice, or downloads the new version with a progress bar and automatically installs and restarts.
+- Compact update entry: the update trigger sits beside the displayed version instead of taking a separate card.
 
 ## Primary links
 
