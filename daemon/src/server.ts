@@ -6,6 +6,7 @@ import { detectAllProviders, getProviderMeta, installProvider, refreshProviderLo
 import { discoverLocalSkills, readLocalSkillBundle } from './skills';
 import type { Runner, RunnerEvent } from './runner';
 import { NotFoundError, Store, ValidationError } from './store';
+import { ACTIVE_RUN_STATUSES, type RunEvent } from './types';
 import { VERSION } from './version';
 
 export interface ServerOptions {
@@ -32,7 +33,7 @@ function corsHeaders(): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Litecode-Token, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Litecode-Token, Authorization, Last-Event-ID',
     'Access-Control-Max-Age': '86400',
   };
 }
@@ -139,7 +140,125 @@ export function startServer(options: ServerOptions): ServerHandle {
     }
   };
 
-  const unsubscribe = bus.subscribe((event) => broadcast(event as unknown as Record<string, unknown>));
+  const sseClosers = new Set<() => void>();
+
+  // Run output events are delivered over SSE so they stream immediately without buffering.
+  const unsubscribe = bus.subscribe((event) => {
+    if (event.type === 'run.event') return;
+    broadcast(event as unknown as Record<string, unknown>);
+  });
+
+  function sseHeaders(): Record<string, string> {
+    return {
+      ...corsHeaders(),
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    };
+  }
+
+  function isTerminalRunStatus(status: string): boolean {
+    return !ACTIVE_RUN_STATUSES.includes(status as never);
+  }
+
+  function streamRunEvents(req: Request, url: URL, runId: string): Response {
+    const headerAfter = Number(req.headers.get('last-event-id') ?? '');
+    const queryAfter = Number(url.searchParams.get('after') ?? '');
+    // Re-send the last frame on reconnect: streamed text events update in place under the same seq.
+    const after = Math.max(0, queryAfter > 0 ? queryAfter : headerAfter > 0 ? headerAfter - 1 : 0);
+    const encoder = new TextEncoder();
+    let closed = false;
+    let unsubscribeSse: () => void = () => {};
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
+    let pendingDone: string | null = null;
+    let closeController: (() => void) | null = null;
+
+    const cleanup = (): void => {
+      if (closed) return;
+      closed = true;
+      sseClosers.delete(cleanup);
+      if (heartbeat) clearInterval(heartbeat);
+      unsubscribeSse();
+      req.signal.removeEventListener('abort', cleanup);
+      try {
+        closeController?.();
+      } catch {
+        /* already closed */
+      }
+    };
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        closeController = () => controller.close();
+        let enqueue = (chunk: string): void => {
+          if (closed) return;
+          try {
+            controller.enqueue(encoder.encode(chunk));
+          } catch {
+            cleanup();
+          }
+        };
+        const finish = (): void => {
+          if (closed) return;
+          closeController = null;
+          try {
+            controller.close();
+          } catch {
+            /* already closed */
+          }
+          cleanup();
+        };
+        let replaying = true;
+        const queued: RunEvent[] = [];
+        // Streamed events grow in place under the same seq, so every emitted update is forwarded.
+        const sendEvent = (event: RunEvent): void => {
+          if (event.run_id !== runId) return;
+          enqueue(`id: ${event.seq}\nevent: run-event\ndata: ${JSON.stringify(event)}\n\n`);
+        };
+        const finishWith = (status: string): void => {
+          enqueue(`event: done\ndata: ${JSON.stringify({ run_id: runId, status })}\n\n`);
+          finish();
+        };
+
+        sseClosers.add(cleanup);
+        req.signal.addEventListener('abort', cleanup);
+        unsubscribeSse = bus.subscribe((event) => {
+          if (event.type === 'run.event' && event.runId === runId) {
+            if (replaying) queued.push(event.event);
+            else sendEvent(event.event);
+          } else if (event.type === 'run.updated' && event.runId === runId) {
+            if (isTerminalRunStatus(event.run.status)) {
+              if (replaying) pendingDone = event.run.status;
+              else finishWith(event.run.status);
+            }
+          }
+        });
+
+        heartbeat = setInterval(() => enqueue(': keep-alive\n\n'), 15000);
+        enqueue('retry: 1500\n\n');
+
+        // Replay stored events immediately so clients can render history while the run is still live.
+        for (const event of store.listRunEvents(runId, after)) sendEvent(event);
+        replaying = false;
+        for (const event of queued) sendEvent(event);
+        queued.length = 0;
+
+        const current = store.getRun(runId);
+        if (current && isTerminalRunStatus(current.status)) {
+          pendingDone = current.status;
+        }
+        if (pendingDone) {
+          finishWith(pendingDone);
+        }
+      },
+      cancel() {
+        cleanup();
+      },
+    });
+
+    return new Response(stream, { status: 200, headers: sseHeaders() });
+  }
 
   async function maybeAutoStart(issueId: string): Promise<void> {
     try {
@@ -769,8 +888,14 @@ export function startServer(options: ServerOptions): ServerHandle {
       const id = decodeURIComponent(match[1]);
       if (method === 'GET') {
         if (!store.getRun(id)) throw new NotFoundError('Run not found');
-        const after = Number(url.searchParams.get('after') ?? '0') || 0;
-        return json(store.listRunEvents(id, after));
+        const acceptsSse =
+          (req.headers.get('accept') ?? '').toLowerCase().includes('text/event-stream') ||
+          url.searchParams.get('stream') === '1';
+        if (!acceptsSse) {
+          const after = Number(url.searchParams.get('after') ?? '0') || 0;
+          return json(store.listRunEvents(id, after));
+        }
+        return streamRunEvents(req, url, id);
       }
       return json({ error: 'method not allowed' }, 405);
     }
@@ -802,7 +927,9 @@ export function startServer(options: ServerOptions): ServerHandle {
       if (!url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
       const isQueryTokenRead =
         req.method === 'GET' &&
-        (/^\/api\/attachments\/[^/]+$/.test(url.pathname) || /^\/api\/issues\/[^/]+\/files\/raw$/.test(url.pathname));
+        (/^\/api\/attachments\/[^/]+$/.test(url.pathname) ||
+          /^\/api\/issues\/[^/]+\/files\/raw$/.test(url.pathname) ||
+          /^\/api\/runs\/[^/]+\/events$/.test(url.pathname));
       const queryToken = url.searchParams.get('token') ?? '';
       if (!hasValidToken(req, token) && !(isQueryTokenRead && queryToken && safeEqual(queryToken, token))) {
         return json({ error: 'unauthorized' }, 401);
@@ -848,6 +975,8 @@ export function startServer(options: ServerOptions): ServerHandle {
     broadcast,
     stop() {
       unsubscribe();
+      for (const close of sseClosers) close();
+      sseClosers.clear();
       for (const socket of sockets) {
         try {
           socket.close();

@@ -172,6 +172,7 @@ export interface AddCommentInput {
   author_name?: string;
   body: string;
   attachment_ids?: string[];
+  run_id?: string | null;
 }
 
 const ISSUE_SELECT = `
@@ -276,7 +277,8 @@ export class Store {
         author_id TEXT,
         author_name TEXT NOT NULL DEFAULT 'You',
         body TEXT NOT NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        run_id TEXT
       );
       CREATE TABLE IF NOT EXISTS attachments (
         id TEXT PRIMARY KEY,
@@ -339,7 +341,50 @@ export class Store {
     if (!projectColumns.some((column) => column.name === 'git_enabled')) {
       this.db.exec('ALTER TABLE projects ADD COLUMN git_enabled INTEGER NOT NULL DEFAULT 0');
     }
+    const commentColumns = this.db.query('PRAGMA table_info(comments)').all() as Row[];
+    if (!commentColumns.some((column) => column.name === 'run_id')) {
+      this.db.exec('ALTER TABLE comments ADD COLUMN run_id TEXT');
+    }
+    this.backfillCommentRunIds();
     this.db.exec("UPDATE issues SET status = 'todo' WHERE status = 'backlog'");
+  }
+
+  private backfillCommentRunIds(): void {
+    const comments = this.db
+      .query(
+        "SELECT id, issue_id, author_type, created_at FROM comments WHERE run_id IS NULL AND author_type IN ('agent', 'system') ORDER BY created_at ASC",
+      )
+      .all() as Row[];
+    if (comments.length === 0) return;
+    const runs = this.db
+      .query('SELECT id, issue_id, status, finished_at FROM runs WHERE finished_at IS NOT NULL ORDER BY created_at ASC')
+      .all() as Row[];
+    if (runs.length === 0) return;
+    const used = new Set<string>();
+    const update = this.db.query('UPDATE comments SET run_id = ? WHERE id = ?');
+    for (const comment of comments) {
+      const createdAt = asNumber(comment.created_at);
+      const expectedType = asString(comment.author_type) === 'agent' ? 'succeeded' : 'failed';
+      let best: Row | null = null;
+      let bestDiff = 15000;
+      for (const run of runs) {
+        if (used.has(asString(run.id))) continue;
+        if (asString(run.issue_id) !== asString(comment.issue_id)) continue;
+        const status = asString(run.status);
+        const matchesType = expectedType === 'succeeded' ? status === 'succeeded' : status === 'failed' || status === 'canceled';
+        if (!matchesType) continue;
+        const diff = Math.abs(createdAt - asNumber(run.finished_at));
+        if (diff <= bestDiff) {
+          best = run;
+          bestDiff = diff;
+        }
+      }
+      if (best) {
+        const runId = asString(best.id);
+        used.add(runId);
+        update.run(runId, asString(comment.id));
+      }
+    }
   }
 
   /* ---------------- projects ---------------- */
@@ -1226,6 +1271,7 @@ export class Store {
       author_name: asString(row.author_name, 'You'),
       body: asString(row.body),
       created_at: asNumber(row.created_at),
+      run_id: asNullableString(row.run_id),
       attachments: this.listCommentAttachments(id),
     };
   }
@@ -1252,8 +1298,10 @@ export class Store {
     const id = crypto.randomUUID();
     const ts = now();
     this.db
-      .query('INSERT INTO comments (id, issue_id, author_type, author_id, author_name, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(id, issueId, authorType, input.author_id ?? null, authorName, body, ts);
+      .query(
+        'INSERT INTO comments (id, issue_id, author_type, author_id, author_name, body, created_at, run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(id, issueId, authorType, input.author_id ?? null, authorName, body, ts, input.run_id ?? null);
     attachmentIds.forEach((attachmentId, index) => {
       this.db
         .query('INSERT INTO comment_attachments (comment_id, attachment_id, position) VALUES (?, ?, ?)')
@@ -1412,6 +1460,7 @@ export class Store {
           author_type: 'system',
           author_name: 'Litecode',
           body: 'The previous run was interrupted by a daemon restart; the task returned to To Do and can be run again.',
+          run_id: run.id,
         });
       }
       recovered.push(this.getRun(run.id)!);

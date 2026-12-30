@@ -88,6 +88,7 @@ export default function App() {
   const clientRef = useRef<DaemonClient | null>(null);
   const openIssueIdRef = useRef<string | null>(null);
   const selectedRunIdRef = useRef<string | null>(null);
+  const lastActiveRunIdRef = useRef<string | null>(null);
   const bootstrapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const issueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastId = useRef(0);
@@ -175,24 +176,46 @@ export default function App() {
 
   /* ---------------- issue detail & runs ---------------- */
 
-  const loadRunEvents = useCallback(async (runId: string) => {
+  const loadRun = useCallback(async (runId: string) => {
     const client = clientRef.current;
     if (!client) return;
-    setLoadingEvents(true);
     try {
       const detail = await client.getRun(runId);
       if (selectedRunIdRef.current !== runId) return;
-      setRunEvents((prev) => mergeEvents(prev.filter((event) => event.run_id === runId), detail.events));
       setIssueDetail((prev) => {
         if (!prev) return prev;
         return { ...prev, runs: prev.runs.map((run) => (run.id === detail.run.id ? detail.run : run)) };
       });
     } catch {
       /* run may have been deleted */
-    } finally {
-      if (selectedRunIdRef.current === runId) setLoadingEvents(false);
     }
   }, []);
+
+  // Stream the selected run's events over SSE; existing events are replayed immediately and new deltas arrive unbuffered.
+  useEffect(() => {
+    const client = clientRef.current;
+    if (!selectedRunId || !client) {
+      setLoadingEvents(false);
+      return;
+    }
+    const runId = selectedRunId;
+    setLoadingEvents(true);
+    const close = client.subscribeRunEvents(
+      runId,
+      (event) => {
+        if (selectedRunIdRef.current !== runId) return;
+        setLoadingEvents(false);
+        setRunEvents((prev) => mergeEvents(prev.filter((item) => item.run_id === runId), [event]));
+      },
+      () => {
+        if (selectedRunIdRef.current === runId) setLoadingEvents(false);
+      },
+    );
+    return () => {
+      close();
+      setLoadingEvents(false);
+    };
+  }, [selectedRunId, daemonInfo]);
 
   const applyDetail = useCallback(
     async (detail: IssueDetail, preferActive = false) => {
@@ -205,17 +228,25 @@ export default function App() {
       } else {
         nextRun = detail.active_run?.id ?? detail.runs[0]?.id ?? null;
       }
+      const activeRunId = detail.active_run?.id ?? null;
+      if (!activeRunId) {
+        lastActiveRunIdRef.current = null;
+      } else if (lastActiveRunIdRef.current !== activeRunId) {
+        // A new run started; follow it so its output streams live.
+        lastActiveRunIdRef.current = activeRunId;
+        nextRun = activeRunId;
+      }
       if (nextRun !== selectedRunIdRef.current) {
         selectedRunIdRef.current = nextRun;
         setSelectedRunId(nextRun);
         setRunEvents([]);
-        if (nextRun) void loadRunEvents(nextRun);
+        if (nextRun) void loadRun(nextRun);
         else setLoadingEvents(false);
       } else if (nextRun) {
-        void loadRunEvents(nextRun);
+        void loadRun(nextRun);
       }
     },
-    [loadRunEvents],
+    [loadRun],
   );
 
   const refreshIssue = useCallback(
@@ -281,6 +312,7 @@ export default function App() {
     setOpenIssueId(null);
     setIssueDetail(null);
     selectedRunIdRef.current = null;
+    lastActiveRunIdRef.current = null;
     setSelectedRunId(null);
     setRunEvents([]);
     setLoadingEvents(false);
@@ -292,9 +324,9 @@ export default function App() {
       selectedRunIdRef.current = runId;
       setSelectedRunId(runId);
       setRunEvents([]);
-      void loadRunEvents(runId);
+      void loadRun(runId);
     },
-    [loadRunEvents],
+    [loadRun],
   );
 
   /* ---------------- websocket ---------------- */
@@ -313,13 +345,7 @@ export default function App() {
             scheduleIssueRefresh();
           }
           if (selectedRunIdRef.current === message.runId) {
-            void loadRunEvents(message.runId);
-          }
-          break;
-        }
-        case 'run.event': {
-          if (selectedRunIdRef.current === message.runId) {
-            setRunEvents((prev) => mergeEvents(prev, [message.event]));
+            void loadRun(message.runId);
           }
           break;
         }
@@ -333,7 +359,7 @@ export default function App() {
           break;
       }
     };
-  }, [loadRunEvents, scheduleBootstrap, scheduleIssueRefresh]);
+  }, [loadRun, scheduleBootstrap, scheduleIssueRefresh]);
 
   useEffect(
     () => () => {

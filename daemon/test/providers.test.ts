@@ -269,6 +269,7 @@ describe('buildIssuePrompt', () => {
       author_name: 'You',
       body: `comment ${index}`,
       created_at: index,
+      run_id: null,
       attachments: [],
     }));
     const prompt = buildIssuePrompt({ issue, project, comments, agent: agent(), cwd: '/repo/alpha' });
@@ -318,6 +319,7 @@ describe('buildIssuePrompt', () => {
         author_name: 'You',
         body: 'Adjust the button position as shown in the screenshot',
         created_at: 1,
+        run_id: null,
         attachments: [
           { id: 'att1', name: 'screen.png', mime: 'image/png', size: 123, created_at: 1 },
         ],

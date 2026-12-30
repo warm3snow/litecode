@@ -148,6 +148,7 @@ export interface Comment {
   author_name: string;
   body: string;
   created_at: number;
+  run_id: string | null;
   attachments: Attachment[];
 }
 

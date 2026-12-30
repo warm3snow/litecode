@@ -242,36 +242,27 @@ export class Runner {
     let timedOut = false;
     let status: RunStatus = 'failed';
     let closeStdin: (() => void) | undefined;
-    const STREAM_FLUSH_MS = 80;
     let streamEvent: RunEvent | null = null;
     let streamType = '';
     let streamContent = '';
-    let streamFlushed = '';
-    let streamTimer: ReturnType<typeof setTimeout> | null = null;
-    const flushStream = (): void => {
-      if (!streamEvent || streamContent === streamFlushed) return;
-      const updated = this.store.updateRunEventContent(streamEvent.id, streamContent);
-      streamEvent = updated;
-      streamFlushed = streamContent;
-      this.emit({ type: 'run.event', runId, issueId, event: updated });
-    };
+    let streamedText = '';
+    let streamedThinking = '';
     const endStream = (): void => {
-      if (streamTimer) {
-        clearTimeout(streamTimer);
-        streamTimer = null;
-      }
-      flushStream();
       streamEvent = null;
       streamType = '';
       streamContent = '';
-      streamFlushed = '';
     };
     const push = (type: string, content: string): void => {
       endStream();
+      if (type !== 'text' && type !== 'thinking') {
+        streamedText = '';
+        streamedThinking = '';
+      }
       if (type !== 'text' && type !== 'thinking' && assistantText) assistantBreak = true;
       const event = this.store.addRunEvent(runId, type, content);
       this.emit({ type: 'run.event', runId, issueId, event });
     };
+    // Emit every delta immediately: no debounce, no chunk buffering.
     const pushStream = (type: string, content: string): void => {
       if (streamEvent && streamType !== type) endStream();
       if (!streamEvent) {
@@ -279,29 +270,12 @@ export class Runner {
         streamEvent = event;
         streamType = type;
         streamContent = content;
-        streamFlushed = content;
         this.emit({ type: 'run.event', runId, issueId, event });
         return;
       }
       streamContent += content;
-      if (streamContent.length - streamFlushed.length >= 512) {
-        if (streamTimer) {
-          clearTimeout(streamTimer);
-          streamTimer = null;
-        }
-        flushStream();
-        return;
-      }
-      if (!streamTimer) {
-        streamTimer = setTimeout(() => {
-          streamTimer = null;
-          try {
-            flushStream();
-          } catch {
-            /* streaming update is best effort */
-          }
-        }, STREAM_FLUSH_MS);
-      }
+      streamEvent = this.store.updateRunEventContent(streamEvent.id, streamContent);
+      this.emit({ type: 'run.event', runId, issueId, event: streamEvent });
     };
 
     try {
@@ -348,16 +322,38 @@ export class Runner {
                 if (assistantBreak && assistantText) assistantText += '\n\n';
                 assistantBreak = false;
                 assistantText += event.content;
+                streamedText += event.content;
                 pushStream('text', event.content);
               } else {
+                const trimmed = event.content.trim();
+                if (
+                  trimmed &&
+                  streamedText.trim() &&
+                  streamedText.replace(/\s+/g, ' ').includes(trimmed.replace(/\s+/g, ' '))
+                ) {
+                  // Already streamed as deltas; skip the full assistant block.
+                  break;
+                }
                 assistantText = assistantText ? `${assistantText}\n\n${event.content}` : event.content;
                 assistantBreak = false;
                 push('text', event.content);
               }
               break;
             case 'thinking':
-              if (event.delta) pushStream('thinking', event.content);
-              else push('thinking', event.content);
+              if (event.delta) {
+                streamedThinking += event.content;
+                pushStream('thinking', event.content);
+              } else {
+                const trimmed = event.content.trim();
+                if (
+                  trimmed &&
+                  streamedThinking.trim() &&
+                  streamedThinking.replace(/\s+/g, ' ').includes(trimmed.replace(/\s+/g, ' '))
+                ) {
+                  break;
+                }
+                push('thinking', event.content);
+              }
               break;
             case 'tool':
               push('tool', event.content);
@@ -574,6 +570,7 @@ export class Runner {
           author_id: agent.id,
           author_name: agent.name,
           body: capOutput(output),
+          run_id: runId,
         });
         const current = this.store.getIssue(issueId);
         if (current && current.status === 'in_progress') {
@@ -583,7 +580,8 @@ export class Runner {
         this.store.addComment(issueId, {
           author_type: 'system',
           author_name: 'Litecode',
-          body: status === 'canceled' ? 'Run canceled.' : `Run failed: ${errorText}`,
+          body: status === 'canceled' ? 'Run canceled.' : 'Run failed.',
+          run_id: runId,
         });
         const current = this.store.getIssue(issueId);
         if (current && current.status === 'in_progress') {

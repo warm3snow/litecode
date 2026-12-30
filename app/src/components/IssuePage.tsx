@@ -2,11 +2,9 @@ import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import {
   AlertTriangle,
   Ban,
-  Bot,
   Check,
   ChevronDown,
   ChevronLeft,
-  Clock,
   FileDiff,
   Folder,
   FolderOpen,
@@ -14,8 +12,10 @@ import {
   Maximize2,
   Minimize2,
   Pencil,
+  Paperclip,
   Play,
   RotateCcw,
+  Send,
   Square,
   Terminal,
   Trash2,
@@ -250,10 +250,10 @@ export function IssuePage({
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [outputOpen, setOutputOpen] = useState(false);
-  const [logOpen, setLogOpen] = useState(false);
+  const [openLogRunId, setOpenLogRunId] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const diffRequestRef = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setEditing(false);
@@ -271,14 +271,8 @@ export function IssuePage({
     setFileDiffError('');
     setFileDiffLoading(false);
     setCollapsedDirs(new Set());
-    setOutputOpen(false);
-    setLogOpen(false);
+    setOpenLogRunId(null);
   }, [issue.id]);
-
-  useEffect(() => {
-    setOutputOpen(false);
-    setLogOpen(false);
-  }, [selectedRunId]);
 
   useEffect(() => {
     if (!editing) {
@@ -304,8 +298,8 @@ export function IssuePage({
 
   useEffect(() => {
     const el = logRef.current;
-    if (el && logOpen) el.scrollTop = el.scrollHeight;
-  }, [runEvents, selectedRunId, logOpen]);
+    if (el && openLogRunId) el.scrollTop = el.scrollHeight;
+  }, [runEvents, openLogRunId]);
 
   const selectFile = async (path: string) => {
     const request = diffRequestRef.current + 1;
@@ -388,7 +382,6 @@ export function IssuePage({
   }, [onLoadChanges, issue.id, issue.project_id, issue.project.repo_path, issue.status, issue.runs.length]);
 
   const activeRun = issue.active_run;
-  const selectedRun = issue.runs.find((run) => run.id === selectedRunId) ?? null;
   const hasAgent = Boolean(issue.assignee_agent_id);
   const statusChoices: IssueStatus[] = [
     issue.status,
@@ -474,8 +467,49 @@ export function IssuePage({
 
   const feedbackDisabled = busy === 'reject' || busy === 'accept' || busy === 'reopen' || busy === 'run' || uploading;
 
-  const started = selectedRun?.started_at ? formatDateTime(selectedRun.started_at) : null;
-  const ended = selectedRun?.finished_at ? formatDateTime(selectedRun.finished_at) : null;
+  const toggleRunLog = (runId: string) => {
+    if (openLogRunId === runId) {
+      setOpenLogRunId(null);
+      return;
+    }
+    setOpenLogRunId(runId);
+    if (selectedRunId !== runId) onSelectRun(runId);
+  };
+
+  const renderRunLog = (runId: string) => {
+    if (openLogRunId !== runId) return null;
+    const events = selectedRunId === runId ? runEvents : [];
+    const loading = selectedRunId !== runId || loadingEvents;
+    return (
+      <div className="thread-log">
+        <div className="log-viewer" ref={logRef}>
+          {loading && events.length === 0 && (
+            <div className="log-placeholder">
+              <Loader2 size={14} className="spin" /> Loading log…
+            </div>
+          )}
+          {!loading && events.length === 0 && <div className="log-placeholder">No log events yet</div>}
+          {events.map((event) => (
+            <div key={event.id ?? `${event.run_id}-${event.seq}`} className={`log-line log-${event.type}`}>
+              <span className="log-seq">{String(event.seq).padStart(2, '0')}</span>
+              <span className="log-time">{formatClock(event.created_at)}</span>
+              <span className="log-type">{EVENT_LABEL[event.type] ?? event.type.toUpperCase()}</span>
+              <span className="log-content">{event.content}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const commentsNewestFirst = [...issue.comments].reverse();
+  const liveText =
+    activeRun && selectedRunId === activeRun.id
+      ? runEvents
+          .filter((event) => event.type === 'text')
+          .map((event) => event.content)
+          .join('\n\n')
+      : '';
 
   return (
     <div className="issue-page" role="region" aria-label={`${issue.identifier} ${issue.title}`}>
@@ -488,7 +522,6 @@ export function IssuePage({
             <span className="crumb-project">{issue.project.key}</span>
             <span className="crumb-sep">/</span>
             <span className="issue-id">{issue.identifier}</span>
-            <span className="drawer-created">Created {timeAgo(issue.created_at)}</span>
           </div>
           <div className="drawer-topbar-actions">
             {!editing && (
@@ -557,7 +590,25 @@ export function IssuePage({
                   </div>
                 </div>
               ) : (
-                <h1 className="drawer-title">{issue.title}</h1>
+                <div className="issue-head">
+                  <h1 className="drawer-title">{issue.title}</h1>
+                  <div className="issue-meta">
+                    <span className={`status-chip status-${issue.status}`}>
+                      <span className="status-chip-dot" />
+                      {ISSUE_STATUS_META[issue.status].label}
+                    </span>
+                    <span className="meta-sep">·</span>
+                    <span>{issue.assignee?.name ?? 'Unassigned'}</span>
+                    {issue.priority !== 'none' && (
+                      <>
+                        <span className="meta-sep">·</span>
+                        <span>{PRIORITY_META[issue.priority].label} priority</span>
+                      </>
+                    )}
+                    <span className="meta-sep">·</span>
+                    <span>Updated {timeAgo(issue.updated_at)}</span>
+                  </div>
+                </div>
               )}
 
               {issue.canceled_at && (
@@ -575,13 +626,11 @@ export function IssuePage({
                 </div>
               )}
 
-              <section
-                className={`run-action-bar ${!activeRun && issue.status === 'in_review' ? 'acceptance-bar' : ''}`}
-              >
-                {activeRun ? (
-                  <>
+              {activeRun ? (
+                <>
+                  <section className="issue-action-row">
                     <div className="active-run-info">
-                      <Loader2 size={16} className="spin" />
+                      <Loader2 size={15} className="spin" />
                       <div>
                         <div className="active-run-title">{issue.assignee?.name ?? 'Agent'} is running</div>
                         <div className="active-run-sub">
@@ -590,124 +639,99 @@ export function IssuePage({
                         </div>
                       </div>
                     </div>
-                    <button
-                      className="btn danger"
-                      onClick={() => void act('cancel', () => onCancelRun(issue.id))}
-                      disabled={busy === 'cancel'}
-                      type="button"
-                    >
-                      <Square size={13} /> {busy === 'cancel' ? 'Canceling…' : 'Stop Run'}
-                    </button>
-                  </>
-                ) : issue.status === 'in_review' ? (
-                  <>
-                    <div className="run-action-hint acceptance-copy">
-                      <div>
-                        <strong>Waiting for review</strong>
-                        <span className="dot-sep">·</span>
-                        The Agent has delivered. Review the comments, run output, and deliverables in the project directory, then accept or send it back.
-                      </div>
-                      <div className="acceptance-sub">
-                        Review the delivered result, not just code. Leave feedback below, then click Request Changes to send it to the Agent.
-                      </div>
-                    </div>
-                    <div className="acceptance-actions">
-                      <button className="btn ghost" onClick={() => openChangesPanel('explorer')} type="button">
-                        <FolderOpen size={14} /> Explore Files
-                      </button>
-                      {issue.project.repo_path && (
-                        <button className="btn ghost" onClick={() => openChangesPanel('changes')} type="button">
-                          <FileDiff size={14} /> View Changes
-                        </button>
-                      )}
+                    <div className="action-buttons">
                       <button
-                        className="btn ghost"
-                        onClick={() =>
-                          void act('reject', async () => {
-                            await onReject(
-                              issue.id,
-                              comment.trim() || undefined,
-                              pendingAttachments.map((item) => item.id),
-                            );
-                            setComment('');
-                            setPendingAttachments([]);
-                            setUploadError('');
-                          })
-                        }
-                        disabled={feedbackDisabled}
-                        title="Send this task back to To Do; any text and screenshots in the comment box are submitted as feedback"
+                        className="btn danger sm"
+                        onClick={() => void act('cancel', () => onCancelRun(issue.id))}
+                        disabled={busy === 'cancel'}
                         type="button"
                       >
-                        <RotateCcw size={14} /> {busy === 'reject' ? 'Working…' : 'Request Changes'}
-                      </button>
-                      <button
-                        className="btn primary"
-                        onClick={() => void act('accept', () => onAccept(issue.id))}
-                        disabled={busy === 'accept' || busy === 'reject'}
-                        type="button"
-                      >
-                        <Check size={15} /> {busy === 'accept' ? 'Working…' : 'Accept'}
+                        <Square size={12} /> {busy === 'cancel' ? 'Canceling…' : 'Stop Run'}
                       </button>
                     </div>
-                  </>
-                ) : issue.status === 'done' ? (
-                  <>
-                    <div className="run-action-hint">
-                      <strong>Done</strong>
-                      <span className="dot-sep">·</span>
-                      Accepted and completed. Reopening saves any text and screenshots in the comment box and passes them to the Agent on the next run.
-                    </div>
+                  </section>
+                </>
+              ) : issue.status === 'in_review' ? (
+                <section className="issue-action-row">
+                  <div className="action-note">
+                    <strong>Waiting for review</strong>
+                  </div>
+                  <div className="action-buttons">
                     <button
-                      className="btn ghost"
+                      className="btn ghost sm"
                       onClick={() =>
-                        void act('reopen', async () => {
-                          await flushFeedback();
-                          await onUpdate(issue.id, { status: 'todo' });
+                        void act('reject', async () => {
+                          await onReject(
+                            issue.id,
+                            comment.trim() || undefined,
+                            pendingAttachments.map((item) => item.id),
+                          );
+                          setComment('');
+                          setPendingAttachments([]);
+                          setUploadError('');
                         })
                       }
                       disabled={feedbackDisabled}
+                      title="Sends the task back to To Do; unsent comment text and screenshots are included as feedback"
                       type="button"
                     >
-                      <RotateCcw size={14} /> {busy === 'reopen' ? 'Working…' : 'Reopen'}
+                      <RotateCcw size={13} /> {busy === 'reject' ? 'Working…' : 'Request Changes'}
                     </button>
-                  </>
-                ) : issue.status === 'in_progress' ? (
-                  <div className="run-action-hint">
-                    <strong>In Progress</strong>
-                    <span className="dot-sep">·</span>
-                    Waiting for the Agent run status to sync.
-                  </div>
-                ) : (
-                  <>
-                    <div className="run-action-hint">
-                      {hasAgent ? (
-                        <>
-                          Assigned to <strong>{issue.assignee?.name}</strong>
-                          <span className="dot-sep">·</span>
-                          {issue.auto_run
-                            ? 'Auto-run is on; if the previous run failed, click Start Agent to retry'
-                            : 'Click the button on the right to start the Agent; any unsent comments and screenshots are submitted with the run'}
-                        </>
-                      ) : (
-                        'Select an Agent under Assignee on the right before starting a run.'
-                      )}
-                    </div>
                     <button
-                      className="btn primary"
-                      onClick={() =>
-                        void act('run', async () => {
-                          await flushFeedback();
-                          await onStartRun(issue.id);
-                        })
-                      }
-                      disabled={!hasAgent || busy === 'run' || uploading}
+                      className="btn primary sm"
+                      onClick={() => void act('accept', () => onAccept(issue.id))}
+                      disabled={busy === 'accept' || busy === 'reject'}
                       type="button"
                     >
-                      <Play size={14} /> {busy === 'run' ? 'Starting…' : 'Start Agent'}
+                      <Check size={14} /> {busy === 'accept' ? 'Working…' : 'Accept'}
                     </button>
-                  </>
-                )}
-              </section>
+                  </div>
+                </section>
+              ) : issue.status === 'done' ? (
+                <section className="issue-action-row end">
+                  <button
+                    className="btn ghost sm"
+                    onClick={() =>
+                      void act('reopen', async () => {
+                        await flushFeedback();
+                        await onUpdate(issue.id, { status: 'todo' });
+                      })
+                    }
+                    disabled={feedbackDisabled}
+                    title="Moves back to To Do; unsent comment text and screenshots are passed to the Agent on the next run"
+                    type="button"
+                  >
+                    <RotateCcw size={13} /> {busy === 'reopen' ? 'Working…' : 'Reopen'}
+                  </button>
+                </section>
+              ) : issue.status !== 'in_progress' ? (
+                <section className="issue-action-row">
+                  <div className="action-note">
+                    {hasAgent ? (
+                      <>
+                        Assigned to <strong>{issue.assignee?.name}</strong>
+                        {issue.auto_run && ' · Auto-run on'}
+                      </>
+                    ) : (
+                      'Select an assignee to start the Agent.'
+                    )}
+                  </div>
+                  <button
+                    className="btn primary sm"
+                    onClick={() =>
+                      void act('run', async () => {
+                        await flushFeedback();
+                        await onStartRun(issue.id);
+                      })
+                    }
+                    disabled={!hasAgent || busy === 'run' || uploading}
+                    title="Unsent comment text and screenshots are sent with the run"
+                    type="button"
+                  >
+                    <Play size={13} /> {busy === 'run' ? 'Starting…' : 'Start Agent'}
+                  </button>
+                </section>
+              ) : null}
 
               {!editing && (
                 <section className="drawer-section drawer-desc-section">
@@ -715,95 +739,35 @@ export function IssuePage({
                   {issue.description.trim() ? (
                     <Markdown text={issue.description} className="drawer-desc" />
                   ) : (
-                    <div className="muted-note">No description yet. Click the pencil icon in the top right to add context and acceptance criteria.</div>
+                    <div className="muted-note">No description yet — click the pencil to add one.</div>
                   )}
                 </section>
               )}
 
-              <section className="drawer-section changes-section" id="issue-changes">
-                <div className="section-label-row">
-                  <span className="section-label">Changes</span>
-                  <div className="changes-head-actions">
-                    <button className="text-btn" onClick={() => openChangesPanel('explorer')} type="button">
+              <section className="drawer-section thread-section">
+                <div className="thread-head">
+                  <div className="thread-head-title">
+                    <span className="section-label">Comments</span>
+                    <span className="count-badge">{issue.comments.length}</span>
+                  </div>
+                  <div className="thread-head-actions">
+                    {changes?.available && (
+                      <span className="thread-changes">
+                        {changes.files.length === 0
+                          ? 'No files changed'
+                          : `${changes.files.length} changed file${changes.files.length === 1 ? '' : 's'} vs HEAD`}
+                        {changes.branch && <span className="mono-chip">{changes.branch}</span>}
+                      </span>
+                    )}
+                    <button className="btn ghost sm" onClick={() => openChangesPanel('explorer')} type="button">
                       <FolderOpen size={13} /> Explore Files
-                    </button>                  </div>
-                </div>
-
-                {changesLoading && !changes ? (
-                  <div className="muted-note">Reading repository changes…</div>
-                ) : changesError ? (
-                  <div className="form-error">
-                    <AlertTriangle size={14} /> {changesError}
-                  </div>
-                ) : !changes || !changes.available ? (
-                  <div className="muted-note changes-empty">{changes?.message ?? 'Unable to read Git changes for this project.'}</div>
-                ) : changes.files.length === 0 ? (
-                  <div className="muted-note">No files were changed by this task.</div>
-                ) : (
-                  <div className="changes-summary">
-                    <div className="changes-summary-main">
-                      <span className="changes-count">{changes.files.length} changed file{changes.files.length === 1 ? '' : 's'} vs HEAD</span>
-                      {changes.branch && <span className="mono-chip">{changes.branch}</span>}
-                    </div>
-                    <button className="btn ghost" onClick={() => openChangesPanel('changes')} type="button">
-                      <FileDiff size={14} /> View Changes
                     </button>
+                    {issue.project.repo_path && (
+                      <button className="btn ghost sm" onClick={() => openChangesPanel('changes')} type="button">
+                        <FileDiff size={13} /> View Changes
+                      </button>
+                    )}
                   </div>
-                )}
-              </section>
-
-              <section className="drawer-section">
-                <div className="section-label-row">
-                  <span className="section-label">Discussion</span>
-                  <span className="count-badge">{issue.comments.length}</span>
-                </div>
-                <div className="comment-list">
-                  {issue.comments.map((item) => (
-                    <article key={item.id} className={`comment comment-${item.author_type}`}>
-                      <div className={`comment-avatar comment-avatar-${item.author_type}`}>
-                        {item.author_type === 'system' ? (
-                          <Terminal size={13} />
-                        ) : item.author_type === 'agent' ? (
-                          initials(item.author_name)
-                        ) : (
-                          'Me'
-                        )}
-                      </div>
-                      <div className="comment-main">
-                        <header className="comment-head">
-                          <span className="comment-author">{item.author_name}</span>
-                          <span className="comment-role">
-                            {item.author_type === 'agent' ? 'AGENT' : item.author_type === 'system' ? 'SYSTEM' : 'ME'}
-                          </span>
-                          <span className="comment-time" title={formatDateTime(item.created_at)}>
-                            {timeAgo(item.created_at)}
-                          </span>
-                        </header>
-                        {item.body.trim() && <Markdown text={item.body} className="comment-body" />}
-                        {item.attachments.length > 0 && (
-                          <div className="comment-attachments">
-                            {item.attachments.map((attachment) => {
-                              const url = attachmentUrl(attachment.id);
-                              return (
-                                <button
-                                  key={attachment.id}
-                                  className="comment-image-btn"
-                                  onClick={() => setPreviewImage({ url, name: attachment.name })}
-                                  title={`View ${attachment.name}`}
-                                  type="button"
-                                >
-                                  <img src={url} alt={attachment.name} loading="lazy" />
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  ))}
-                  {issue.comments.length === 0 && (
-                    <div className="muted-note comment-empty">No comments yet. Add some context, or wait for the Agent to deliver a result.</div>
-                  )}
                 </div>
 
                 {uploadError && (
@@ -811,7 +775,8 @@ export function IssuePage({
                     <AlertTriangle size={14} /> {uploadError}
                   </div>
                 )}
-                <div className="composer-wrap">
+                <div className="thread-composer">
+                  <div className="comment-avatar comment-avatar-user">Me</div>
                   <div className="composer">
                     {(pendingAttachments.length > 0 || uploading) && (
                       <div className="composer-attachments">
@@ -839,7 +804,7 @@ export function IssuePage({
                     )}
                     <textarea
                       className="textarea composer-input"
-                      rows={3}
+                      rows={2}
                       value={comment}
                       onChange={(event) => setComment(event.target.value)}
                       onPaste={handlePaste}
@@ -849,133 +814,187 @@ export function IssuePage({
                           void sendComment();
                         }
                       }}
-                      placeholder="Write a comment… Enter to send, Shift + Enter for a new line. Paste images directly."
+                      placeholder="Write a comment, or paste a screenshot…"
+                      title="Enter to send · Shift+Enter for new line"
                     />
                     <div className="composer-bar">
-                      <span className="composer-hint">
-                        Paste screenshots directly; Request Changes, Reopen, and Start Agent include unsent comments
-                        {busy === 'comment' ? ' (Sending…)' : ''}
-                      </span>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        hidden
+                        onChange={(event) => {
+                          const files = Array.from(event.target.files ?? []);
+                          event.target.value = '';
+                          void attachFiles(files);
+                        }}
+                      />
+                      <button
+                        className="icon-btn small composer-attach"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={uploading}
+                        title="Attach image"
+                        type="button"
+                      >
+                        {uploading ? <Loader2 size={15} className="spin" /> : <Paperclip size={15} />}
+                      </button>
+                      <button
+                        className="btn primary sm composer-send"
+                        onClick={() => void sendComment()}
+                        disabled={(!comment.trim() && pendingAttachments.length === 0) || uploading || busy === 'comment'}
+                        title="Enter to send · Shift+Enter for new line"
+                        type="button"
+                      >
+                        <Send size={13} /> {busy === 'comment' ? 'Sending…' : 'Send'}
+                      </button>
                     </div>
                   </div>
                 </div>
-              </section>
 
-              <section className="drawer-section runs-section">
-                <div className="section-label-row">
-                  <span className="section-label">Run History</span>
-                  <span className="count-badge">{issue.runs.length}</span>
-                </div>
-
-                {issue.runs.length === 0 ? (
-                  <div className="runs-empty">
-                    <Bot size={20} strokeWidth={1.5} />
-                    <div>
-                      <strong>No runs yet</strong>
-                      <span>Assign an Agent and click Start Agent — logs will stream here in real time.</span>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="run-tabs">
-                      {issue.runs.map((run, index) => (
-                        <button
-                          key={run.id}
-                          className={`run-tab ${selectedRunId === run.id ? 'active' : ''} ${runTone(run)}`}
-                          onClick={() => onSelectRun(run.id)}
-                          type="button"
-                        >
-                          <span className="run-dot" />
-                          <span className="run-tab-main">
-                            <span className="run-tab-title">
-                              #{issue.runs.length - index} · {RUN_STATUS_META[run.status].label}
-                            </span>
-                            <span className="run-tab-meta">
-                              {formatDateTime(run.created_at)} · {formatDuration(run.started_at, run.finished_at)}
-                            </span>
+                <div className="comment-list">
+                  {activeRun && (
+                    <article className="comment comment-agent comment-live">
+                      <div className="comment-avatar comment-avatar-agent">
+                        {initials(issue.assignee?.name ?? 'Agent')}
+                      </div>
+                      <div className="comment-main">
+                        <header className="comment-head">
+                          <span className="comment-author">{issue.assignee?.name ?? 'Agent'}</span>
+                          <span
+                            className="comment-time"
+                            title={formatDateTime(activeRun.started_at ?? activeRun.created_at)}
+                          >
+                            {timeAgo(activeRun.started_at ?? activeRun.created_at)}
                           </span>
-                        </button>
-                      ))}
-                    </div>
-
-                    {selectedRun && (
-                      <div className="run-panel">
-                        <div className="run-panel-head">
-                          <div className="run-panel-title">
-                            <span className={`run-status-badge ${runTone(selectedRun)}`}>
-                              {isActiveRunStatus(selectedRun.status) && <Loader2 size={12} className="spin" />}
-                              {RUN_STATUS_META[selectedRun.status].label}
-                            </span>
-                            <span className="run-panel-meta">
-                              <Clock size={12} /> {formatDuration(selectedRun.started_at, selectedRun.finished_at)}
-                              {selectedRun.exit_code !== null && <> · exit {selectedRun.exit_code}</>}
-                              {started && <> · Started {started}</>}
-                              {ended && <> · Ended {ended}</>}
-                            </span>
+                        </header>
+                        {liveText.trim() && (
+                          <div className="comment-streaming">
+                            <Markdown text={liveText} className="comment-body" />
+                            <span className="stream-caret" aria-hidden="true" />
                           </div>
-                          <div className="run-panel-actions">
-                            {selectedRun.output && (
-                              <button className="text-btn" onClick={() => setOutputOpen((value) => !value)} type="button">
+                        )}
+                        <div className="comment-run">
+                          <span className={`run-status-badge ${runTone(activeRun)}`}>
+                            <Loader2 size={12} className="spin" />
+                            {RUN_STATUS_META[activeRun.status].label}
+                          </span>
+                          <span className="comment-run-meta">
+                            #{(() => {
+                              const idx = issue.runs.findIndex((candidate) => candidate.id === activeRun.id);
+                              return idx >= 0 ? issue.runs.length - idx : issue.runs.length + 1;
+                            })()}{' '}
+                            · Started {formatClock(activeRun.started_at ?? activeRun.created_at)} ·{' '}
+                            {formatDuration(activeRun.started_at, null)}
+                          </span>
+                          <button
+                            className="text-btn comment-log-toggle"
+                            onClick={() => toggleRunLog(activeRun.id)}
+                            type="button"
+                          >
+                            <ChevronDown
+                              size={14}
+                              style={{
+                                transform: openLogRunId === activeRun.id ? 'rotate(0deg)' : 'rotate(-90deg)',
+                                transition: 'transform .15s',
+                              }}
+                            />
+                            Log{' '}
+                            <span className="log-count">
+                              {selectedRunId === activeRun.id ? runEvents.length : ''}
+                            </span>
+                          </button>
+                        </div>
+                        {renderRunLog(activeRun.id)}
+                      </div>
+                    </article>
+                  )}
+                  {commentsNewestFirst.map((item) => {
+                    const run = item.run_id ? issue.runs.find((candidate) => candidate.id === item.run_id) ?? null : null;
+                    const runIndex = run ? issue.runs.findIndex((candidate) => candidate.id === run.id) : -1;
+                    const runNumber = runIndex >= 0 ? issue.runs.length - runIndex : null;
+                    return (
+                      <article key={item.id} className={`comment comment-${item.author_type}`}>
+                        <div className={`comment-avatar comment-avatar-${item.author_type}`}>
+                          {item.author_type === 'system' ? (
+                            <Terminal size={13} />
+                          ) : item.author_type === 'agent' ? (
+                            initials(item.author_name)
+                          ) : (
+                            'Me'
+                          )}
+                        </div>
+                        <div className="comment-main">
+                          <header className="comment-head">
+                            <span className="comment-author">{item.author_name}</span>
+                            <span className="comment-time" title={formatDateTime(item.created_at)}>
+                              {timeAgo(item.created_at)}
+                            </span>
+                          </header>
+                          {item.body.trim() && <Markdown text={item.body} className="comment-body" />}
+                          {item.attachments.length > 0 && (
+                            <div className="comment-attachments">
+                              {item.attachments.map((attachment) => {
+                                const url = attachmentUrl(attachment.id);
+                                return (
+                                  <button
+                                    key={attachment.id}
+                                    className="comment-image-btn"
+                                    onClick={() => setPreviewImage({ url, name: attachment.name })}
+                                    title={`View ${attachment.name}`}
+                                    type="button"
+                                  >
+                                    <img src={url} alt={attachment.name} loading="lazy" />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                          {run && (
+                            <div className="comment-run">
+                              <span className={`run-status-badge ${runTone(run)}`}>
+                                {isActiveRunStatus(run.status) && <Loader2 size={12} className="spin" />}
+                                {RUN_STATUS_META[run.status].label}
+                              </span>
+                              <span
+                                className="comment-run-meta"
+                                title={`${run.started_at ? `Started ${formatDateTime(run.started_at)}` : ''}${
+                                  run.finished_at ? ` · Ended ${formatDateTime(run.finished_at)}` : ''
+                                }`}
+                              >
+                                #{runNumber} · {formatDateTime(run.created_at)} ·{' '}
+                                {formatDuration(run.started_at, run.finished_at)}
+                              </span>
+                              <button
+                                className="text-btn comment-log-toggle"
+                                onClick={() => toggleRunLog(run.id)}
+                                type="button"
+                              >
                                 <ChevronDown
                                   size={14}
                                   style={{
-                                    transform: outputOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
+                                    transform: openLogRunId === run.id ? 'rotate(0deg)' : 'rotate(-90deg)',
                                     transition: 'transform .15s',
                                   }}
                                 />
-                                Final Output
+                                Log{' '}
+                                <span className="log-count">
+                                  {selectedRunId === run.id ? runEvents.length : ''}
+                                </span>
                               </button>
-                            )}
-                            <button className="text-btn" onClick={() => setLogOpen((value) => !value)} type="button">
-                              <ChevronDown
-                                size={14}
-                                style={{
-                                  transform: logOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
-                                  transition: 'transform .15s',
-                                }}
-                              />
-                              Live Log <span className="log-count">{runEvents.length}</span>
-                            </button>
-                          </div>
+                            </div>
+                          )}
+                          {run && renderRunLog(run.id)}
                         </div>
-
-                        {selectedRun.error && (
-                          <div className="run-error">
-                            <AlertTriangle size={14} /> {selectedRun.error}
-                          </div>
-                        )}
-
-                        {selectedRun.output && outputOpen && (
-                          <div className="run-output">
-                            <Markdown text={selectedRun.output} />
-                          </div>
-                        )}
-
-                        {logOpen && (
-                          <div className="log-viewer" ref={logRef}>
-                            {loadingEvents && runEvents.length === 0 && (
-                              <div className="log-placeholder">
-                                <Loader2 size={14} className="spin" /> Loading log…
-                              </div>
-                            )}
-                            {!loadingEvents && runEvents.length === 0 && (
-                              <div className="log-placeholder">No log events yet</div>
-                            )}
-                            {runEvents.map((event) => (
-                              <div key={event.id ?? `${event.run_id}-${event.seq}`} className={`log-line log-${event.type}`}>
-                                <span className="log-seq">{String(event.seq).padStart(2, '0')}</span>
-                                <span className="log-time">{formatClock(event.created_at)}</span>
-                                <span className="log-type">{EVENT_LABEL[event.type] ?? event.type.toUpperCase()}</span>
-                                <span className="log-content">{event.content}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
+                      </article>
+                    );
+                  })}
+                  {issue.comments.length === 0 && (
+                    <div className="muted-note comment-empty">No comments yet. Start the conversation above.</div>
+                  )}
+                </div>
               </section>
+
             </div>
           </div>
 
@@ -1055,39 +1074,31 @@ export function IssuePage({
                   ))}
                 </select>
               </label>
-              <label className="meta-field">
+              <div className="meta-field meta-field-inline">
                 <span>Auto-run</span>
-                <select
-                  className="select"
-                  value={issue.auto_run ? 'on' : 'off'}
-                  onChange={(event) =>
-                    void act('auto-run', () => onUpdate(issue.id, { auto_run: event.target.value === 'on' }))
-                  }
+                <button
+                  className={`switch ${issue.auto_run ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={issue.auto_run}
+                  aria-label="Auto-run"
+                  onClick={() => void act('auto-run', () => onUpdate(issue.id, { auto_run: !issue.auto_run }))}
                   disabled={Boolean(activeRun)}
                   title="Automatically start the assigned Agent on creation, after Request Changes, after Reopen, or when moved to To Do"
+                  type="button"
                 >
-                  <option value="off">Off</option>
-                  <option value="on">On</option>
-                </select>
-              </label>
+                  <span className="switch-thumb" />
+                </button>
+              </div>
             </section>
 
             <div className="props-divider" />
 
-            <div className="props-title">Details</div>
-            <div className="props-list">
-              <div className="props-kv">
-                <span>Runs</span>
-                <span>{issue.runs.length}</span>
-              </div>
-              <div className="props-kv">
-                <span>Created</span>
-                <span>{formatDateTime(issue.created_at)}</span>
-              </div>
-              <div className="props-kv">
-                <span>Updated</span>
-                <span>{timeAgo(issue.updated_at)}</span>
-              </div>
+            <div className="props-footnote">
+              <span>
+                {issue.runs.length} run{issue.runs.length === 1 ? '' : 's'}
+              </span>
+              <span>Created {formatDateTime(issue.created_at)}</span>
+              <span>Updated {timeAgo(issue.updated_at)}</span>
             </div>
           </aside>
         </div>

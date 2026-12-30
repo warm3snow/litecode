@@ -40,7 +40,7 @@ export const PRIORITY_META: Record<IssuePriority, { label: string; en: string }>
 export const RUN_STATUS_META: Record<RunStatus, { label: string; en: string }> = {
   queued: { label: 'Queued', en: 'QUEUED' },
   running: { label: 'Running', en: 'RUNNING' },
-  succeeded: { label: 'Succeeded', en: 'SUCCEEDED' },
+  succeeded: { label: 'Success', en: 'SUCCESS' },
   failed: { label: 'Failed', en: 'FAILED' },
   canceled: { label: 'Canceled', en: 'CANCELED' },
 };

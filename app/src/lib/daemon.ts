@@ -136,6 +136,42 @@ export class DaemonClient {
     return this.request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`);
   }
 
+  runEventsUrl(runId: string, afterSeq = 0): string {
+    const after = afterSeq > 0 ? `&after=${afterSeq}` : '';
+    return `${this.info.url}/api/runs/${encodeURIComponent(runId)}/events?token=${encodeURIComponent(this.info.token)}${after}`;
+  }
+
+  /** Stream run output over standard SSE (EventSource), including replay of existing events. */
+  subscribeRunEvents(
+    runId: string,
+    onEvent: (event: RunEvent) => void,
+    onDone?: () => void,
+  ): () => void {
+    const source = new EventSource(this.runEventsUrl(runId));
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      source.close();
+    };
+    source.addEventListener('run-event', (message) => {
+      try {
+        onEvent(JSON.parse(String((message as MessageEvent).data)) as RunEvent);
+      } catch {
+        /* ignore malformed frames */
+      }
+    });
+    source.addEventListener('done', () => {
+      onDone?.();
+      close();
+    });
+    source.onerror = () => {
+      // EventSource reconnects automatically; only stop on a fatal close.
+      if (source.readyState === 2) close();
+    };
+    return close;
+  }
+
   createProject(input: { name: string; key?: string; description?: string; repo_path?: string; git_enabled?: boolean }): Promise<Project> {
     return this.request<Project>('/api/projects', { method: 'POST', body: input });
   }

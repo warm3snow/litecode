@@ -384,6 +384,40 @@ printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"
     }
   });
 
+  test('streams --include-partial-messages deltas immediately and dedupes the full assistant block', async () => {
+    const script = makeScript(
+      'fake-claude-partial',
+      `printf '%s\\n' '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello "}}}'
+sleep 0.05
+printf '%s\\n' '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"world"}}}'
+printf '%s\\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Hello world"}]}}'
+printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"Final summary"}'`,
+    );
+    process.env.LITECODE_CLAUDE_PATH = script;
+    try {
+      const emitted: RunnerEvent[] = [];
+      const runner = makeRunner(emitted);
+      const project = store.createProject({ name: 'Partial', key: 'PART' });
+      const agent = store.createAgent({ name: 'PartialClaude', provider: 'claude' });
+      const issue = store.createIssue({ project_id: project.id, title: 'Partial stream', status: 'todo', assignee_agent_id: agent.id });
+      const run = await runner.start(issue.id);
+      await runner.waitForIdle();
+      const detail = store.getIssue(issue.id)!;
+      expect(detail.runs[0].status).toBe('succeeded');
+      expect(detail.runs[0].output).toBe('Final summary');
+      const textEvents = store.listRunEvents(run.id).filter((event) => event.type === 'text');
+      expect(textEvents).toHaveLength(1);
+      expect(textEvents[0].content).toBe('Hello world');
+      const streamed = emitted
+        .filter((event): event is Extract<RunnerEvent, { type: 'run.event' }> => event.type === 'run.event')
+        .filter((event) => event.event.type === 'text')
+        .map((event) => event.event.content);
+      expect(streamed).toEqual(['Hello ', 'Hello world']);
+    } finally {
+      delete process.env.LITECODE_CLAUDE_PATH;
+    }
+  });
+
   test('runs a codex provider through codex exec --json with expected arguments', async () => {
     const argsFile = join(tmp, 'codex-args.txt');
     const script = makeScript(

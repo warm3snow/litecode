@@ -16,6 +16,32 @@ describe('Claude Code / CodeBuddy stream-json parser', () => {
     expect(events[0].content).toContain('sess_1');
   });
 
+  test('maps raw SSE incremental deltas from --include-partial-messages', () => {
+    const text = parseClaudeLine(
+      JSON.stringify({
+        type: 'stream_event',
+        event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hel' } },
+      }),
+    );
+    expect(text).toEqual([{ type: 'text', content: 'Hel', delta: true }]);
+
+    const thinking = parseClaudeLine(
+      JSON.stringify({
+        type: 'stream_event',
+        event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'hmm' } },
+      }),
+    );
+    expect(thinking).toEqual([{ type: 'thinking', content: 'hmm', delta: true }]);
+
+    const ignored = parseClaudeLine(
+      JSON.stringify({
+        type: 'stream_event',
+        event: { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{}' } },
+      }),
+    );
+    expect(ignored).toEqual([]);
+  });
+
   test('maps assistant text and tool_use blocks', () => {
     const events = parseClaudeLine(
       JSON.stringify({

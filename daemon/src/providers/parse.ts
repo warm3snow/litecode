@@ -70,6 +70,20 @@ export function parseClaudeLine(line: string): AgentEvent[] {
     return [];
   }
 
+  // Incremental model output from `--include-partial-messages`.
+  if (type === 'stream_event') {
+    const inner = (msg.event && typeof msg.event === 'object' ? msg.event : {}) as Record<string, unknown>;
+    if (inner.type !== 'content_block_delta') return [];
+    const delta = (inner.delta && typeof inner.delta === 'object' ? inner.delta : {}) as Record<string, unknown>;
+    if (delta.type === 'text_delta' && typeof delta.text === 'string' && delta.text) {
+      return [{ type: 'text', content: delta.text, delta: true }];
+    }
+    if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string' && delta.thinking) {
+      return [{ type: 'thinking', content: delta.thinking, delta: true }];
+    }
+    return [];
+  }
+
   if (type === 'assistant') {
     const message = msg.message as { content?: unknown } | undefined;
     const blocks = Array.isArray(message?.content) ? (message.content as Array<Record<string, unknown>>) : [];

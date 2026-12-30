@@ -72,6 +72,25 @@ async function waitUntil(check: () => boolean, timeoutMs = 4000): Promise<void> 
   }
 }
 
+function parseSseFrames(text: string): Array<{ id?: string; event?: string; data: string }> {
+  return text
+    .split('\n\n')
+    .map((block) => {
+      const frame: { id?: string; event?: string; data: string } = { data: '' };
+      for (const line of block.split('\n')) {
+        if (!line || line.startsWith(':')) continue;
+        const index = line.indexOf(':');
+        const field = index >= 0 ? line.slice(0, index) : line;
+        const value = index >= 0 ? line.slice(index + 1).replace(/^ /, '') : '';
+        if (field === 'id') frame.id = value;
+        else if (field === 'event') frame.event = value;
+        else if (field === 'data') frame.data += value;
+      }
+      return frame;
+    })
+    .filter((frame) => frame.data.length > 0);
+}
+
 async function createProjectAgentIssue(overrides: Record<string, unknown> = {}) {
   const project = (await post('/api/projects', { name: 'Alpha', key: 'ALP' })).data;
   const agent = (await post('/api/agents', { name: 'Builder', provider: 'custom', command: script })).data;
@@ -170,7 +189,7 @@ describe('server CRUD and bootstrap', () => {
 });
 
 describe('server runs and websocket events', () => {
-  test('auto-starts assigned todo issues, broadcasts events over websocket and lands in review', async () => {
+  test('auto-starts assigned todo issues, broadcasts lifecycle events over websocket and streams run events over SSE', async () => {
     const ws = new WebSocket(server.wsUrl);
     const received: any[] = [];
     await new Promise<void>((resolve, reject) => {
@@ -190,7 +209,6 @@ describe('server runs and websocket events', () => {
     expect(received.find((m) => m.type === 'hello').version).toBe('0.1.0-test');
 
     await waitUntil(() => store.getRunDetail(store.getIssue(issue.id)!.runs[0]?.id ?? '')?.run.status === 'succeeded');
-    await waitUntil(() => received.some((m) => m.type === 'run.event'));
     await waitUntil(() => received.some((m) => m.type === 'issue.updated' && m.issueId === issue.id));
 
     const detail = (await api(`/api/issues/${issue.id}`)).data;
@@ -205,11 +223,117 @@ describe('server runs and websocket events', () => {
     expect(runDetail.events.length).toBeGreaterThanOrEqual(3);
     expect(runDetail.agent.id).toBe(agent.id);
     expect(received.some((m) => m.type === 'run.updated' && m.run.status === 'succeeded')).toBe(true);
-    expect(received.some((m) => m.type === 'run.event' && m.event.type === 'log')).toBe(true);
+    expect(received.some((m) => m.type === 'run.event')).toBe(false);
     expect(received.some((m) => m.type === 'agent.updated')).toBe(true);
+
+    // Finished run events replay over standard SSE frames and close with a done event.
+    const sseRes = await fetch(`${server.url}/api/runs/${detail.runs[0].id}/events?token=${TOKEN}`, {
+      headers: { Accept: 'text/event-stream' },
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+    const frames = parseSseFrames(await sseRes.text());
+    const runFrames = frames.filter((frame) => frame.event === 'run-event');
+    expect(runFrames.length).toBeGreaterThanOrEqual(3);
+    expect(runFrames.every((frame) => Boolean(frame.id))).toBe(true);
+    expect(runFrames.some((frame) => JSON.parse(frame.data).type === 'log')).toBe(true);
+    expect(frames.some((frame) => frame.event === 'done')).toBe(true);
 
     ws.close();
     await Bun.sleep(20);
+  });
+
+  test('streams run events over SSE immediately without waiting for the run to finish', async () => {
+    const slow = join(tmp, 'slow-agent.sh');
+    writeFileSync(slow, '#!/bin/sh\ncat > /dev/null\necho "first chunk"\nsleep 0.6\necho "second chunk"\n', {
+      mode: 0o755,
+    });
+    chmodSync(slow, 0o755);
+    const project = (await post('/api/projects', { name: 'Stream', key: 'STRM' })).data;
+    const agent = (await post('/api/agents', { name: 'Slow', provider: 'custom', command: slow })).data;
+    const issue = (
+      await post('/api/issues', {
+        project_id: project.id,
+        title: 'Streaming test',
+        status: 'todo',
+        assignee_agent_id: agent.id,
+      })
+    ).data;
+    const started = await post(`/api/issues/${issue.id}/run`, {});
+    expect(started.status).toBe(201);
+    const runId = started.data.id;
+
+    const res = await fetch(`${server.url}/api/runs/${runId}/events?token=${TOKEN}`, {
+      headers: { Accept: 'text/event-stream' },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    let firstWhileRunning = false;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+      if (!firstWhileRunning && text.includes('first chunk')) {
+        firstWhileRunning = store.getRun(runId)?.status === 'running';
+      }
+    }
+    // The first log event must reach the client before the 600ms later second line finishes the run.
+    expect(firstWhileRunning).toBe(true);
+    expect(text).toContain('second chunk');
+    expect(text).toContain('event: done');
+
+    const sseFrames = parseSseFrames(text);
+    const runFrames = sseFrames.filter((frame) => frame.event === 'run-event');
+    expect(runFrames.length).toBeGreaterThanOrEqual(4);
+    const seqs = runFrames.map((frame) => Number(frame.id));
+    expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+    expect(runFrames.every((frame) => typeof JSON.parse(frame.data).content === 'string')).toBe(true);
+  });
+
+  test('forwards same-seq incremental stream updates over SSE without buffering', async () => {
+    const partial = join(tmp, 'partial-claude.sh');
+    writeFileSync(
+      partial,
+      `#!/bin/sh
+printf '%s\\n' '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hel"}}}'
+sleep 0.12
+printf '%s\\n' '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"lo"}}}'
+sleep 0.12
+printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"Hello"}'`,
+      { mode: 0o755 },
+    );
+    chmodSync(partial, 0o755);
+    process.env.LITECODE_CLAUDE_PATH = partial;
+    try {
+      const project = (await post('/api/projects', { name: 'Partial', key: 'PRTL' })).data;
+      const agent = (await post('/api/agents', { name: 'PartialClaude', provider: 'claude' })).data;
+      const issue = (
+        await post('/api/issues', {
+          project_id: project.id,
+          title: 'Partial updates',
+          status: 'todo',
+          assignee_agent_id: agent.id,
+        })
+      ).data;
+      const started = await post(`/api/issues/${issue.id}/run`, {});
+      expect(started.status).toBe(201);
+      const res = await fetch(`${server.url}/api/runs/${started.data.id}/events?token=${TOKEN}`, {
+        headers: { Accept: 'text/event-stream' },
+      });
+      const text = await res.text();
+      const textFrames = parseSseFrames(text)
+        .filter((frame) => frame.event === 'run-event')
+        .map((frame) => ({ id: frame.id, event: JSON.parse(frame.data) }))
+        .filter((item) => item.event.type === 'text');
+      expect(textFrames.length).toBe(2);
+      expect(new Set(textFrames.map((item) => item.id)).size).toBe(1);
+      expect(textFrames.map((item) => item.event.content)).toEqual(['Hel', 'Hello']);
+    } finally {
+      delete process.env.LITECODE_CLAUDE_PATH;
+    }
   });
 
   test('assigning an agent or changing status does not implicitly start a run', async () => {

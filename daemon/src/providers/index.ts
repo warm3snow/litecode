@@ -616,7 +616,7 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
     case 'claude': {
       const bin = resolveBin('claude', ['claude']);
       if (!bin) throw new Error('claude command not found; install and sign in to Claude Code first');
-      const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose'];
+      const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages'];
       if (agent.auto_approve) args.push('--dangerously-skip-permissions');
       else args.push('--permission-mode', 'auto', '--permission-prompts', 'none');
       if (model) args.push('--model', model);
@@ -626,7 +626,7 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
     case 'codebuddy': {
       const bin = resolveBin('codebuddy', ['codebuddy', 'cbc']);
       if (!bin) throw new Error('codebuddy command not found; install and sign in to CodeBuddy first');
-      const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose'];
+      const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages'];
       if (agent.auto_approve) args.push('-y');
       else args.push('--permission-mode', 'auto');
       if (model) args.push('--model', model);
