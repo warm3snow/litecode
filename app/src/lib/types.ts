@@ -133,42 +133,6 @@ export interface ProjectChanges {
   generated_at: number;
 }
 
-export interface WorkspaceEntry {
-  name: string;
-  path: string;
-  type: 'dir' | 'file';
-  size?: number;
-}
-
-export interface WorkspaceListing {
-  available: boolean;
-  root?: string;
-  path: string;
-  entries: WorkspaceEntry[];
-  message?: string;
-}
-
-export interface WorkspaceSearchResult {
-  available: boolean;
-  root?: string;
-  query: string;
-  results: WorkspaceEntry[];
-  truncated: boolean;
-  message?: string;
-}
-
-export interface WorkspaceFilePreview {
-  available: boolean;
-  path: string;
-  root?: string;
-  kind: 'text' | 'markdown' | 'image' | 'video' | 'audio' | 'pdf' | 'binary';
-  mime?: string;
-  size?: number;
-  content?: string;
-  truncated?: boolean;
-  message?: string;
-}
-
 export interface Run {
   id: string;
   issue_id: string;

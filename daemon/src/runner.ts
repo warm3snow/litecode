@@ -3,14 +3,14 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { augmentedEnv } from './bin-path';
 import { ensureGitRepo, snapshotGitBaseline } from './git';
-import { buildInvocation, buildIssuePrompt, parserFor, type Invocation } from './providers';
+import { buildFollowUpPrompt, buildInvocation, buildIssuePrompt, parserFor, type Invocation } from './providers';
 import { runAcpTurn } from './providers/acp';
 import { buildControlResponseLine, describeTool, parseControlRequestLine } from './providers/parse';
 import type { AgentEvent } from './providers/types';
 import { NotFoundError, Store, ValidationError } from './store';
 import { materializeSkills } from './skills';
 import { assertRunStartable } from './state-machine';
-import type { Agent, IssueDetail, Run, RunEvent, RunStatus, SkillDetail } from './types';
+import type { Agent, Comment, IssueDetail, Run, RunEvent, RunStatus, SkillDetail } from './types';
 
 export type RunnerEvent =
   | { type: 'run.updated'; runId: string; issueId: string; run: Run }
@@ -117,6 +117,33 @@ export class Runner {
     assertRunStartable(issue.status);
     const agent = agentId ? this.store.getAgent(agentId) : issue.assignee;
     if (!agent) throw new ValidationError('Assign an Agent to the task first');
+    // A manual start builds a full issue prompt, so every comment is already included.
+    this.store.clearQueuedComments(issueId);
+    return this.launch(issue, agent, null);
+  }
+
+  private async startFollowUp(issueId: string): Promise<Run | null> {
+    const issue = this.store.getIssue(issueId);
+    if (!issue) return null;
+    if (this.store.getActiveRun(issueId)) return null;
+    const agent = issue.assignee;
+    if (!agent) return null;
+    const comment = this.store.nextQueuedComment(issueId);
+    if (!comment) return null;
+    this.store.dequeueComment(comment.id);
+    if (issue.status !== 'in_progress' && issue.status !== 'todo') {
+      try {
+        this.store.updateIssue(issueId, { status: 'todo' }, 'manual');
+      } catch {
+        return null;
+      }
+    }
+    const refreshed = this.store.getIssue(issueId);
+    if (!refreshed) return null;
+    return this.launch(refreshed, agent, comment);
+  }
+
+  private async launch(issue: IssueDetail, agent: Agent, followUpComment: Comment | null): Promise<Run> {
     const cwd = this.resolveCwd(issue.project.id, issue.project.repo_path);
     if (issue.project.git_enabled) await ensureGitRepo(cwd);
     try {
@@ -139,15 +166,30 @@ export class Runner {
         path: skill.path,
       }));
     }
-    const prompt = buildIssuePrompt({
-      issue,
-      project: issue.project,
-      comments: issue.comments,
-      agent,
-      cwd,
-      skills: skillEntries,
-      attachmentPath: (id) => this.store.attachmentPath(id),
-    });
+    const resumeSessionId = this.store.getLatestSessionId(issue.id, agent.id);
+    const attachmentPath = (id: string) => this.store.attachmentPath(id);
+    const prompt = followUpComment && resumeSessionId
+      ? buildFollowUpPrompt({
+          issue,
+          project: issue.project,
+          comment: followUpComment,
+          agent,
+          cwd,
+          attachmentPath,
+        })
+      : buildIssuePrompt({
+          issue,
+          project: issue.project,
+          comments: issue.comments,
+          agent,
+          cwd,
+          skills: skillEntries,
+          attachmentPath,
+        });
+    if (followUpComment && !resumeSessionId) {
+      // Without a resumable session the full prompt covers all pending comments in one run.
+      this.store.clearQueuedComments(issue.id);
+    }
 
     const run = this.store.createRun({ issue_id: issue.id, agent_id: agent.id, prompt });
     this.store.clearIssueCanceled(issue.id);
@@ -162,7 +204,7 @@ export class Runner {
       promise: Promise.resolve(),
     };
     this.active.set(run.id, entry);
-    entry.promise = this.execute(run.id, agent, issue, cwd, prompt, entry, skillDir);
+    entry.promise = this.execute(run.id, agent, issue, cwd, prompt, entry, skillDir, resumeSessionId);
     return run;
   }
 
@@ -230,6 +272,7 @@ export class Runner {
     prompt: string,
     entry: ActiveRun,
     skillDir: string | null = null,
+    resumeSessionId: string | null = null,
   ): Promise<void> {
     const issueId = issue.id;
     let resultEvent: AgentEvent | null = null;
@@ -288,6 +331,7 @@ export class Runner {
         cwd,
         prompt,
         customRuntimes: this.store.listCustomRuntimes(),
+        resumeSessionId: resumeSessionId ?? undefined,
       });
 
       if (entry.canceled) {
@@ -306,6 +350,7 @@ export class Runner {
         for (const key of invocation.unsetEnv ?? []) delete env[key];
 
         const processEvent = (event: AgentEvent): void => {
+          if (event.session_id) this.store.setRunSession(runId, event.session_id);
           switch (event.type) {
             case 'result':
               resultEvent = event;
@@ -393,6 +438,8 @@ export class Runner {
             prompt,
             model: invocation.acp.model,
             autoApprove: agent.auto_approve,
+            resumeSessionId: invocation.acp.resumeSessionId ?? resumeSessionId ?? undefined,
+            onSession: (sessionId) => this.store.setRunSession(runId, sessionId),
             onSpawn: (proc) => {
               entry.proc = proc;
             },
@@ -564,6 +611,7 @@ export class Runner {
         finished_at: Date.now(),
       });
 
+      let continueWithQueue = false;
       if (status === 'succeeded') {
         this.store.addComment(issueId, {
           author_type: 'agent',
@@ -572,11 +620,17 @@ export class Runner {
           body: capOutput(output),
           run_id: runId,
         });
-        const current = this.store.getIssue(issueId);
-        if (current && current.status === 'in_progress') {
-          this.store.updateIssue(issueId, { status: 'in_review' }, 'run');
+        if (this.store.nextQueuedComment(issueId)) {
+          // Keep the task in progress while the queued follow-up run is launched.
+          continueWithQueue = true;
+        } else {
+          const current = this.store.getIssue(issueId);
+          if (current && current.status === 'in_progress') {
+            this.store.updateIssue(issueId, { status: 'in_review' }, 'run');
+          }
         }
       } else {
+        this.store.clearQueuedComments(issueId);
         this.store.addComment(issueId, {
           author_type: 'system',
           author_name: 'Litecode',
@@ -592,6 +646,28 @@ export class Runner {
       this.emitRun(finished);
       this.emitIssue(issueId);
       this.emit({ type: 'agent.updated' });
+
+      if (status === 'succeeded' && continueWithQueue) {
+        try {
+          const nextRun = await this.startFollowUp(issueId);
+          if (!nextRun) {
+            this.store.clearQueuedComments(issueId);
+            const current = this.store.getIssue(issueId);
+            if (current && current.status === 'in_progress') {
+              this.store.updateIssue(issueId, { status: 'in_review' }, 'run');
+            }
+            this.emitIssue(issueId);
+          }
+        } catch (err) {
+          console.error('[runner] failed to start queued follow-up', err);
+          this.store.clearQueuedComments(issueId);
+          const current = this.store.getIssue(issueId);
+          if (current && current.status === 'in_progress') {
+            this.store.updateIssue(issueId, { status: 'in_review' }, 'run');
+          }
+          this.emitIssue(issueId);
+        }
+      }
     } catch (err) {
       console.error('[runner] finalize failed', err);
     } finally {

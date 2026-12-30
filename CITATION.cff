@@ -2,14 +2,14 @@ cff-version: 1.2.0
 message: "If you use Litecode in research, docs, or other work, please cite it as below."
 title: "Litecode"
 type: software
-abstract: "Litecode is a free, open-source local-first desktop AI task workbench. It hands plain-language tasks to an AI assistant already installed and signed in on the computer — Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes — and lets you review the finished documents, images, videos, websites, or code with task-scoped Git diffs and a read-only workspace Explorer. It is built with Tauri 2, Rust, React, and a local Bun/TypeScript daemon."
+abstract: "Litecode is a free, open-source local-first desktop AI task workbench. It hands plain-language tasks to an AI assistant already installed and signed in on the computer — Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes — and lets you review the finished documents, images, videos, websites, or code with task-scoped Git diffs and comment feedback that continues the existing Agent session. It is built with Tauri 2, Rust, React, and a local Bun/TypeScript daemon."
 authors:
   - name: "warm3snow"
 repository-code: "https://github.com/warm3snow/litecode"
 url: "https://warm3snow.github.io/litecode/"
 license: MIT
-version: 0.1.4
-date-released: 2026-12-29
+version: 0.1.5
+date-released: 2026-12-30
 keywords:
   - local-first
   - ai-agent
@@ -22,8 +22,6 @@ keywords:
   - codebuddy
   - opencode
   - gemini-cli
-  - workspace-explorer
-  - file-preview
   - skills
   - sqlite
   - bun

@@ -5,6 +5,34 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5] - 2026-12-30
+
+### Added
+
+- **Review feedback in comments** — task review now centers on the `Review` button beside `Accept`. Sending a comment while a task is in To Review moves it back to To Do, and with Auto-run enabled starts the assigned Agent automatically. Comments sent while the Agent is still working are queued and each runs in order after the current run finishes.
+- **Session reuse across runs** — Claude Code, CodeBuddy, and ACP runtimes resume the previous Agent session for follow-up runs, carrying feedback comments and screenshot paths forward without re-explaining the original task; other runtimes fall back to a full prompt that includes every comment.
+- **Comment editing and deletion** — edit or delete the latest manual comment directly in the task thread.
+- **Run history list** — the task Properties panel lists every run with its time range, status, and duration; click a run to inspect it.
+- **Live streaming output** — run output streams incrementally over SSE while the Agent works, and past runs can be reopened from the thread or properties.
+- **Project list controls** — Projects can be shown as compact cards (default) or as a list; both the All Tasks board and each project board have a `← Projects` button to return to the project list.
+
+### Changed
+
+- **Simpler task thread** — the active run's live output stays inline, the review header shows `Review` and `Accept`, and the task's run list replaces the old footer summary.
+- **Smaller app package** — the daemon sidecar is now gzip-compressed inside the app bundle and extracted to the cache directory on launch, cutting the installed app footprint by about half.
+- **Cleanup** — removed the unused workspace Explorer UI, its daemon file-browsing endpoints, and dead styles and imports.
+
+### Removed
+
+- **Workspace Explorer** — the read-only Explorer tab and `/api/issues/:id/files` endpoints are gone; review files through the task-scoped Changes panel instead.
+
+### Release artifacts
+
+- macOS arm64: `litecode-0.1.5-macos-arm64.dmg`
+- macOS x64: `litecode-0.1.5-macos-x64.dmg`
+- Linux x64: `litecode-0.1.5-linux-x64.deb`, `litecode-0.1.5-linux-x64.AppImage`
+- Windows x64: `litecode-0.1.5-windows-x64-setup.exe`
+
 ## [0.1.4] - 2026-12-29
 
 ### Added

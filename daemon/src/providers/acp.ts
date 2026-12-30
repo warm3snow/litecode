@@ -269,6 +269,8 @@ export interface AcpTurnOptions {
   prompt: string;
   model?: string;
   autoApprove: boolean;
+  resumeSessionId?: string;
+  onSession?: (sessionId: string) => void;
   onSpawn: (proc: Bun.Subprocess) => void;
   onEvent: (event: AgentEvent) => void;
   onStderr: (line: string) => void;
@@ -370,12 +372,29 @@ export async function runAcpTurn(options: AcpTurnOptions): Promise<void> {
       30000,
     );
 
-    const created = (await client.request('session/new', { cwd: options.cwd, mcpServers: [] }, 60000)) as {
-      sessionId?: unknown;
-    };
-    const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : '';
-    if (!sessionId) throw new Error('ACP runtime did not return a sessionId from session/new');
-    onEvent({ type: 'status', content: `Session started · ${sessionId}` });
+    let sessionId = '';
+    if (options.resumeSessionId) {
+      try {
+        await client.request(
+          'session/load',
+          { sessionId: options.resumeSessionId, cwd: options.cwd, mcpServers: [] },
+          60000,
+        );
+        sessionId = options.resumeSessionId;
+        onEvent({ type: 'status', content: `Session resumed · ${sessionId}` });
+      } catch {
+        /* runtime does not support session/load; start a fresh session below */
+      }
+    }
+    if (!sessionId) {
+      const created = (await client.request('session/new', { cwd: options.cwd, mcpServers: [] }, 60000)) as {
+        sessionId?: unknown;
+      };
+      sessionId = typeof created?.sessionId === 'string' ? created.sessionId : '';
+      if (!sessionId) throw new Error('ACP runtime did not return a sessionId from session/new');
+      onEvent({ type: 'status', content: `Session started · ${sessionId}` });
+    }
+    options.onSession?.(sessionId);
 
     if (options.model) {
       try {

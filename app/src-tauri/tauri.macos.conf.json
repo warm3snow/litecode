@@ -7,7 +7,7 @@
       "signingIdentity": "-"
     },
     "resources": {
-      "resources/bin/litecode-daemon": "bin/litecode-daemon"
+      "resources/bin/litecode-daemon.gz": "bin/litecode-daemon.gz"
     }
   }
 }

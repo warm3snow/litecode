@@ -1,6 +1,5 @@
 import type { ServerWebSocket } from 'bun';
 import type { EventBus } from './bus';
-import { listWorkspaceDirectory, readWorkspaceFile, resolveWorkspaceFile, searchWorkspaceFiles } from './files';
 import { collectFileDiff, collectProjectChanges, collectTaskChanges, collectTaskFileDiff } from './git';
 import { detectAllProviders, getProviderMeta, installProvider, refreshProviderLogin } from './providers';
 import { discoverLocalSkills, readLocalSkillBundle } from './skills';
@@ -639,66 +638,6 @@ export function startServer(options: ServerOptions): ServerHandle {
       }
       return json({ error: 'method not allowed' }, 405);
     }
-    match = path.match(/^\/api\/issues\/([^/]+)\/files\/raw$/);
-    if (match) {
-      const id = decodeURIComponent(match[1]);
-      if (method === 'GET') {
-        const issue = store.getIssue(id);
-        if (!issue) throw new NotFoundError('Task not found');
-        const filePath = url.searchParams.get('path') ?? '';
-        if (!filePath.trim()) throw new ValidationError('Missing file path');
-        const workspaceDir = await runner.prepareWorkspace(issue.project.id, issue.project.repo_path, issue.project.git_enabled);
-        const resolved = await resolveWorkspaceFile(workspaceDir, filePath);
-        if (!resolved.ok) return json({ error: resolved.message }, resolved.status);
-        return new Response(Bun.file(resolved.abs), {
-          headers: {
-            ...corsHeaders(),
-            'Content-Type': resolved.mime,
-            'Cache-Control': 'no-store',
-            'X-Content-Type-Options': 'nosniff',
-          },
-        });
-      }
-      return json({ error: 'method not allowed' }, 405);
-    }
-    match = path.match(/^\/api\/issues\/([^/]+)\/files\/search$/);
-    if (match) {
-      const id = decodeURIComponent(match[1]);
-      if (method === 'GET') {
-        const issue = store.getIssue(id);
-        if (!issue) throw new NotFoundError('Task not found');
-        const query = url.searchParams.get('q') ?? '';
-        const workspaceDir = await runner.prepareWorkspace(issue.project.id, issue.project.repo_path, issue.project.git_enabled);
-        return json(await searchWorkspaceFiles(workspaceDir, query));
-      }
-      return json({ error: 'method not allowed' }, 405);
-    }
-    match = path.match(/^\/api\/issues\/([^/]+)\/files\/content$/);
-    if (match) {
-      const id = decodeURIComponent(match[1]);
-      if (method === 'GET') {
-        const issue = store.getIssue(id);
-        if (!issue) throw new NotFoundError('Task not found');
-        const filePath = url.searchParams.get('path') ?? '';
-        if (!filePath.trim()) throw new ValidationError('Missing file path');
-        const workspaceDir = await runner.prepareWorkspace(issue.project.id, issue.project.repo_path, issue.project.git_enabled);
-        return json(await readWorkspaceFile(workspaceDir, filePath));
-      }
-      return json({ error: 'method not allowed' }, 405);
-    }
-    match = path.match(/^\/api\/issues\/([^/]+)\/files$/);
-    if (match) {
-      const id = decodeURIComponent(match[1]);
-      if (method === 'GET') {
-        const issue = store.getIssue(id);
-        if (!issue) throw new NotFoundError('Task not found');
-        const dirPath = url.searchParams.get('path') ?? '';
-        const workspaceDir = await runner.prepareWorkspace(issue.project.id, issue.project.repo_path, issue.project.git_enabled);
-        return json(await listWorkspaceDirectory(workspaceDir, dirPath));
-      }
-      return json({ error: 'method not allowed' }, 405);
-    }
-
     if (path === '/api/issues') {
       if (method === 'GET') {
         return json(
@@ -792,14 +731,50 @@ export function startServer(options: ServerOptions): ServerHandle {
       const id = decodeURIComponent(match[1]);
       if (method === 'POST') {
         const body = await readBody(req);
+        const before = store.getIssue(id);
+        if (!before) throw new NotFoundError('Task not found');
         const comment = store.addComment(id, {
           author_type: 'user',
           author_name: 'You',
           body: String(body.body ?? ''),
           attachment_ids: optionalArgs(body, 'attachment_ids'),
         });
+        let shouldAutoStart = false;
+        if (before.status === 'in_review') {
+          // Sending feedback from review moves the task back to To Do.
+          store.updateIssue(id, { status: 'todo' }, 'manual');
+          shouldAutoStart = Boolean(before.auto_run && before.assignee_agent_id);
+        }
+        if (before.active_run || before.status === 'in_progress') {
+          // Feedback sent while the Agent is working is queued for the next run.
+          store.queueComment(id, comment.id);
+        } else if (shouldAutoStart) {
+          const current = store.getIssue(id);
+          if (current?.active_run) {
+            store.queueComment(id, comment.id);
+          } else {
+            await maybeAutoStart(id);
+          }
+        }
         broadcast({ type: 'issue.updated', issueId: id });
         return json(comment, 201);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/issues\/([^/]+)\/comments\/([^/]+)$/);
+    if (match) {
+      const issueId = decodeURIComponent(match[1]);
+      const commentId = decodeURIComponent(match[2]);
+      if (method === 'PATCH') {
+        const body = await readBody(req);
+        const comment = store.updateComment(issueId, commentId, String(body.body ?? ''));
+        broadcast({ type: 'issue.updated', issueId });
+        return json(comment);
+      }
+      if (method === 'DELETE') {
+        store.deleteComment(issueId, commentId);
+        broadcast({ type: 'issue.updated', issueId });
+        return json({ ok: true });
       }
       return json({ error: 'method not allowed' }, 405);
     }
@@ -928,7 +903,6 @@ export function startServer(options: ServerOptions): ServerHandle {
       const isQueryTokenRead =
         req.method === 'GET' &&
         (/^\/api\/attachments\/[^/]+$/.test(url.pathname) ||
-          /^\/api\/issues\/[^/]+\/files\/raw$/.test(url.pathname) ||
           /^\/api\/runs\/[^/]+\/events$/.test(url.pathname));
       const queryToken = url.searchParams.get('token') ?? '';
       if (!hasValidToken(req, token) && !(isQueryTokenRead && queryToken && safeEqual(queryToken, token))) {

@@ -6,7 +6,7 @@
 
 **Hand a task to AI. Review the result. Keep the files.**
 
-Litecode is a free desktop app that gives an AI assistant a proper place to work. Write down what needs doing in plain language, and the AI tool already installed on the computer works on it in a local folder. When it finishes, the result waits for you: accept it, or explain what to change and send it back. It handles documents, images, videos, websites, and code — not just programming.
+Litecode is a free desktop app that gives an AI assistant a proper place to work. Write down what needs doing in plain language, and the AI tool already installed on the computer works on it in a local folder. When it finishes, the result waits for you: accept it, or leave a comment with what to change. It handles documents, images, videos, websites, and code — not just programming.
 
 [Website](https://warm3snow.github.io/litecode/) · [Download](https://github.com/warm3snow/litecode/releases/latest) · [Releases](https://github.com/warm3snow/litecode/releases) · [Changelog](CHANGELOG.md) · [LLM summary](llms.txt) · [X / Twitter](https://x.com/warm2snow)
 
@@ -19,13 +19,13 @@ Litecode is a free desktop app that gives an AI assistant a proper place to work
 ## Why Litecode
 
 - **A board instead of a chat window.** Every request is a card that moves through To Do → In Progress → To Review → Done. At a glance you can see what is waiting, what is running, and what needs a look.
-- **Nothing is "done" without you.** AI output is posted as a comment and waits in To Review. Accept it to finish, or send it back with feedback. Runs start only when you press Start, or automatically when Auto-run is on.
-- **Feedback the AI can actually see.** Paste a screenshot into a comment and say what to change. The next run carries the latest comments and screenshot files with it.
-- **Hands-off when you want it.** Turn on Auto-run for a task and the assigned Agent starts on creation — then starts again automatically after Request Changes, Reopen, or moving the task to To Do. You only step in to review.
+- **Nothing is "done" without you.** AI output is posted as a comment and waits in To Review. Accept it to finish, or comment with what to change and it returns to To Do for another pass. Runs start only when you press Start, or automatically when Auto-run is on.
+- **Feedback the AI can actually see.** Paste a screenshot into a comment and say what to change. Sending a comment from review returns the task to To Do, and the next run resumes the same Agent session with the comment and screenshot files. Comments sent while the Agent is working queue up and run in order.
+- **Hands-off when you want it.** Turn on Auto-run for a task and the assigned Agent starts on creation — then starts again automatically after feedback comments in review, Reopen, or moving the task to To Do. You only step in to review.
 - **Any kind of deliverable.** Point a project at any local Workspace folder — documents, images, videos, websites, or code — or use the built-in workspace. Git is optional: turn on Enable Git when you want diffs, and existing Git repositories keep working as-is. Finished files land right where expected.
 - **Uses the AI already on your computer.** Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes are detected automatically, and custom commands work too. Missing ones can be installed or updated from inside the app, and each Agent can pick its own model. No API keys to paste, no model lock-in.
 - **Ways of working you save once.** Skills are short instruction sets — a tone of voice, a design checklist, a review process — that can be attached to any Agent so every run follows them.
-- **Watch it work, inspect the result.** Follow steps and output live and reopen any past run. Every task page has two review views: a task-scoped **Changes** diff for Git workspaces, and a read-only **Explorer** for every workspace. Explorer searches files, marks changed files, previews text, Markdown tables, images, video, audio, and PDF, and offers right-click actions for Finder, Terminal, and paths. The panel can be maximized when you need more room.
+- **Watch it work, inspect the result.** Follow steps and output live as they stream, and reopen any past run from the thread or the run list. In To Review, press **Review** next to **Accept** to inspect the task-scoped **Changes** diff for Git workspaces, with a directory tree and per-file diffs; the panel can be maximized when you need more room. Projects can be shown as compact cards or as a list.
 - **Local and lightweight.** No account, no cloud, no subscription. Projects, tasks, Agents, Skills, and run history live in `~/.litecode/litecode.db`.
 
 ## How it works
@@ -33,7 +33,7 @@ Litecode is a free desktop app that gives an AI assistant a proper place to work
 1. **Start a project.** Pick a folder on the computer, or use the built-in workspace.
 2. **Set up an Agent.** Choose which AI app does the work and attach any Skills it should follow.
 3. **Describe the task.** Say what needs doing and what a good result looks like, then assign an Agent and press Start.
-4. **Review and refine.** Check the reply, review changes, or browse any deliverable in the workspace Explorer. Accept it to finish, or comment with screenshots and send it back for another pass.
+4. **Review and refine.** Check the reply, open **Review** to inspect changed files, then accept to finish — or leave a comment with screenshots and the task returns to To Do for another pass, reusing the same Agent session.
 
 ## Works with
 
@@ -51,7 +51,7 @@ Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes 
 | Stack | Tauri 2 + local Bun/TypeScript daemon | Next.js web + Go backend + Electron desktop + Expo mobile |
 | Work types | Documents, images, videos, websites, and code — any local folder | Focused on coding agents, issues, and diffs |
 | AI tools | Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, 19 ACP runtimes, custom commands | 31 coding agent CLIs such as Claude Code, Codex, Cursor, Copilot, OpenCode, CodeBuddy |
-| Review flow | Explicit Start (or optional Auto-run), To Review gate, screenshot feedback, task-scoped Git diff and workspace Explorer with previews | Agents pick up assigned issues, post results in comments, and review diffs together |
+| Review flow | Explicit Start (or optional Auto-run), To Review gate, screenshot feedback with queued session-reusing runs, task-scoped Git diff | Agents pick up assigned issues, post results in comments, and review diffs together |
 | Team & automation | None by design — single-user and local | Workspaces, roles, squads, shared agent pools, scheduled and webhook runs, Slack / Feishu / DingTalk / Telegram integrations, mobile apps |
 | License | MIT | Multica License (Apache 2.0 plus additional conditions) |
 
@@ -63,10 +63,10 @@ Pick the package for the system from [Releases](https://github.com/warm3snow/lit
 
 | Platform | File |
 |---|---|
-| macOS (Apple Silicon) | `litecode-0.1.4-macos-arm64.dmg` |
-| macOS (Intel) | `litecode-0.1.4-macos-x64.dmg` |
-| Windows (x64) | `litecode-0.1.4-windows-x64-setup.exe` |
-| Linux (x64) | `litecode-0.1.4-linux-x64.deb` or `litecode-0.1.4-linux-x64.AppImage` |
+| macOS (Apple Silicon) | `litecode-0.1.5-macos-arm64.dmg` |
+| macOS (Intel) | `litecode-0.1.5-macos-x64.dmg` |
+| Windows (x64) | `litecode-0.1.5-windows-x64-setup.exe` |
+| Linux (x64) | `litecode-0.1.5-linux-x64.deb` or `litecode-0.1.5-linux-x64.AppImage` |
 
 1. Install the package. On macOS, if Gatekeeper complains on first launch, right-click the app and choose Open.
 2. Make sure at least one AI app above is installed and signed in.
@@ -83,9 +83,8 @@ Rust shell: starts and stops the sidecar daemon
         ▼
 Bun / TypeScript daemon (single binary)
   ├─ SQLite store — projects, tasks, comments, Agents, Skills, runs (~/.litecode/litecode.db)
-  ├─ Runner — starts the chosen AI app, streams events, handles timeouts and cancellation
-  ├─ Workspace files — read-only tree, search, preview, and raw media confined to the project workspace
-  └─ Adapters — Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, ACP runtimes, custom commands
+  ├─ Runner — starts the chosen AI app, streams events live, resumes sessions, handles timeouts and cancellation
+  ├─ Adapters — Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, ACP runtimes, custom commands
 ```
 
 ## FAQ
@@ -97,16 +96,16 @@ Yes. Litecode is MIT licensed and free to download, use, fork, and modify. There
 No. Litecode is local-first: a Tauri 2 desktop app with a local Bun/TypeScript daemon. Projects, tasks, Agents, Skills, and run history live in `~/.litecode/litecode.db`; the only network calls are the ones your chosen AI runtime makes.
 
 **Does Litecode require Git?**
-No. Git is optional. Projects use a single Workspace folder, with an `Enable Git` toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs. The Explorer works in any workspace, Git or not.
+No. Git is optional. Projects use a single Workspace folder, with an `Enable Git` toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs.
 
 **Which AI tools does Litecode work with?**
 Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes such as GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Goose, Cline, Kilo Code, and Kiro CLI. Custom commands are supported too — any executable that reads the prompt from stdin.
 
 **How do I inspect task outputs?**
-Open any task and use the Changes / Explorer panel. Explorer is a read-only file browser with search, changed-file markers, and previews for text/code, Markdown tables, images, video, audio, and PDF; other binary files can be opened in the system app. Right-click a file or folder for Finder, Terminal, and path actions. The panel can be maximized.
+Open any task and press **Review** next to **Accept** to open the Changes panel. For Git workspaces it shows every file changed by the task in a directory tree with per-file diffs; the panel can be maximized. Final answers, run logs, and past runs are in the task thread and Properties panel, and all deliverables stay in the project's Workspace folder.
 
 **How does review work?**
-An Agent's result is posted as a comment and waits in To Review. Accept it to finish, or Request Changes with a comment and pasted screenshots, which are carried into the next run. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
+An Agent's result is posted as a comment and waits in To Review. Accept it to finish, or comment with what to change and pasted screenshots: sending a comment from review returns the task to To Do, and with Auto-run on the assigned Agent starts again in the same session. Comments sent while the Agent is running queue up and run in order. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
 
 ## License & acknowledgements
 

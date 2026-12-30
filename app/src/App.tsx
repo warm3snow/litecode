@@ -18,7 +18,6 @@ import type {
   Agent,
   Attachment,
   Bootstrap,
-  CustomRuntime,
   DaemonInfo,
   GitFileDiff,
   Issue,
@@ -29,10 +28,6 @@ import type {
   ProjectChanges,
   ProviderDetection,
   RunEvent,
-  Skill,
-  WorkspaceFilePreview,
-  WorkspaceListing,
-  WorkspaceSearchResult,
   WSMessage,
 } from './lib/types';
 
@@ -74,7 +69,6 @@ export default function App() {
   const [view, setView] = useState<View>('projects');
   const [agentFilter, setAgentFilter] = useState<AgentFilter>('all');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [openIssueId, setOpenIssueId] = useState<string | null>(null);
   const [issueDetail, setIssueDetail] = useState<IssueDetail | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [runEvents, setRunEvents] = useState<RunEvent[]>([]);
@@ -261,7 +255,6 @@ export default function App() {
       } catch (err) {
         if (openIssueIdRef.current === targetId) {
           openIssueIdRef.current = null;
-          setOpenIssueId(null);
           setIssueDetail(null);
           setSelectedRunId(null);
           selectedRunIdRef.current = null;
@@ -286,7 +279,6 @@ export default function App() {
       const client = clientRef.current;
       if (!client) return;
       openIssueIdRef.current = id;
-      setOpenIssueId(id);
       setIssueDetail(null);
       selectedRunIdRef.current = null;
       setSelectedRunId(null);
@@ -299,7 +291,6 @@ export default function App() {
       } catch (err) {
         if (openIssueIdRef.current === id) {
           openIssueIdRef.current = null;
-          setOpenIssueId(null);
           pushToast('error', errorText(err));
         }
       }
@@ -309,7 +300,6 @@ export default function App() {
 
   const closeIssue = useCallback(() => {
     openIssueIdRef.current = null;
-    setOpenIssueId(null);
     setIssueDetail(null);
     selectedRunIdRef.current = null;
     lastActiveRunIdRef.current = null;
@@ -563,6 +553,16 @@ export default function App() {
     await refreshBootstrap();
   };
 
+  const handleEditComment = async (id: string, commentId: string, body: string) => {
+    await requireClient().updateComment(id, commentId, body);
+    await refreshIssue(id);
+  };
+
+  const handleDeleteComment = async (id: string, commentId: string) => {
+    await requireClient().deleteComment(id, commentId);
+    await refreshIssue(id);
+  };
+
   const handleUploadAttachment = useCallback(async (file: File): Promise<Attachment> => {
     const client = clientRef.current;
     if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
@@ -583,28 +583,6 @@ export default function App() {
     const client = clientRef.current;
     if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
     return client.getIssueFileDiff(issueId, path);
-  }, []);
-
-  const handleLoadIssueFiles = useCallback(async (issueId: string, path = ''): Promise<WorkspaceListing> => {
-    const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
-    return client.getIssueFiles(issueId, path);
-  }, []);
-
-  const handleSearchIssueFiles = useCallback(async (issueId: string, query: string): Promise<WorkspaceSearchResult> => {
-    const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
-    return client.searchIssueFiles(issueId, query);
-  }, []);
-
-  const handleLoadIssueFile = useCallback(async (issueId: string, path: string): Promise<WorkspaceFilePreview> => {
-    const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
-    return client.getIssueFileContent(issueId, path);
-  }, []);
-
-  const issueFileRawUrl = useCallback((issueId: string, path: string): string => {
-    return clientRef.current?.issueFileRawUrl(issueId, path) ?? '';
   }, []);
 
   const handleStartRun = async (id: string) => {
@@ -641,13 +619,6 @@ export default function App() {
     await applyDetail(updated, false);
     await refreshBootstrap();
     pushToast('success', 'Task accepted');
-  };
-
-  const handleRejectIssue = async (id: string, comment?: string, attachmentIds: string[] = []) => {
-    const updated = await requireClient().rejectIssue(id, comment, attachmentIds);
-    await applyDetail(updated, false);
-    await refreshBootstrap();
-    pushToast('info', 'Sent back for changes; task returned to To Do');
   };
 
   const confirmDelete = async () => {
@@ -704,7 +675,6 @@ export default function App() {
   const skills = bootstrap?.skills ?? [];
   const customRuntimes = bootstrap?.custom_runtimes ?? [];
 
-  const selectedProject = selectedProjectId ? projects.find((project) => project.id === selectedProjectId) ?? null : null;
   const ready = Boolean(daemonInfo && bootstrap);
 
   return (
@@ -763,25 +733,17 @@ export default function App() {
             onUpdate={handleUpdateIssue}
             onDelete={(issue) => setModal({ kind: 'confirm-delete-issue', issue })}
             onAddComment={handleAddComment}
+            onEditComment={handleEditComment}
+            onDeleteComment={handleDeleteComment}
             onStartRun={handleStartRun}
             onCancelRun={handleCancelRun}
             onCancelTask={(id) => handleCancelTask(id)}
             onUncancelTask={(id) => handleUncancelTask(id)}
             onAccept={handleAcceptIssue}
-            onReject={handleRejectIssue}
             onUploadAttachment={handleUploadAttachment}
             attachmentUrl={attachmentUrl}
             onLoadChanges={handleLoadChanges}
             onLoadFileDiff={handleLoadFileDiff}
-            onLoadIssueFiles={handleLoadIssueFiles}
-            onSearchIssueFiles={handleSearchIssueFiles}
-            onLoadIssueFile={handleLoadIssueFile}
-            issueFileRawUrl={issueFileRawUrl}
-            onOpenPath={(path) => void openLocalPath(path).catch((err) => toastError(err))}
-            onOpenTerminal={(dir) => {
-              const escaped = dir.replace(/'/g, `'\\''`);
-              void runLoginInTerminal(`cd '${escaped}'`).catch((err) => toastError(err));
-            }}
             onSelectRun={selectRun}
           />
         ) : runtimePageOpen ? (
@@ -884,6 +846,7 @@ export default function App() {
             projects={projects}
             issues={issues}
             selectedProjectId={selectedProjectId}
+            onBackToProjects={() => setView('projects')}
             onOpenIssue={(id) => void openIssue(id)}
             onNewIssue={() => setModal({ kind: 'new-issue' })}
             onMoveIssue={(id, status) => void handleMoveIssue(id, status)}

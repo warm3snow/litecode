@@ -11,19 +11,22 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - **Price:** free and open source, MIT license.
 - **Account required:** none.
 - **AI tools (Agent Runtimes):** Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes (GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code, MiMo Code) are auto-detected once at startup; manual Custom Runtimes, per-runtime model selection, and a per-Agent custom command are also supported.
-- **Core capabilities:** task board (To Do / In Progress / To Review / Done), full task page, comments with pasted screenshots, run history with live logs, Projects with a unified Workspace (any local folder or the built-in workspace; optional Enable Git toggle, existing Git repositories supported), task-scoped Git Changes diff, read-only workspace Explorer with lazy directory tree, file search, changed-file markers, previews for text/code, Markdown tables, images, video, audio, and PDF, right-click Finder / Terminal / path actions, and a maximize button; collapsible sidebar; Skills library imported from `~/.agents/skills`.
-- **Review model:** an Agent's result is posted as a comment and waits in To Review. Accept it to close the task, or request changes with a comment and screenshots carried into the next run. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
+- **Core capabilities:** task board (To Do / In Progress / To Review / Done), full task page, comments with pasted screenshots plus edit/delete of the latest comment, live streaming run output, run history list, Projects with compact card and list views and a `← Projects` back button, unified Workspace (any local folder or the built-in workspace; optional Enable Git toggle, existing Git repositories supported), task-scoped Git Changes diff with Review button beside Accept, comment feedback that returns tasks to To Do and queues follow-up runs reusing the Agent session, collapsible sidebar, Skills library imported from `~/.agents/skills`.
+- **Review model:** an Agent's result is posted as a comment and waits in To Review. Accept it to close the task, or send a comment with screenshots: the task returns to To Do and, with Auto-run enabled, starts the assigned Agent again in the same session. Comments sent while a run is in progress are queued and run in order. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
 - **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, built-in workspace under `~/.litecode/workspaces/`.
 - **Runtime management:** the Agent Runtime page shows signed-in/sign-in-required status for installed runtimes, marks configuration-only runtimes (OpenCode, Cline, Goose, Kilo Code, OMP) as no sign-in required, opens each runtime's own official CLI login command in the system terminal (no unified Litecode login or stored credentials), shows an update/download arrow when a newer version or missing runtime is detected at startup, and lets you add custom runtimes.
-- **Current version:** 0.1.4.
+- **Current version:** 0.1.5.
 - **License:** MIT.
 
-## What's new in 0.1.4
+## What's new in 0.1.5
 
-- Board card right-click context menu: Open task, Run task, Stop run, Cancel task / Clear cancel mark, and Delete task, plus quick Stop Run and Delete buttons on cards.
-- Cancel task mark that keeps the task's status, shown as a Canceled pill on cards and a banner in the task view; it clears automatically when a new run starts.
-- Cancel and clear-cancel controls directly in the task detail view.
-- Streamed ACP message and thought chunks are merged into single text and thinking blocks with throttled live updates instead of one log entry per chunk.
+- Review feedback now lives in the comment thread: a Review button sits beside Accept, and sending a comment from To Review returns the task to To Do and starts the Agent automatically when Auto-run is on.
+- Follow-up runs resume the previous Agent session for Claude Code, CodeBuddy, and ACP runtimes, carrying feedback comments and screenshot paths forward; other runtimes re-send full context.
+- Comments sent while the Agent is running queue up and execute in order; the latest manual comment can be edited or deleted.
+- Run output streams live over SSE, and the Properties panel lists every run with time range, status, and duration.
+- Projects have a card/list toggle with compact cards by default; All Tasks and project boards have a `← Projects` back button.
+- The app bundle is smaller: the daemon sidecar is gzip-compressed inside the package and extracted to the cache directory on launch.
+- Removed the workspace Explorer UI and its file-browsing API; review files through the task-scoped Changes panel.
 
 ## Primary links
 
@@ -41,7 +44,7 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 1. Create a project with a Workspace folder (any local folder or the built-in workspace; Git is optional).
 2. Create an Agent: choose an Agent Runtime and optionally bind Skills under Dependencies.
 3. Write a task, assign the Agent, and click Start Agent when ready — or enable Auto-run.
-4. Watch live logs, review the result in the Changes diff or Explorer, then accept it or request changes with screenshots.
+4. Watch live streaming logs, press Review to inspect the task-scoped Changes diff, then accept the result or send a feedback comment with screenshots that continues the Agent session.
 
 ## Frequently asked questions
 
@@ -55,13 +58,13 @@ Yes. Litecode is MIT licensed and free to download, use, fork, and modify. There
 No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daemon and stores projects, tasks, Agents, Skills, and run history in `~/.litecode/litecode.db`. The only network calls are the ones your chosen AI runtime makes.
 
 **Does Litecode require Git?**
-No. Git is optional. Projects use a single Workspace folder, with an Enable Git toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs. The Explorer works in any workspace, Git or not.
+No. Git is optional. Projects use a single Workspace folder, with an Enable Git toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs.
 
 **How do I inspect task outputs?**
-Open any task and use the Changes / Explorer panel. Explorer is a read-only file browser with search, changed-file markers, and previews for text/code, Markdown tables, images, video, audio, and PDF; other binary files can be opened in the system app. Right-click a file or folder for Finder, Terminal, and path actions. The panel can be maximized.
+Open any task and press Review next to Accept to open the Changes panel: for Git workspaces it shows every file changed by the task in a directory tree with per-file diffs, and the panel can be maximized. Run output streams live in the task thread, every run is listed in Properties, and deliverables stay in the project Workspace folder.
 
 **How does review work?**
-An Agent's result is posted as a comment and waits in To Review. Accept it to finish, or Request Changes with a comment and pasted screenshots, which are carried into the next run. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
+An Agent's result is posted as a comment and waits in To Review. Accept it to finish, or send a comment with pasted screenshots: the task returns to To Do and, with Auto-run enabled, restarts the assigned Agent in the same session. Comments sent while the Agent is running queue up and run in order. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
 
 **Which AI tools or Agent Runtimes does Litecode support?**
 Litecode automatically detects Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes installed on the machine. You can also add custom runtimes or configure a custom command; Litecode passes the prompt on stdin and runs it in the project workspace.

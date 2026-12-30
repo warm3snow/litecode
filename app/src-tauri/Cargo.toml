@@ -1,6 +1,6 @@
 [package]
 name = "litecode"
-version = "0.1.4"
+version = "0.1.5"
 description = "Litecode local personal code workbench"
 authors = ["Litecode"]
 edition = "2021"
@@ -14,6 +14,7 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.8"
+flate2 = "1"
 
 [profile.release]
 strip = true

@@ -32,7 +32,7 @@ describe('projects', () => {
   test('rejects invalid project input', () => {
     expect(() => store.createProject({ name: '   ' })).toThrow(/Project name/);
     expect(() => store.createProject({ name: 'A', key: 'bad key' })).toThrow(/Project key/);
-    const p = store.createProject({ name: 'Alpha', key: 'ALP' });
+    store.createProject({ name: 'Alpha', key: 'ALP' });
     expect(() => store.createProject({ name: 'Beta', key: 'ALP' })).toThrow(/already exists/);
   });
 });

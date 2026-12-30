@@ -45,7 +45,7 @@ export interface Invocation {
   unsetEnv?: string[];
   stdin?: string;
   parser: 'claude' | 'codex' | 'opencode' | 'gemini' | 'plain';
-  acp?: { model?: string };
+  acp?: { model?: string; resumeSessionId?: string };
 }
 
 const ACP_LOGIN_COMMANDS: Record<string, string> = {
@@ -571,6 +571,7 @@ export interface InvocationContext {
   cwd: string;
   prompt: string;
   customRuntimes?: CustomRuntime[];
+  resumeSessionId?: string;
 }
 
 /** Allow overriding a provider's executable, e.g. LITECODE_CLAUDE_PATH=/custom/claude. */
@@ -608,7 +609,7 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
       env: meta.acp.env,
       unsetEnv: meta.acp.unsetEnv,
       parser: 'plain',
-      acp: { model: model || undefined },
+      acp: { model: model || undefined, resumeSessionId: ctx.resumeSessionId },
     };
   }
 
@@ -617,6 +618,7 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
       const bin = resolveBin('claude', ['claude']);
       if (!bin) throw new Error('claude command not found; install and sign in to Claude Code first');
       const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages'];
+      if (ctx.resumeSessionId) args.push('--resume', ctx.resumeSessionId);
       if (agent.auto_approve) args.push('--dangerously-skip-permissions');
       else args.push('--permission-mode', 'auto', '--permission-prompts', 'none');
       if (model) args.push('--model', model);
@@ -627,6 +629,7 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
       const bin = resolveBin('codebuddy', ['codebuddy', 'cbc']);
       if (!bin) throw new Error('codebuddy command not found; install and sign in to CodeBuddy first');
       const args = ['-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages'];
+      if (ctx.resumeSessionId) args.push('--resume', ctx.resumeSessionId);
       if (agent.auto_approve) args.push('-y');
       else args.push('--permission-mode', 'auto');
       if (model) args.push('--model', model);
@@ -674,6 +677,37 @@ export function buildInvocation(agent: Agent, ctx: InvocationContext): Invocatio
     default:
       throw new Error(`Unsupported Provider: ${agent.provider}`);
   }
+}
+
+export function buildFollowUpPrompt(input: {
+  issue: Issue;
+  project: Project;
+  comment: Comment;
+  agent: Agent;
+  cwd: string;
+  attachmentPath?: (id: string) => string | null;
+}): string {
+  const { issue, project, comment, agent, cwd, attachmentPath } = input;
+  const attachments = (comment.attachments ?? [])
+    .map((attachment) => {
+      const path = attachmentPath?.(attachment.id) ?? null;
+      return `[Screenshot attachment: ${attachment.name}${path ? ` (local path: ${path})` : ''}]`;
+    })
+    .join(' ');
+  const body = [comment.body.trim(), attachments].filter(Boolean).join(' ') || '(empty)';
+  return [
+    `You are ${agent.name}, continuing work on task ${issue.identifier}: ${issue.title} in project "${project.name}".`,
+    `Working directory: ${cwd}`,
+    '',
+    '## New feedback from the user',
+    `- ${comment.author_name} (${comment.author_type}): ${body}`,
+    '',
+    '## Instructions',
+    '- Continue in the existing session with the context from your previous work.',
+    '- Apply the new feedback above. For code, inspect and modify files and verify the changes; for other deliverables, update the output files in the working directory and state where they are.',
+    '- Do not ask the user questions; make reasonable assumptions and state them in your summary.',
+    '- Finish with a concise summary of what changed and what the user should check.',
+  ].join('\n');
 }
 
 export function buildIssuePrompt(input: {

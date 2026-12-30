@@ -278,7 +278,8 @@ export class Store {
         author_name TEXT NOT NULL DEFAULT 'You',
         body TEXT NOT NULL,
         created_at INTEGER NOT NULL,
-        run_id TEXT
+        run_id TEXT,
+        queued_for_run INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE IF NOT EXISTS attachments (
         id TEXT PRIMARY KEY,
@@ -302,6 +303,7 @@ export class Store {
         output TEXT NOT NULL DEFAULT '',
         error TEXT NOT NULL DEFAULT '',
         exit_code INTEGER,
+        session_id TEXT,
         created_at INTEGER NOT NULL,
         started_at INTEGER,
         finished_at INTEGER
@@ -344,6 +346,13 @@ export class Store {
     const commentColumns = this.db.query('PRAGMA table_info(comments)').all() as Row[];
     if (!commentColumns.some((column) => column.name === 'run_id')) {
       this.db.exec('ALTER TABLE comments ADD COLUMN run_id TEXT');
+    }
+    if (!commentColumns.some((column) => column.name === 'queued_for_run')) {
+      this.db.exec('ALTER TABLE comments ADD COLUMN queued_for_run INTEGER NOT NULL DEFAULT 0');
+    }
+    const runColumns = this.db.query('PRAGMA table_info(runs)').all() as Row[];
+    if (!runColumns.some((column) => column.name === 'session_id')) {
+      this.db.exec('ALTER TABLE runs ADD COLUMN session_id TEXT');
     }
     this.backfillCommentRunIds();
     this.db.exec("UPDATE issues SET status = 'todo' WHERE status = 'backlog'");
@@ -1061,11 +1070,9 @@ export class Store {
     }
     const sets: string[] = [];
     const values: (string | number | null)[] = [];
-    let nextProjectId = existing.project_id;
     if (patch.project_id !== undefined && patch.project_id !== existing.project_id) {
       const target = this.getProject(patch.project_id);
       if (!target) throw new ValidationError('Project not found');
-      nextProjectId = target.id;
       sets.push('project_id = ?', 'number = ?');
       values.push(target.id, this.nextIssueNumber(target.id));
     }
@@ -1311,6 +1318,72 @@ export class Store {
     return this.commentRow(this.db.query('SELECT * FROM comments WHERE id = ?').get(id) as Row);
   }
 
+  private requireLatestUserComment(issueId: string, commentId: string): Row {
+    if (!this.db.query('SELECT id FROM issues WHERE id = ?').get(issueId)) {
+      throw new NotFoundError('Task not found');
+    }
+    const row = this.db.query('SELECT * FROM comments WHERE id = ? AND issue_id = ?').get(commentId, issueId) as Row | null;
+    if (!row) throw new NotFoundError('Comment not found');
+    if (asString(row.author_type) !== 'user') {
+      throw new ValidationError('Only manual comments can be edited or deleted');
+    }
+    const latest = this.db
+      .query("SELECT id FROM comments WHERE issue_id = ? AND author_type = 'user' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      .get(issueId) as Row | null;
+    if (!latest || asString(latest.id) !== commentId) {
+      throw new ValidationError('Only the latest manual comment can be edited or deleted');
+    }
+    return row;
+  }
+
+  updateComment(issueId: string, commentId: string, body: string): Comment {
+    this.requireLatestUserComment(issueId, commentId);
+    const nextBody = body.trim();
+    if (!nextBody && this.listCommentAttachments(commentId).length === 0) {
+      throw new ValidationError('Comment text or screenshot cannot be empty');
+    }
+    const ts = now();
+    this.db.query('UPDATE comments SET body = ? WHERE id = ?').run(nextBody, commentId);
+    this.db.query('UPDATE issues SET updated_at = ? WHERE id = ?').run(ts, issueId);
+    return this.commentRow(this.db.query('SELECT * FROM comments WHERE id = ?').get(commentId) as Row);
+  }
+
+  deleteComment(issueId: string, commentId: string): void {
+    this.requireLatestUserComment(issueId, commentId);
+    const attachmentRows = this.db
+      .query('SELECT attachment_id AS id FROM comment_attachments WHERE comment_id = ?')
+      .all(commentId) as Row[];
+    this.db.query('DELETE FROM comment_attachments WHERE comment_id = ?').run(commentId);
+    this.db.query('DELETE FROM comments WHERE id = ?').run(commentId);
+    this.pruneOrphanAttachments(attachmentRows.map((row) => asString(row.id)));
+    this.db.query('UPDATE issues SET updated_at = ? WHERE id = ?').run(now(), issueId);
+  }
+
+  queueComment(issueId: string, commentId: string): void {
+    const row = this.db
+      .query("SELECT id FROM comments WHERE id = ? AND issue_id = ? AND author_type = 'user'")
+      .get(commentId, issueId) as Row | null;
+    if (!row) throw new NotFoundError('Comment not found');
+    this.db.query('UPDATE comments SET queued_for_run = 1 WHERE id = ?').run(commentId);
+  }
+
+  clearQueuedComments(issueId: string): void {
+    this.db.query('UPDATE comments SET queued_for_run = 0 WHERE issue_id = ? AND queued_for_run = 1').run(issueId);
+  }
+
+  dequeueComment(commentId: string): void {
+    this.db.query('UPDATE comments SET queued_for_run = 0 WHERE id = ?').run(commentId);
+  }
+
+  nextQueuedComment(issueId: string): Comment | null {
+    const row = this.db
+      .query(
+        "SELECT * FROM comments WHERE issue_id = ? AND queued_for_run = 1 AND author_type = 'user' ORDER BY created_at ASC, rowid ASC LIMIT 1",
+      )
+      .get(issueId) as Row | null;
+    return row ? this.commentRow(row) : null;
+  }
+
   /* ---------------- runs ---------------- */
 
   private runRow(row: Row): Run {
@@ -1347,6 +1420,20 @@ export class Store {
       .query(`SELECT * FROM runs WHERE issue_id = ? AND status IN (${placeholders}) ORDER BY created_at DESC, rowid DESC LIMIT 1`)
       .get(issueId, ...ACTIVE_RUN_STATUSES) as Row | null;
     return row ? this.runRow(row) : null;
+  }
+
+  setRunSession(runId: string, sessionId: string): void {
+    if (!sessionId.trim()) return;
+    this.db.query('UPDATE runs SET session_id = ? WHERE id = ?').run(sessionId.trim(), runId);
+  }
+
+  getLatestSessionId(issueId: string, agentId: string): string | null {
+    const row = this.db
+      .query(
+        "SELECT session_id FROM runs WHERE issue_id = ? AND agent_id = ? AND session_id IS NOT NULL AND session_id != '' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+      )
+      .get(issueId, agentId) as Row | null;
+    return row ? asNullableString(row.session_id) : null;
   }
 
   createRun(input: { issue_id: string; agent_id: string; prompt: string }): Run {
@@ -1456,6 +1543,7 @@ export class Store {
       const issue = this.getIssue(run.issue_id);
       if (issue && issue.status === 'in_progress') {
         this.updateIssue(issue.id, { status: 'todo' }, 'recovery');
+        this.clearQueuedComments(issue.id);
         this.addComment(issue.id, {
           author_type: 'system',
           author_name: 'Litecode',

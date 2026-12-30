@@ -17,11 +17,11 @@ jobs:
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             bun_target: bun-darwin-x64
-            asset: litecode-0.1.4-macos-x64.dmg
+            asset: litecode-0.1.5-macos-x64.dmg
           - runner: macos-latest
             target: aarch64-apple-darwin
             bun_target: bun-darwin-arm64
-            asset: litecode-0.1.4-macos-arm64.dmg
+            asset: litecode-0.1.5-macos-arm64.dmg
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -37,8 +37,7 @@ jobs:
         run: |
           mkdir -p app/src-tauri/resources/bin
           (cd daemon && bun build --compile --minify --target=${{ matrix.bun_target }} --outfile dist/litecode-daemon src/main.ts)
-          cp daemon/dist/litecode-daemon app/src-tauri/resources/bin/litecode-daemon
-          chmod +x app/src-tauri/resources/bin/litecode-daemon
+          bun run scripts/compress-sidecar.ts daemon/dist/litecode-daemon app/src-tauri/resources/bin/litecode-daemon.gz
       - name: Build Tauri app
         run: cd app && bunx tauri build --target ${{ matrix.target }} --bundles app
       - name: Sign and package DMG
@@ -76,15 +75,14 @@ jobs:
         run: |
           mkdir -p app/src-tauri/resources/bin
           (cd daemon && bun build --compile --minify --target=bun-linux-x64 --outfile dist/litecode-daemon src/main.ts)
-          cp daemon/dist/litecode-daemon app/src-tauri/resources/bin/litecode-daemon
-          chmod +x app/src-tauri/resources/bin/litecode-daemon
+          bun run scripts/compress-sidecar.ts daemon/dist/litecode-daemon app/src-tauri/resources/bin/litecode-daemon.gz
       - name: Build Tauri bundles
         run: cd app && bunx tauri build --bundles deb,appimage
       - name: Collect artifacts
         run: |
           mkdir -p release
-          cp "$(find app/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | head -1)" release/litecode-0.1.4-linux-x64.deb
-          cp "$(find app/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | head -1)" release/litecode-0.1.4-linux-x64.AppImage
+          cp "$(find app/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | head -1)" release/litecode-0.1.5-linux-x64.deb
+          cp "$(find app/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | head -1)" release/litecode-0.1.5-linux-x64.AppImage
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:
@@ -107,14 +105,14 @@ jobs:
         run: |
           mkdir -p app/src-tauri/resources/bin
           (cd daemon && bun build --compile --minify --target=bun-windows-x64 --outfile dist/litecode-daemon.exe src/main.ts)
-          cp daemon/dist/litecode-daemon.exe app/src-tauri/resources/bin/litecode-daemon.exe
+          bun run scripts/compress-sidecar.ts daemon/dist/litecode-daemon.exe app/src-tauri/resources/bin/litecode-daemon.exe.gz
       - name: Build Tauri installer
         run: cd app && bunx tauri build --bundles nsis
       - name: Collect artifacts
         shell: bash
         run: |
           mkdir -p release
-          cp "$(find app/src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' | head -1)" release/litecode-0.1.4-windows-x64-setup.exe
+          cp "$(find app/src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' | head -1)" release/litecode-0.1.5-windows-x64-setup.exe
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:

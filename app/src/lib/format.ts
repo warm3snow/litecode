@@ -1,4 +1,4 @@
-import type { IssuePriority, IssueStatus, ProviderId, RunStatus } from './types';
+import type { IssuePriority, IssueStatus, RunStatus } from './types';
 
 export const ISSUE_STATUS_ORDER: IssueStatus[] = ['todo', 'in_progress', 'in_review', 'done'];
 

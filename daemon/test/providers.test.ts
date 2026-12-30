@@ -79,6 +79,27 @@ describe('buildInvocation', () => {
     expect(buddy.parser).toBe('claude');
   });
 
+  test('resumes the previous session for claude and codebuddy', () => {
+    useFakeBins();
+    const claude = buildInvocation(agent({ provider: 'claude' }), {
+      cwd: '/tmp',
+      prompt: 'follow up',
+      resumeSessionId: 'sess-9',
+    });
+    const claudeIndex = claude.cmd.indexOf('--resume');
+    expect(claudeIndex).toBeGreaterThan(-1);
+    expect(claude.cmd[claudeIndex + 1]).toBe('sess-9');
+
+    const buddy = buildInvocation(agent({ provider: 'codebuddy' }), {
+      cwd: '/tmp',
+      prompt: 'follow up',
+      resumeSessionId: 'sess-9',
+    });
+    const buddyIndex = buddy.cmd.indexOf('--resume');
+    expect(buddyIndex).toBeGreaterThan(-1);
+    expect(buddy.cmd[buddyIndex + 1]).toBe('sess-9');
+  });
+
   test('codex supports approval flags', () => {
     useFakeBins();
     const codex = buildInvocation(agent({ provider: 'codex', model: 'gpt-test' }), { cwd: '/repo', prompt: 'fix it' });

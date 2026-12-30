@@ -37,8 +37,11 @@ echo "==> [2/4] compile daemon sidecar ($BUN_TARGET)"
 (cd daemon && bun build --compile --minify --target="$BUN_TARGET" --outfile "$ROOT/daemon/dist/$DAEMON_NAME" src/main.ts)
 
 mkdir -p app/src-tauri/resources/bin
+rm -f "app/src-tauri/resources/bin/$DAEMON_NAME" "app/src-tauri/resources/bin/$DAEMON_NAME.gz"
 cp "daemon/dist/$DAEMON_NAME" "app/src-tauri/resources/bin/$DAEMON_NAME"
 chmod +x "app/src-tauri/resources/bin/$DAEMON_NAME" 2>/dev/null || true
+bun run scripts/compress-sidecar.ts "app/src-tauri/resources/bin/$DAEMON_NAME" "app/src-tauri/resources/bin/$DAEMON_NAME.gz"
+rm -f "app/src-tauri/resources/bin/$DAEMON_NAME"
 
 echo "==> [3/4] build Tauri desktop app ($BUNDLES)"
 # Prefer /usr/bin so macOS uses the system xattr (some Homebrew builds lack `xattr -r`).

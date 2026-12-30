@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   ArrowUpRight,
   Ban,
+  ChevronLeft,
   Circle,
   CircleCheck,
   CircleDot,
@@ -23,6 +24,7 @@ interface BoardProps {
   projects: Project[];
   issues: Issue[];
   selectedProjectId: string | null;
+  onBackToProjects: () => void;
   onOpenIssue: (id: string) => void;
   onNewIssue: () => void;
   onMoveIssue: (id: string, status: IssueStatus) => void;
@@ -45,6 +47,7 @@ export function Board({
   projects,
   issues,
   selectedProjectId,
+  onBackToProjects,
   onOpenIssue,
   onNewIssue,
   onMoveIssue,
@@ -106,6 +109,9 @@ export function Board({
     <div className="view board-view">
       <header className="page-head">
         <div className="page-head-copy">
+          <button className="back-link" onClick={onBackToProjects} type="button">
+            <ChevronLeft size={15} /> Projects
+          </button>
           <div className="eyebrow">{project ? `Project · ${project.key}` : 'All Projects'}</div>
           <h1>{project ? project.name : 'All Tasks'}</h1>
           <p className="page-sub">

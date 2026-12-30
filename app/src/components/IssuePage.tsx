@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   FileDiff,
   Folder,
-  FolderOpen,
   Loader2,
   Maximize2,
   Minimize2,
@@ -35,8 +34,7 @@ import {
   RUN_STATUS_META,
   timeAgo,
 } from '../lib/format';
-import type { Agent, Attachment, GitFileDiff, IssueDetail, IssueStatus, Project, ProjectChanges, Run, RunEvent, WorkspaceFilePreview, WorkspaceListing, WorkspaceSearchResult } from '../lib/types';
-import { FileExplorer } from './FileExplorer';
+import type { Agent, Attachment, GitFileDiff, IssueDetail, IssueStatus, Project, ProjectChanges, Run, RunEvent } from '../lib/types';
 import { Markdown } from './Markdown';
 
 interface IssuePageProps {
@@ -53,22 +51,17 @@ interface IssuePageProps {
   ) => Promise<void>;
   onDelete: (issue: IssueDetail) => void;
   onAddComment: (id: string, body: string, attachmentIds?: string[]) => Promise<void>;
+  onEditComment: (id: string, commentId: string, body: string) => Promise<void>;
+  onDeleteComment: (id: string, commentId: string) => Promise<void>;
   onStartRun: (id: string) => Promise<void>;
   onCancelRun: (id: string) => Promise<void>;
   onCancelTask: (id: string) => Promise<void>;
   onUncancelTask: (id: string) => Promise<void>;
   onAccept: (id: string) => Promise<void>;
-  onReject: (id: string, comment?: string, attachmentIds?: string[]) => Promise<void>;
   onUploadAttachment: (file: File) => Promise<Attachment>;
   attachmentUrl: (id: string) => string;
   onLoadChanges: (issueId: string) => Promise<ProjectChanges>;
   onLoadFileDiff: (issueId: string, path: string) => Promise<GitFileDiff>;
-  onLoadIssueFiles: (issueId: string, path?: string) => Promise<WorkspaceListing>;
-  onSearchIssueFiles: (issueId: string, query: string) => Promise<WorkspaceSearchResult>;
-  onLoadIssueFile: (issueId: string, path: string) => Promise<WorkspaceFilePreview>;
-  issueFileRawUrl: (issueId: string, path: string) => string;
-  onOpenPath: (path: string) => void;
-  onOpenTerminal: (dir: string) => void;
   onSelectRun: (runId: string) => void;
 }
 
@@ -85,6 +78,19 @@ const EVENT_LABEL: Record<string, string> = {
 
 function runTone(run: Run): string {
   return `run-${run.status}`;
+}
+
+function formatRunTime(ts: number): string {
+  return new Date(ts)
+    .toLocaleString('en-US', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+    .replace(',', '');
+}
+
+function formatRunEndTime(start: number, end: number): string {
+  if (new Date(start).toDateString() === new Date(end).toDateString()) {
+    return new Date(end).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' });
+  }
+  return formatRunTime(end);
 }
 
 function changeStatusKey(file: ProjectChanges['files'][number]): string {
@@ -211,28 +217,25 @@ export function IssuePage({
   onUpdate,
   onDelete,
   onAddComment,
+  onEditComment,
+  onDeleteComment,
   onStartRun,
   onCancelRun,
   onCancelTask,
   onUncancelTask,
   onAccept,
-  onReject,
   onUploadAttachment,
   attachmentUrl,
   onLoadChanges,
   onLoadFileDiff,
-  onLoadIssueFiles,
-  onSearchIssueFiles,
-  onLoadIssueFile,
-  issueFileRawUrl,
-  onOpenPath,
-  onOpenTerminal,
   onSelectRun,
 }: IssuePageProps) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(issue.title);
   const [description, setDescription] = useState(issue.description);
   const [comment, setComment] = useState('');
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentBody, setEditingCommentBody] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
@@ -241,7 +244,6 @@ export function IssuePage({
   const [changesLoading, setChangesLoading] = useState(false);
   const [changesError, setChangesError] = useState('');
   const [changesOpen, setChangesOpen] = useState(false);
-  const [panelTab, setPanelTab] = useState<'changes' | 'explorer'>('changes');
   const [panelMaximized, setPanelMaximized] = useState(false);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [fileDiff, setFileDiff] = useState<GitFileDiff | null>(null);
@@ -264,7 +266,6 @@ export function IssuePage({
     setUploadError('');
     setPreviewImage(null);
     setChangesOpen(false);
-    setPanelTab('changes');
     setPanelMaximized(false);
     setSelectedFile(null);
     setFileDiff(null);
@@ -272,6 +273,8 @@ export function IssuePage({
     setFileDiffLoading(false);
     setCollapsedDirs(new Set());
     setOpenLogRunId(null);
+    setEditingCommentId(null);
+    setEditingCommentBody('');
   }, [issue.id]);
 
   useEffect(() => {
@@ -344,8 +347,7 @@ export function IssuePage({
     }
   };
 
-  const openChangesPanel = (tab: 'changes' | 'explorer' = 'changes') => {
-    setPanelTab(tab);
+  const openChangesPanel = () => {
     setChangesOpen(true);
     void loadChanges();
   };
@@ -465,7 +467,7 @@ export function IssuePage({
     setUploadError('');
   };
 
-  const feedbackDisabled = busy === 'reject' || busy === 'accept' || busy === 'reopen' || busy === 'run' || uploading;
+  const feedbackDisabled = busy === 'accept' || busy === 'reopen' || busy === 'run' || uploading;
 
   const toggleRunLog = (runId: string) => {
     if (openLogRunId === runId) {
@@ -503,6 +505,27 @@ export function IssuePage({
   };
 
   const commentsNewestFirst = [...issue.comments].reverse();
+  const latestUserCommentId =
+    commentsNewestFirst.find((item) => item.author_type === 'user')?.id ?? null;
+
+  const saveCommentEdit = async (commentId: string) => {
+    await act('comment-edit', async () => {
+      await onEditComment(issue.id, commentId, editingCommentBody.trim());
+      setEditingCommentId(null);
+      setEditingCommentBody('');
+    });
+  };
+
+  const removeComment = async (commentId: string) => {
+    await act('comment-delete', async () => {
+      await onDeleteComment(issue.id, commentId);
+      if (editingCommentId === commentId) {
+        setEditingCommentId(null);
+        setEditingCommentBody('');
+      }
+    });
+  };
+
   const liveText =
     activeRun && selectedRunId === activeRun.id
       ? runEvents
@@ -657,30 +680,13 @@ export function IssuePage({
                     <strong>Waiting for review</strong>
                   </div>
                   <div className="action-buttons">
-                    <button
-                      className="btn ghost sm"
-                      onClick={() =>
-                        void act('reject', async () => {
-                          await onReject(
-                            issue.id,
-                            comment.trim() || undefined,
-                            pendingAttachments.map((item) => item.id),
-                          );
-                          setComment('');
-                          setPendingAttachments([]);
-                          setUploadError('');
-                        })
-                      }
-                      disabled={feedbackDisabled}
-                      title="Sends the task back to To Do; unsent comment text and screenshots are included as feedback"
-                      type="button"
-                    >
-                      <RotateCcw size={13} /> {busy === 'reject' ? 'Working…' : 'Request Changes'}
+                    <button className="btn ghost sm" onClick={() => openChangesPanel()} type="button">
+                      <FileDiff size={13} /> Review
                     </button>
                     <button
                       className="btn primary sm"
                       onClick={() => void act('accept', () => onAccept(issue.id))}
-                      disabled={busy === 'accept' || busy === 'reject'}
+                      disabled={busy === 'accept'}
                       type="button"
                     >
                       <Check size={14} /> {busy === 'accept' ? 'Working…' : 'Accept'}
@@ -758,14 +764,6 @@ export function IssuePage({
                           : `${changes.files.length} changed file${changes.files.length === 1 ? '' : 's'} vs HEAD`}
                         {changes.branch && <span className="mono-chip">{changes.branch}</span>}
                       </span>
-                    )}
-                    <button className="btn ghost sm" onClick={() => openChangesPanel('explorer')} type="button">
-                      <FolderOpen size={13} /> Explore Files
-                    </button>
-                    {issue.project.repo_path && (
-                      <button className="btn ghost sm" onClick={() => openChangesPanel('changes')} type="button">
-                        <FileDiff size={13} /> View Changes
-                      </button>
                     )}
                   </div>
                 </div>
@@ -930,8 +928,68 @@ export function IssuePage({
                             <span className="comment-time" title={formatDateTime(item.created_at)}>
                               {timeAgo(item.created_at)}
                             </span>
+                            {item.id === latestUserCommentId && editingCommentId !== item.id && (
+                              <span className="comment-actions">
+                                <button
+                                  className="text-btn comment-action"
+                                  onClick={() => {
+                                    setEditingCommentId(item.id);
+                                    setEditingCommentBody(item.body);
+                                  }}
+                                  disabled={busy === 'comment-delete'}
+                                  type="button"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  className="text-btn danger-hover comment-action"
+                                  onClick={() => void removeComment(item.id)}
+                                  disabled={busy === 'comment-delete'}
+                                  type="button"
+                                >
+                                  {busy === 'comment-delete' ? 'Deleting…' : 'Delete'}
+                                </button>
+                              </span>
+                            )}
                           </header>
-                          {item.body.trim() && <Markdown text={item.body} className="comment-body" />}
+                          {editingCommentId === item.id ? (
+                            <div className="comment-edit">
+                              <textarea
+                                className="textarea comment-edit-input"
+                                rows={3}
+                                value={editingCommentBody}
+                                onChange={(event) => setEditingCommentBody(event.target.value)}
+                                placeholder="Edit your comment…"
+                                autoFocus
+                              />
+                              <div className="comment-edit-actions">
+                                <button
+                                  className="btn ghost sm"
+                                  onClick={() => {
+                                    setEditingCommentId(null);
+                                    setEditingCommentBody('');
+                                  }}
+                                  disabled={busy === 'comment-edit'}
+                                  type="button"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  className="btn primary sm"
+                                  onClick={() => void saveCommentEdit(item.id)}
+                                  disabled={
+                                    busy === 'comment-edit' ||
+                                    (!editingCommentBody.trim() && item.attachments.length === 0)
+                                  }
+                                  type="button"
+                                >
+                                  {busy === 'comment-edit' ? 'Saving…' : 'Save'}
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            item.body.trim() && <Markdown text={item.body} className="comment-body" />
+                          )}
                           {item.attachments.length > 0 && (
                             <div className="comment-attachments">
                               {item.attachments.map((attachment) => {
@@ -1083,7 +1141,7 @@ export function IssuePage({
                   aria-label="Auto-run"
                   onClick={() => void act('auto-run', () => onUpdate(issue.id, { auto_run: !issue.auto_run }))}
                   disabled={Boolean(activeRun)}
-                  title="Automatically start the assigned Agent on creation, after Request Changes, after Reopen, or when moved to To Do"
+                  title="Automatically start the assigned Agent on creation, after feedback comments in review, after Reopen, or when moved to To Do"
                   type="button"
                 >
                   <span className="switch-thumb" />
@@ -1093,12 +1151,31 @@ export function IssuePage({
 
             <div className="props-divider" />
 
-            <div className="props-footnote">
-              <span>
-                {issue.runs.length} run{issue.runs.length === 1 ? '' : 's'}
-              </span>
-              <span>Created {formatDateTime(issue.created_at)}</span>
-              <span>Updated {timeAgo(issue.updated_at)}</span>
+            <div className="props-runs">
+              {issue.runs.length === 0 && <div className="muted-note">No runs yet</div>}
+              {issue.runs.map((run, index) => {
+                const runNumber = issue.runs.length - index;
+                const startedAt = run.started_at ?? run.created_at;
+                const endedAt = run.finished_at;
+                return (
+                  <button
+                    key={run.id}
+                    className={`props-run ${selectedRunId === run.id ? 'active' : ''}`}
+                    onClick={() => onSelectRun(run.id)}
+                    title={`Run #${runNumber} · ${RUN_STATUS_META[run.status].label}`}
+                    type="button"
+                  >
+                    <span className="props-run-id">#{runNumber}</span>
+                    <span className="props-run-time">
+                      {formatRunTime(startedAt)} → {endedAt ? formatRunEndTime(startedAt, endedAt) : '—'}
+                    </span>
+                    <span className={`props-run-status ${runTone(run)}`}>
+                      {RUN_STATUS_META[run.status].label}
+                    </span>
+                    <span className="props-run-duration">({formatDuration(run.started_at, run.finished_at)})</span>
+                  </button>
+                );
+              })}
             </div>
           </aside>
         </div>
@@ -1109,30 +1186,12 @@ export function IssuePage({
           >
             <header className="changes-panel-head">
               <div className="changes-panel-tabs" role="tablist" aria-label="Task file views">
-                <button
-                  className={`changes-tab ${panelTab === 'changes' ? 'active' : ''}`}
-                  onClick={() => setPanelTab('changes')}
-                  role="tab"
-                  aria-selected={panelTab === 'changes'}
-                  title="All files changed by this task, including committed changes"
-                  type="button"
-                >
+                <span className="changes-tab active" title="All files changed by this task, including committed changes">
                   <FileDiff size={14} />
                   <span>Changes</span>
                   {changes?.available && <span className="changes-count">{changes.files.length}</span>}
-                </button>
-                <button
-                  className={`changes-tab ${panelTab === 'explorer' ? 'active' : ''}`}
-                  onClick={() => setPanelTab('explorer')}
-                  role="tab"
-                  aria-selected={panelTab === 'explorer'}
-                  title="Browse and preview files in the project workspace"
-                  type="button"
-                >
-                  <FolderOpen size={14} />
-                  <span>Explorer</span>
-                </button>
-                {panelTab === 'changes' && changes?.branch && <span className="mono-chip">{changes.branch}</span>}
+                </span>
+                {changes?.branch && <span className="mono-chip">{changes.branch}</span>}
               </div>
               <div className="changes-panel-actions">
                 <button
@@ -1154,18 +1213,6 @@ export function IssuePage({
                 </button>
               </div>
             </header>
-            {panelTab === 'explorer' ? (
-              <FileExplorer
-                issueId={issue.id}
-                changedFiles={changes?.available ? changes.files : []}
-                onLoadDirectory={onLoadIssueFiles}
-                onSearchFiles={onSearchIssueFiles}
-                onLoadFile={onLoadIssueFile}
-                fileRawUrl={issueFileRawUrl}
-                onOpenPath={onOpenPath}
-                onOpenTerminal={onOpenTerminal}
-              />
-            ) : (
             <div className="changes-panel-body">
               <aside className="changes-tree">
                 {changesLoading && !changes ? (
@@ -1232,7 +1279,6 @@ export function IssuePage({
                 )}
               </div>
             </div>
-            )}
           </section>
         )}
       {previewImage && (

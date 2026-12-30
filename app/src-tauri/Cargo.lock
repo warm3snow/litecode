@@ -1595,8 +1595,9 @@ checksum = "91d3c7928816ab9ebef4682f0ade7e64c74f0ecd50428cef4eeaa5aa62155307"
 
 [[package]]
 name = "litecode"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
+ "flate2",
  "rand",
  "serde",
  "serde_json",

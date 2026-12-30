@@ -188,7 +188,7 @@ describe('Runner', () => {
     const project = store.createProject({ name: 'Missing', key: 'MISS' });
     const agent = store.createAgent({ name: 'Ghost', provider: 'custom', command: '/definitely/not/a/command' });
     const issue = store.createIssue({ project_id: project.id, title: 'No binary', status: 'todo', assignee_agent_id: agent.id });
-    const run = await runner.start(issue.id);
+    await runner.start(issue.id);
     await runner.waitForIdle();
     const detail = store.getIssue(issue.id)!;
     expect(detail.runs[0].status).toBe('failed');
@@ -236,7 +236,7 @@ describe('Runner', () => {
     const project = store.createProject({ name: 'Hang', key: 'HANG' });
     const agent = store.createAgent({ name: 'Hang', provider: 'custom', command: script });
     const issue = store.createIssue({ project_id: project.id, title: 'Timeout', status: 'todo', assignee_agent_id: agent.id });
-    const run = await runner.start(issue.id);
+    await runner.start(issue.id);
     await runner.waitForIdle();
     const detail = store.getIssue(issue.id)!;
     expect(detail.runs[0].status).toBe('failed');

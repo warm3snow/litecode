@@ -149,6 +149,39 @@ describe('server CRUD and bootstrap', () => {
     expect(res.data.version).toBe('0.1.0-test');
   });
 
+  test('edits and deletes only the latest manual comment', async () => {
+    const project = (await post('/api/projects', { name: 'Comments', key: 'CMT' })).data;
+    const issue = (await post('/api/issues', { project_id: project.id, title: 'Fix typo' })).data;
+    const issueId = issue.id;
+    const first = await post(`/api/issues/${issueId}/comments`, { body: 'first' });
+    const second = await post(`/api/issues/${issueId}/comments`, { body: 'secnod' });
+    const systemComment = store.addComment(issueId, {
+      author_type: 'system',
+      author_name: 'Litecode',
+      body: 'note',
+    });
+
+    expect((await patch(`/api/issues/${issueId}/comments/${first.data.id}`, { body: 'edited' })).status).toBe(400);
+    const edited = await patch(`/api/issues/${issueId}/comments/${second.data.id}`, { body: 'second' });
+    expect(edited.status).toBe(200);
+    expect(edited.data.body).toBe('second');
+    expect((await patch(`/api/issues/${issueId}/comments/${systemComment.id}`, { body: 'nope' })).status).toBe(400);
+    expect((await patch(`/api/issues/${issueId}/comments/missing`, { body: 'x' })).status).toBe(404);
+
+    expect((await del(`/api/issues/${issueId}/comments/${second.data.id}`)).status).toBe(200);
+    let detail = (await api(`/api/issues/${issueId}`)).data;
+    expect(detail.comments.map((item: any) => item.body)).toEqual(['first', 'note']);
+
+    // The remaining manual comment becomes the latest one and can now be edited.
+    expect((await patch(`/api/issues/${issueId}/comments/${first.data.id}`, { body: 'first edited' })).status).toBe(200);
+    expect((await patch(`/api/issues/${issueId}/comments/${first.data.id}`, { body: '   ' })).status).toBe(400);
+    detail = (await api(`/api/issues/${issueId}`)).data;
+    expect(detail.comments[0].body).toBe('first edited');
+    expect((await del(`/api/issues/${issueId}/comments/${first.data.id}`)).status).toBe(200);
+    detail = (await api(`/api/issues/${issueId}`)).data;
+    expect(detail.comments.map((item: any) => item.body)).toEqual(['note']);
+  });
+
   test('project, agent, issue and comment endpoints work and validate errors', async () => {
     const project = (await post('/api/projects', { name: 'Beta', key: 'BET' })).data;
     expect(project.key).toBe('BET');
@@ -398,6 +431,114 @@ printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"
       return runs.length === 3 && store.getRun(runs[0].id)!.status === 'succeeded';
     });
     expect(store.getIssue(issueId)!.status).toBe('in_review');
+  });
+
+  test('review comments return to todo, queue follow-up runs and reuse the session', async () => {
+    const argsFile = join(tmp, 'claude-args.txt');
+    const slowClaude = join(tmp, 'slow-claude.sh');
+    writeFileSync(
+      slowClaude,
+      `#!/bin/sh
+printf '%s\\n' "$@" >> "$LITECODE_TEST_ARGS"
+echo '---' >> "$LITECODE_TEST_ARGS"
+sleep 0.25
+printf '%s\\n' '{"type":"system","subtype":"init","session_id":"sess-1"}'
+printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"sess-1"}'`,
+      { mode: 0o755 },
+    );
+    chmodSync(slowClaude, 0o755);
+    const previousArgs = process.env.LITECODE_TEST_ARGS;
+    process.env.LITECODE_CLAUDE_PATH = slowClaude;
+    process.env.LITECODE_TEST_ARGS = argsFile;
+    try {
+      const project = (await post('/api/projects', { name: 'Review', key: 'REV' })).data;
+      const agent = (await post('/api/agents', { name: 'ClaudeFake', provider: 'claude' })).data;
+      const issue = (
+        await post('/api/issues', {
+          project_id: project.id,
+          title: 'Review comments',
+          status: 'todo',
+          assignee_agent_id: agent.id,
+        })
+      ).data;
+      const issueId = issue.id;
+      expect((await post(`/api/issues/${issueId}/run`, {})).status).toBe(201);
+      await waitUntil(() => {
+        const runs = store.listRuns(issueId);
+        return runs.length === 1 && runs[0].status === 'succeeded';
+      });
+      expect(store.getIssue(issueId)!.status).toBe('in_review');
+      expect((await patch(`/api/issues/${issueId}`, { auto_run: true })).status).toBe(200);
+      expect(store.getIssue(issueId)!.status).toBe('in_review');
+
+      // Commenting in review moves the task back to To Do and auto-runs.
+      expect((await post(`/api/issues/${issueId}/comments`, { body: 'Comment A feedback' })).status).toBe(201);
+      expect(store.getIssue(issueId)!.status).toBe('in_progress');
+      await waitUntil(() => store.getActiveRun(issueId) !== null);
+      // Comments sent while the Agent is running are queued in order.
+      expect((await post(`/api/issues/${issueId}/comments`, { body: 'Comment B feedback' })).status).toBe(201);
+      expect((await post(`/api/issues/${issueId}/comments`, { body: 'Comment C feedback' })).status).toBe(201);
+      await waitUntil(() => {
+        const runs = store.listRuns(issueId);
+        return (
+          runs.length === 4 &&
+          runs.every((run) => run.status === 'succeeded') &&
+          store.getIssue(issueId)!.status === 'in_review'
+        );
+      }, 8000);
+
+      const runs = store.listRuns(issueId);
+      expect(runs.map((run) => run.prompt.includes('Comment A feedback'))).toEqual([false, false, true, false]);
+      expect(runs[1].prompt).toContain('Comment B feedback');
+      expect(runs[1].prompt).not.toContain('Comment C feedback');
+      expect(runs[0].prompt).toContain('Comment C feedback');
+      expect(runs[0].prompt).toContain('New feedback from the user');
+      expect(store.getLatestSessionId(issueId, agent.id)).toBe('sess-1');
+
+      const argBlocks = (await Bun.file(argsFile).text())
+        .split('---\n')
+        .map((block) => block.trim().split('\n').filter(Boolean))
+        .filter((block) => block.length > 0);
+      expect(argBlocks).toHaveLength(4);
+      expect(argBlocks[0]).not.toContain('--resume');
+      expect(argBlocks[1]).toContain('--resume');
+      expect(argBlocks[1]).toContain('sess-1');
+      expect(argBlocks[2]).toContain('--resume');
+      expect(argBlocks[3]).toContain('--resume');
+    } finally {
+      delete process.env.LITECODE_CLAUDE_PATH;
+      if (previousArgs === undefined) delete process.env.LITECODE_TEST_ARGS;
+      else process.env.LITECODE_TEST_ARGS = previousArgs;
+    }
+  });
+
+  test('a comment in review moves to todo without auto-running when auto_run is off', async () => {
+    const project = (await post('/api/projects', { name: 'Manual review', key: 'MREV' })).data;
+    const agent = (await post('/api/agents', { name: 'Runner', provider: 'custom', command: script })).data;
+    const issue = (
+      await post('/api/issues', {
+        project_id: project.id,
+        title: 'Manual review comments',
+        status: 'todo',
+        assignee_agent_id: agent.id,
+      })
+    ).data;
+    const issueId = issue.id;
+    await post(`/api/issues/${issueId}/run`, {});
+    await waitUntil(() => {
+      const runs = store.listRuns(issueId);
+      return runs.length === 1 && runs[0].status === 'succeeded';
+    });
+    expect(store.getIssue(issueId)!.status).toBe('in_review');
+
+    const comment = await post(`/api/issues/${issueId}/comments`, { body: 'Please adjust this' });
+    expect(comment.status).toBe(201);
+    await Bun.sleep(40);
+    const detail = store.getIssue(issueId)!;
+    expect(detail.status).toBe('todo');
+    expect(detail.runs).toHaveLength(1);
+    expect(detail.active_run).toBeNull();
+    expect(detail.comments.some((item) => item.author_type === 'user' && item.body === 'Please adjust this')).toBe(true);
   });
 
   test('auto_run starts when an Agent is assigned to a To Do task', async () => {
@@ -818,52 +959,6 @@ printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"
     const diff = await api(`/api/issues/${issue.id}/changes/file?path=${encodeURIComponent('drafts/post.md')}`);
     expect(diff.status).toBe(200);
     expect(diff.data.diff).toContain('+hello');
-  });
-
-  test('browses and previews workspace files for a task', async () => {
-    const workspace = join(tmp, 'artifact-workspace');
-    mkdirSync(join(workspace, 'deliverables'), { recursive: true });
-    writeFileSync(join(workspace, 'deliverables', 'report.md'), '# Report\n\nAll good.\n');
-    writeFileSync(join(workspace, 'deliverables', 'hero.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]));
-
-    const project = (await post('/api/projects', { name: 'Artifacts', key: 'ART', repo_path: workspace })).data;
-    const issue = (await post('/api/issues', { project_id: project.id, title: 'Produce deliverables' })).data;
-
-    const listing = await api(`/api/issues/${issue.id}/files`);
-    expect(listing.status).toBe(200);
-    expect(listing.data.available).toBe(true);
-    expect(listing.data.entries.map((entry: any) => entry.path)).toEqual(['deliverables']);
-
-    const nested = await api(`/api/issues/${issue.id}/files?path=deliverables`);
-    expect(nested.data.entries.map((entry: any) => entry.path)).toEqual(['deliverables/hero.png', 'deliverables/report.md']);
-
-    const content = await api(`/api/issues/${issue.id}/files/content?path=${encodeURIComponent('deliverables/report.md')}`);
-    expect(content.status).toBe(200);
-    expect(content.data.kind).toBe('markdown');
-    expect(content.data.content).toContain('All good.');
-
-    const image = await api(`/api/issues/${issue.id}/files/content?path=${encodeURIComponent('deliverables/hero.png')}`);
-    expect(image.data.kind).toBe('image');
-    expect(image.data.mime).toBe('image/png');
-
-    const search = await api(`/api/issues/${issue.id}/files/search?q=report`);
-    expect(search.status).toBe(200);
-    expect(search.data.results.map((entry: any) => entry.path)).toEqual(['deliverables/report.md']);
-
-    const rawUrl = `${server.url}/api/issues/${issue.id}/files/raw?path=${encodeURIComponent('deliverables/hero.png')}&token=${TOKEN}`;
-    expect((await fetch(`${server.url}/api/issues/${issue.id}/files/raw?path=deliverables/hero.png`)).status).toBe(401);
-    const raw = await fetch(rawUrl);
-    expect(raw.status).toBe(200);
-    expect(raw.headers.get('content-type')).toBe('image/png');
-    expect(new Uint8Array(await raw.arrayBuffer())[0]).toBe(0x89);
-
-    const traversal = await api(`/api/issues/${issue.id}/files/content?path=${encodeURIComponent('../escape.txt')}`);
-    expect(traversal.status).toBe(200);
-    expect(traversal.data.available).toBe(false);
-    const rawTraversal = await fetch(
-      `${server.url}/api/issues/${issue.id}/files/raw?path=${encodeURIComponent('../escape.txt')}&token=${TOKEN}`,
-    );
-    expect(rawTraversal.status).toBe(400);
   });
 
   test('returns git changes for projects bound to a repository', async () => {

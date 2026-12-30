@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use flate2::read::GzDecoder;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
@@ -38,6 +40,45 @@ fn dev_daemon_command() -> Command {
     cmd
 }
 
+fn extract_daemon(app: &AppHandle, packed: &Path, daemon_name: &str) -> Result<PathBuf, String> {
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("无法定位缓存目录: {e}"))?;
+    fs::create_dir_all(&cache_dir).map_err(|e| format!("无法创建缓存目录: {e}"))?;
+    let target = cache_dir.join(format!("{}-{}", env!("CARGO_PKG_VERSION"), daemon_name));
+    if target.exists() {
+        return Ok(target);
+    }
+
+    let temp = cache_dir.join(format!(
+        "{}-{}-{}.tmp",
+        env!("CARGO_PKG_VERSION"),
+        daemon_name,
+        std::process::id()
+    ));
+    let source = File::open(packed).map_err(|e| format!("无法读取 daemon 资源: {e}"))?;
+    let mut decoder = GzDecoder::new(BufReader::new(source));
+    let mut out = File::create(&temp).map_err(|e| format!("无法创建 daemon: {e}"))?;
+    std::io::copy(&mut decoder, &mut out).map_err(|e| format!("无法解压 daemon: {e}"))?;
+    drop(out);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&temp, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("无法设置 daemon 权限: {e}"))?;
+    }
+
+    if let Err(err) = fs::rename(&temp, &target) {
+        let _ = fs::remove_file(&temp);
+        if !target.exists() {
+            return Err(format!("无法安装 daemon: {err}"));
+        }
+    }
+    Ok(target)
+}
+
 fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
     let resource_dir = app.path().resource_dir().ok();
     let daemon_name = if cfg!(windows) {
@@ -45,10 +86,15 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
     } else {
         "litecode-daemon"
     };
-    let packaged = resource_dir
+    let packed_name = format!("{daemon_name}.gz");
+    let packed = resource_dir
         .as_ref()
-        .map(|dir| dir.join("bin").join(daemon_name))
+        .map(|dir| dir.join("bin").join(&packed_name))
         .filter(|path| path.exists());
+    let packaged = match packed {
+        Some(path) => Some(extract_daemon(app, &path, daemon_name)?),
+        None => None,
+    };
 
     let override_bin = std::env::var("LITECODE_DAEMON_BIN")
         .ok()

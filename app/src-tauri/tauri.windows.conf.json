@@ -3,7 +3,7 @@
   "bundle": {
     "targets": ["nsis"],
     "resources": {
-      "resources/bin/litecode-daemon.exe": "bin/litecode-daemon.exe"
+      "resources/bin/litecode-daemon.exe.gz": "bin/litecode-daemon.exe.gz"
     },
     "windows": {
       "nsis": {

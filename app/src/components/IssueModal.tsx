@@ -178,7 +178,7 @@ export function IssueModal({
             <small>
               {autoRun
                 ? canAutoStart
-                  ? 'The Agent starts immediately after creating, and again after Request Changes, Reopen, or moving this task to To Do — no need to click Start Agent each stage.'
+                  ? 'The Agent starts immediately after creating, and again after feedback comments in review, Reopen, or moving this task to To Do — no need to click Start Agent each stage.'
                   : !assigneeId
                     ? 'Auto-run is saved on this task. Assign an Agent and move it to To Do and it will start automatically.'
                     : 'Auto-run is saved on this task. It starts automatically once the task is in To Do.'

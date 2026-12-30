@@ -65,7 +65,7 @@ export function parseClaudeLine(line: string): AgentEvent[] {
   if (type === 'system') {
     if (msg.subtype === 'init') {
       const sid = typeof msg.session_id === 'string' ? msg.session_id : '';
-      return [{ type: 'status', content: sid ? `Session started · ${sid}` : 'Session started' }];
+      return [{ type: 'status', content: sid ? `Session started · ${sid}` : 'Session started', ...(sid ? { session_id: sid } : {}) }];
     }
     return [];
   }
@@ -124,10 +124,12 @@ export function parseClaudeLine(line: string): AgentEvent[] {
   if (type === 'result') {
     const isError = msg.is_error === true;
     const text = typeof msg.result === 'string' ? msg.result.trim() : '';
+    const sid = typeof msg.session_id === 'string' ? msg.session_id : '';
+    const session = sid ? { session_id: sid } : {};
     if (isError) {
-      return [{ type: 'result', ok: false, content: text || String(msg.error ?? msg.subtype ?? 'Run failed') }];
+      return [{ type: 'result', ok: false, content: text || String(msg.error ?? msg.subtype ?? 'Run failed'), ...session }];
     }
-    return [{ type: 'result', ok: true, content: text }];
+    return [{ type: 'result', ok: true, content: text, ...session }];
   }
 
   return [];
