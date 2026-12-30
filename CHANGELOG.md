@@ -5,6 +5,19 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.8] - 2026-12-30
+
+### Fixed
+
+- **Sidebar footer overlap** — shortened daemon status labels (`Daemon online` / `Reconnecting…`), constrained the title area, kept the version number and update icon from colliding, and cleaned up progress bar spacing inside the daemon card.
+
+### Release artifacts
+
+- macOS arm64: `litecode-0.1.8-macos-arm64.dmg`
+- macOS x64: `litecode-0.1.8-macos-x64.dmg`
+- Linux x64: `litecode-0.1.8-linux-x64.deb`, `litecode-0.1.8-linux-x64.AppImage`
+- Windows x64: `litecode-0.1.8-windows-x64-setup.exe`
+
 ## [0.1.7] - 2026-12-30
 
 ### Added

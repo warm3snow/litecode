@@ -290,7 +290,7 @@ export function Sidebar({
                 type="button"
               >
                 <span className={`status-dot ${connected ? 'online' : 'offline'}`} />
-                <span className="daemon-title">{connected ? 'Local daemon online' : 'Reconnecting to daemon'}</span>
+                <span className="daemon-title">{connected ? 'Daemon online' : 'Reconnecting…'}</span>
               </button>
               <span className="daemon-ver">v{version || '…'}</span>
               <button

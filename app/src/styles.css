@@ -485,13 +485,13 @@ select:focus-visible {
   color: inherit;
   cursor: pointer;
   text-align: left;
+  overflow: hidden;
 }
 
 .update-trigger {
   flex: none;
   width: 18px;
   height: 18px;
-  margin-right: -3px;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -589,6 +589,7 @@ select:focus-visible {
   font-size: 9.5px;
   color: var(--text-mute);
   flex: none;
+  white-space: nowrap;
 }
 
 .daemon-meta {
