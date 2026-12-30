@@ -961,6 +961,52 @@ printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"
     expect(diff.data.diff).toContain('+hello');
   });
 
+  test('browses and previews workspace files for a task', async () => {
+    const workspace = join(tmp, 'artifact-workspace');
+    mkdirSync(join(workspace, 'deliverables'), { recursive: true });
+    writeFileSync(join(workspace, 'deliverables', 'report.md'), '# Report\n\nAll good.\n');
+    writeFileSync(join(workspace, 'deliverables', 'hero.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]));
+
+    const project = (await post('/api/projects', { name: 'Artifacts', key: 'ART', repo_path: workspace })).data;
+    const issue = (await post('/api/issues', { project_id: project.id, title: 'Produce deliverables' })).data;
+
+    const listing = await api(`/api/issues/${issue.id}/files`);
+    expect(listing.status).toBe(200);
+    expect(listing.data.available).toBe(true);
+    expect(listing.data.entries.map((entry: any) => entry.path)).toEqual(['deliverables']);
+
+    const nested = await api(`/api/issues/${issue.id}/files?path=deliverables`);
+    expect(nested.data.entries.map((entry: any) => entry.path)).toEqual(['deliverables/hero.png', 'deliverables/report.md']);
+
+    const content = await api(`/api/issues/${issue.id}/files/content?path=${encodeURIComponent('deliverables/report.md')}`);
+    expect(content.status).toBe(200);
+    expect(content.data.kind).toBe('markdown');
+    expect(content.data.content).toContain('All good.');
+
+    const image = await api(`/api/issues/${issue.id}/files/content?path=${encodeURIComponent('deliverables/hero.png')}`);
+    expect(image.data.kind).toBe('image');
+    expect(image.data.mime).toBe('image/png');
+
+    const search = await api(`/api/issues/${issue.id}/files/search?q=report`);
+    expect(search.status).toBe(200);
+    expect(search.data.results.map((entry: any) => entry.path)).toEqual(['deliverables/report.md']);
+
+    const rawUrl = `${server.url}/api/issues/${issue.id}/files/raw?path=${encodeURIComponent('deliverables/hero.png')}&token=${TOKEN}`;
+    expect((await fetch(`${server.url}/api/issues/${issue.id}/files/raw?path=deliverables/hero.png`)).status).toBe(401);
+    const raw = await fetch(rawUrl);
+    expect(raw.status).toBe(200);
+    expect(raw.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await raw.arrayBuffer())[0]).toBe(0x89);
+
+    const traversal = await api(`/api/issues/${issue.id}/files/content?path=${encodeURIComponent('../escape.txt')}`);
+    expect(traversal.status).toBe(200);
+    expect(traversal.data.available).toBe(false);
+    const rawTraversal = await fetch(
+      `${server.url}/api/issues/${issue.id}/files/raw?path=${encodeURIComponent('../escape.txt')}&token=${TOKEN}`,
+    );
+    expect(rawTraversal.status).toBe(400);
+  });
+
   test('returns git changes for projects bound to a repository', async () => {
     const repo = join(tmp, 'repo');
     mkdirSync(repo, { recursive: true });

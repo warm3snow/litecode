@@ -7,9 +7,9 @@
     <title>Litecode — Hand tasks to AI, then review the result</title>
     <meta
       name="description"
-      content="Litecode is a free desktop app that turns plain-language tasks into finished documents, images, videos, websites, or code using the AI tool already installed on the computer. Review results with task-scoped Git diffs and comment feedback that continues the Agent session. No account, no cloud — files stay in a local folder."
+      content="Litecode is a free desktop app that turns plain-language tasks into finished documents, images, videos, websites, or code using the AI tool already installed on the computer. Review results with task-scoped Git diffs, a read-only workspace Explorer, and comment feedback that continues the Agent session. No account, no cloud — files stay in a local folder."
     />
-    <meta name="keywords" content="local AI agent, desktop workbench, AI task board, agent session resume, comment feedback, Git diff review, agent runtime, Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, skills, Tauri, macOS, Linux, Windows, MIT, Multica alternative" />
+    <meta name="keywords" content="local AI agent, desktop workbench, AI task board, workspace explorer, file preview, agent session resume, comment feedback, Git diff review, system tray, agent runtime, Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, skills, Tauri, macOS, Linux, Windows, MIT, Multica alternative" />
     <meta name="author" content="warm3snow" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#f7f7f8" />
@@ -44,7 +44,7 @@
             "@id": "https://warm3snow.github.io/litecode/#website",
             "url": "https://warm3snow.github.io/litecode/",
             "name": "Litecode",
-            "description": "A free desktop app that turns plain-language tasks into finished work using the AI assistant already installed on your computer, with task-scoped Git diffs and comment feedback that continues the Agent session.",
+            "description": "A free desktop app that turns plain-language tasks into finished work using the AI assistant already installed on your computer, with task-scoped Git diffs, a read-only workspace Explorer, and comment feedback that continues the Agent session.",
             "inLanguage": "en",
             "dateModified": "2026-12-30",
             "publisher": { "@id": "https://warm3snow.github.io/litecode/#publisher" }
@@ -66,7 +66,7 @@
             "applicationCategory": "ProductivityApplication",
             "applicationSubCategory": "Desktop AI task workbench",
             "operatingSystem": "macOS, Linux, Windows",
-            "softwareVersion": "0.1.5",
+            "softwareVersion": "0.1.6",
             "dateModified": "2026-12-30",
             "license": "https://opensource.org/licenses/MIT",
             "releaseNotes": "https://github.com/warm3snow/litecode/blob/master/CHANGELOG.md",
@@ -82,6 +82,9 @@
               "Full task page with comments, screenshot paste, run history, review actions, and collapsible sidebar",
               "Projects with a unified Workspace (any local folder or built-in workspace) and optional Enable Git",
               "Task-scoped Changes panel with per-file Git diffs, directory tree, and maximize",
+              "Read-only workspace Explorer with lazy directory tree, file search, changed-file markers, and maximize",
+              "Explorer previews for text/code, Markdown tables, images, video, audio, and PDF; other files open in the system app",
+              "System tray icon: click to show or hide the window, close-to-tray keeps runs going, tray menu quits",
               "Review feedback in comments: sending a comment from To Review returns the task to To Do and queues session-reusing follow-up runs",
               "Compact card and list views for Projects, with a Projects back button on task boards",
               "Agent Runtimes: Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, 19 ACP runtimes, or a custom command",
@@ -123,7 +126,7 @@
               {
                 "@type": "HowToStep",
                 "name": "Write a task and review the result",
-                "text": "Create a task, assign an Agent, click Start Agent or enable Auto-run, watch live streaming logs, press Review to inspect the Changes diff, then accept the result or send a feedback comment with a screenshot that continues the Agent session."
+                "text": "Create a task, assign an Agent, click Start Agent or enable Auto-run, watch live streaming logs, review the reply and files in the Changes diff or workspace Explorer, then accept the result or send a feedback comment with a screenshot that continues the Agent session."
               }
             ]
           },
@@ -192,7 +195,7 @@
                 "name": "Does Litecode require Git?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. Git is optional. Projects use a single Workspace folder, with an Enable Git toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs."
+                  "text": "No. Git is optional. Projects use a single Workspace folder, with an Enable Git toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs. The Explorer works in any workspace, Git or not."
                 }
               },
               {
@@ -200,7 +203,7 @@
                 "name": "How do I inspect task outputs?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Open any task and press Review next to Accept to open the Changes panel. For Git workspaces it shows every file changed by the task in a directory tree with per-file diffs, and the panel can be maximized. Run output streams live in the task thread, every run is listed in Properties, and deliverables stay in the project Workspace folder."
+                  "text": "Open any task and use the Changes / Explorer panel. Explorer is a read-only file browser with search, changed-file markers, and previews for text/code, Markdown tables, images, video, audio, and PDF; other binary files can be opened in the system app. Right-click a file or folder for Finder, Terminal, and path actions. The panel can be maximized. Run output streams live in the task thread, every run is listed in Properties, and deliverables stay in the project Workspace folder."
                 }
               },
               {
@@ -1909,7 +1912,7 @@
       <section class="hero" style="padding-bottom: 10px">
         <div class="container">
           <div class="hero-copy">
-            <div class="eyebrow"><span class="dot"></span>v0.1.5 · Free and open source</div>
+            <div class="eyebrow"><span class="dot"></span>v0.1.6 · Free and open source</div>
             <h1>Give AI a task.<br />Check the result.<br />Keep the files.</h1>
             <p class="hero-sub">
               Litecode is a free desktop app that turns plain-language requests into finished documents,
@@ -2026,7 +2029,7 @@
                       <span>Look over the finished work, the agent's reply, and any changed files before accepting or leaving feedback in the comments.</span>
                     </div>
                     <div class="mock-review-actions">
-                      <span class="mock-btn">Review</span>
+                      <span class="mock-btn">Explore Files</span>
                       <span class="mock-btn primary">Accept</span>
                     </div>
                   </div>
@@ -2181,7 +2184,7 @@
                 </svg>
               </div>
               <h3>See every change and every deliverable</h3>
-              <p>For Git workspaces, open Review beside Accept to browse task changes in a directory tree with line-level diffs and maximize the panel when you need more room. Sending a comment from review returns the task to To Do and continues the same Agent session.</p>
+              <p>For Git workspaces, browse task changes in a tree with line-level diffs. In any workspace, open the read-only Explorer to search files and preview text, Markdown tables, images, audio, video, or PDF — then right-click to reveal in Finder, open Terminal, or copy a path. Maximize the panel when you need more room. Sending a comment from review returns the task to To Do and continues the same Agent session.</p>
             </article>
             <article class="feature-card">
               <div class="feature-icon">
@@ -2232,7 +2235,7 @@
             <div class="step">
               <span class="step-num">04</span>
               <h3>Review and refine</h3>
-              <p>Watch progress stream live, press Review to check the Changes diff, then accept it — or leave a comment with screenshots and the task returns to To Do for another pass, reusing the same Agent session.</p>
+              <p>Watch progress stream live, check the reply and files in the Changes diff or Explorer, then accept it — or leave a comment with screenshots and the task returns to To Do for another pass, reusing the same Agent session.</p>
             </div>
           </div>
         </div>
@@ -2355,7 +2358,7 @@
                 </tr>
                 <tr>
                   <th scope="row">Review flow</th>
-                  <td class="is-lite">Explicit Start or optional Auto-run, To Review gate, screenshot feedback with queued session-reusing runs, task-scoped Git diff</td>
+                  <td class="is-lite">Explicit Start or optional Auto-run, To Review gate, screenshot feedback with queued session-reusing runs, task-scoped Git diff and workspace Explorer with previews</td>
                   <td>Agents pick up assigned issues, post results in comments, and review diffs together</td>
                 </tr>
                 <tr>
@@ -2427,11 +2430,11 @@
             </details>
             <details class="faq-item">
               <summary>Does Litecode require Git?</summary>
-              <p>No. Git is optional. Projects use a single Workspace folder, with an Enable Git toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs.</p>
+              <p>No. Git is optional. Projects use a single Workspace folder, with an Enable Git toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs. The Explorer works in any workspace, Git or not.</p>
             </details>
             <details class="faq-item">
               <summary>How do I inspect task outputs?</summary>
-              <p>Open any task and press Review next to Accept to open the Changes panel. For Git workspaces it shows every file changed by the task in a directory tree with per-file diffs, and the panel can be maximized. Run output streams live in the task thread, every run is listed in Properties, and deliverables stay in the project Workspace folder.</p>
+              <p>Open any task and use the Changes / Explorer panel. Explorer is a read-only file browser with search, changed-file markers, and previews for text/code, Markdown tables, images, video, audio, and PDF; other binary files can be opened in the system app. Right-click a file or folder for Finder, Terminal, and path actions. The panel can be maximized. Run output streams live in the task thread, every run is listed in Properties, and deliverables stay in the project Workspace folder.</p>
             </details>
             <details class="faq-item">
               <summary>How does task review work in Litecode?</summary>
@@ -2456,23 +2459,23 @@
               <div class="dl-grid">
                 <div class="dl-row">
                   <div class="dl-info"><strong>macOS · Apple Silicon</strong><span>arm64 · .dmg</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.5-macos-arm64.dmg">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.6-macos-arm64.dmg">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>macOS · Intel</strong><span>x86_64 · .dmg</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.5-macos-x64.dmg">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.6-macos-x64.dmg">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>Windows · x64</strong><span>x86_64 · .exe installer</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.5-windows-x64-setup.exe">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.6-windows-x64-setup.exe">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>Linux · x64 (DEB)</strong><span>x86_64 · .deb</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.5-linux-x64.deb">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.6-linux-x64.deb">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>Linux · x64 (AppImage)</strong><span>x86_64 · portable .AppImage</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.5-linux-x64.AppImage">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.6-linux-x64.AppImage">Download</a>
                 </div>
               </div>
               <div class="download-actions">

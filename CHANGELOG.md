@@ -5,6 +5,26 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.6] - 2026-12-30
+
+### Added
+
+- **System tray icon** — Litecode stays available from the menu bar/tray: left-click the icon to show or hide the main window, use the tray menu to show the app or quit completely, closing the window minimizes it instead of stopping background runs, and clicking the Dock icon restores the window.
+- **Workspace Explorer restored** — every task page again offers the read-only Explorer beside Changes: lazy directory tree, file search, changed-file markers, previews for text/code, Markdown, images, video, audio, and PDF, right-click Finder / Terminal / path actions, and a maximize button. The local daemon serves the `/api/issues/:id/files` endpoints again, confined to the project workspace.
+- **Developer guide** — added `AGENTS.md` with architecture, commands, implementation rules, verification, and release steps.
+
+### Changed
+
+- **Task review shortcuts** — the task thread header again provides `Explore Files` and `View Changes` buttons (for Git workspaces); the To Review action row shows `Accept`, while sending a feedback comment still moves the task to To Do and can auto-run in the same Agent session.
+- **Daemon cache refresh** — the extracted sidecar in the app cache is refreshed when the bundled compressed sidecar is newer, so updates do not reuse an older daemon binary.
+
+### Release artifacts
+
+- macOS arm64: `litecode-0.1.6-macos-arm64.dmg`
+- macOS x64: `litecode-0.1.6-macos-x64.dmg`
+- Linux x64: `litecode-0.1.6-linux-x64.deb`, `litecode-0.1.6-linux-x64.AppImage`
+- Windows x64: `litecode-0.1.6-windows-x64-setup.exe`
+
 ## [0.1.5] - 2026-12-30
 
 ### Added

@@ -18,6 +18,9 @@ import type {
   RunEvent,
   Skill,
   WSMessage,
+  WorkspaceFilePreview,
+  WorkspaceListing,
+  WorkspaceSearchResult,
 } from './types';
 
 function devFallbackInfo(): DaemonInfo | null {
@@ -354,6 +357,27 @@ export class DaemonClient {
     return this.request<GitFileDiff>(
       `/api/issues/${encodeURIComponent(issueId)}/changes/file?path=${encodeURIComponent(path)}`,
     );
+  }
+
+  getIssueFiles(issueId: string, path = ''): Promise<WorkspaceListing> {
+    const query = path ? `?path=${encodeURIComponent(path)}` : '';
+    return this.request<WorkspaceListing>(`/api/issues/${encodeURIComponent(issueId)}/files${query}`);
+  }
+
+  searchIssueFiles(issueId: string, query: string): Promise<WorkspaceSearchResult> {
+    return this.request<WorkspaceSearchResult>(
+      `/api/issues/${encodeURIComponent(issueId)}/files/search?q=${encodeURIComponent(query)}`,
+    );
+  }
+
+  getIssueFileContent(issueId: string, path: string): Promise<WorkspaceFilePreview> {
+    return this.request<WorkspaceFilePreview>(
+      `/api/issues/${encodeURIComponent(issueId)}/files/content?path=${encodeURIComponent(path)}`,
+    );
+  }
+
+  issueFileRawUrl(issueId: string, path: string): string {
+    return `${this.info.url}/api/issues/${encodeURIComponent(issueId)}/files/raw?path=${encodeURIComponent(path)}&token=${encodeURIComponent(this.info.token)}`;
   }
 
   addComment(issueId: string, body: string, attachmentIds: string[] = []): Promise<Comment> {

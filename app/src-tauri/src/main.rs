@@ -8,7 +8,9 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,7 +50,17 @@ fn extract_daemon(app: &AppHandle, packed: &Path, daemon_name: &str) -> Result<P
     fs::create_dir_all(&cache_dir).map_err(|e| format!("无法创建缓存目录: {e}"))?;
     let target = cache_dir.join(format!("{}-{}", env!("CARGO_PKG_VERSION"), daemon_name));
     if target.exists() {
-        return Ok(target);
+        let fresh = match (
+            fs::metadata(packed).and_then(|meta| meta.modified()),
+            fs::metadata(&target).and_then(|meta| meta.modified()),
+        ) {
+            (Ok(packed_time), Ok(target_time)) => packed_time <= target_time,
+            _ => false,
+        };
+        if fresh {
+            return Ok(target);
+        }
+        let _ = fs::remove_file(&target);
     }
 
     let temp = cache_dir.join(format!(
@@ -226,12 +238,63 @@ fn open_path(path: String) -> Result<(), String> {
     spawned.map(|_| ()).map_err(|e| format!("无法打开路径: {e}"))
 }
 
+fn show_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+fn toggle_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let visible = win.is_visible().unwrap_or(false);
+        let minimized = win.is_minimized().unwrap_or(false);
+        if visible && !minimized {
+            let _ = win.hide();
+        } else {
+            show_main_window(app);
+        }
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(DaemonState::default())
         .invoke_handler(tauri::generate_handler![daemon_info, open_path, open_url, run_in_terminal])
         .setup(|app| {
+            // 菜单栏托盘图标：点击显示/隐藏主窗口，右键菜单可单独退出
+            let show_i = MenuItem::with_id(app, "show", "Show Litecode", true, None::<&str>)?;
+            let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(
+                app,
+                &[&show_i, &PredefinedMenuItem::separator(app)?, &quit_i],
+            )?;
+            let mut tray_builder = TrayIconBuilder::new()
+                .tooltip("Litecode")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => show_main_window(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        toggle_main_window(tray.app_handle());
+                    }
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            let _tray = tray_builder.build(app)?;
+
             let handle = app.handle().clone();
             let token = random_token();
             match spawn_daemon(&handle, &token) {
@@ -247,10 +310,26 @@ fn main() {
             }
             Ok(())
         })
+        .on_window_event(|window, event| match event {
+            // Cmd+W / 关闭按钮只最小化窗口，避免后台任务被中断
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                let _ = window.minimize();
+            }
+            _ => {}
+        })
         .build(tauri::generate_context!())
         .expect("error while building Litecode")
-        .run(|app_handle, event| {
-            if let RunEvent::Exit = event {
+        .run(|app_handle, event| match event {
+            // 点击 Dock 图标时恢复主窗口
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } if !has_visible_windows => {
+                show_main_window(app_handle);
+            }
+            RunEvent::Exit => {
                 if let Ok(mut guard) = app_handle.state::<DaemonState>().child.lock() {
                     if let Some(mut child) = guard.take() {
                         let _ = child.kill();
@@ -258,5 +337,6 @@ fn main() {
                     }
                 }
             }
+            _ => {}
         });
 }

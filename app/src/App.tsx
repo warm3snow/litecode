@@ -29,6 +29,9 @@ import type {
   ProviderDetection,
   RunEvent,
   WSMessage,
+  WorkspaceFilePreview,
+  WorkspaceListing,
+  WorkspaceSearchResult,
 } from './lib/types';
 
 type ModalState =
@@ -585,6 +588,28 @@ export default function App() {
     return client.getIssueFileDiff(issueId, path);
   }, []);
 
+  const handleLoadIssueFiles = useCallback(async (issueId: string, path = ''): Promise<WorkspaceListing> => {
+    const client = clientRef.current;
+    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    return client.getIssueFiles(issueId, path);
+  }, []);
+
+  const handleSearchIssueFiles = useCallback(async (issueId: string, query: string): Promise<WorkspaceSearchResult> => {
+    const client = clientRef.current;
+    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    return client.searchIssueFiles(issueId, query);
+  }, []);
+
+  const handleLoadIssueFile = useCallback(async (issueId: string, path: string): Promise<WorkspaceFilePreview> => {
+    const client = clientRef.current;
+    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    return client.getIssueFileContent(issueId, path);
+  }, []);
+
+  const issueFileRawUrl = useCallback((issueId: string, path: string): string => {
+    return clientRef.current?.issueFileRawUrl(issueId, path) ?? '';
+  }, []);
+
   const handleStartRun = async (id: string) => {
     const run = await requireClient().startRun(id);
     selectedRunIdRef.current = run.id;
@@ -744,6 +769,15 @@ export default function App() {
             attachmentUrl={attachmentUrl}
             onLoadChanges={handleLoadChanges}
             onLoadFileDiff={handleLoadFileDiff}
+            onLoadIssueFiles={handleLoadIssueFiles}
+            onSearchIssueFiles={handleSearchIssueFiles}
+            onLoadIssueFile={handleLoadIssueFile}
+            issueFileRawUrl={issueFileRawUrl}
+            onOpenPath={(path) => void openLocalPath(path).catch((err) => toastError(err))}
+            onOpenTerminal={(dir) => {
+              const escaped = dir.replace(/'/g, `'\\''`);
+              void runLoginInTerminal(`cd '${escaped}'`).catch((err) => toastError(err));
+            }}
             onSelectRun={selectRun}
           />
         ) : runtimePageOpen ? (
