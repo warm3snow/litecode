@@ -47,6 +47,9 @@ interface ActiveRun {
 }
 
 const MAX_OUTPUT_CHARS = 12_000;
+const MAX_EVENT_CHARS = 20_000;
+const MAX_STREAM_CHARS = 100_000;
+const STREAM_FLUSH_INTERVAL_MS = 250;
 
 function capOutput(text: string, limit = MAX_OUTPUT_CHARS): string {
   if (text.length <= limit) return text;
@@ -288,12 +291,22 @@ export class Runner {
     let streamEvent: RunEvent | null = null;
     let streamType = '';
     let streamContent = '';
+    let streamDirty = false;
+    let streamFlushedAt = 0;
     let streamedText = '';
     let streamedThinking = '';
     const endStream = (): void => {
+      if (streamEvent && streamDirty) {
+        try {
+          streamEvent = this.store.updateRunEventContent(streamEvent.id, streamContent);
+        } catch {
+          /* store may be closed during shutdown */
+        }
+      }
       streamEvent = null;
       streamType = '';
       streamContent = '';
+      streamDirty = false;
     };
     const push = (type: string, content: string): void => {
       endStream();
@@ -302,10 +315,11 @@ export class Runner {
         streamedThinking = '';
       }
       if (type !== 'text' && type !== 'thinking' && assistantText) assistantBreak = true;
-      const event = this.store.addRunEvent(runId, type, content);
+      const clipped = content.length > MAX_EVENT_CHARS ? `${content.slice(0, MAX_EVENT_CHARS)}\n… (truncated)` : content;
+      const event = this.store.addRunEvent(runId, type, clipped);
       this.emit({ type: 'run.event', runId, issueId, event });
     };
-    // Emit every delta immediately: no debounce, no chunk buffering.
+    // Emit every delta immediately, but coalesce persistence so long streams do not hammer SQLite.
     const pushStream = (type: string, content: string): void => {
       if (streamEvent && streamType !== type) endStream();
       if (!streamEvent) {
@@ -313,11 +327,24 @@ export class Runner {
         streamEvent = event;
         streamType = type;
         streamContent = content;
+        streamDirty = false;
+        streamFlushedAt = Date.now();
         this.emit({ type: 'run.event', runId, issueId, event });
         return;
       }
       streamContent += content;
-      streamEvent = this.store.updateRunEventContent(streamEvent.id, streamContent);
+      if (streamContent.length > MAX_STREAM_CHARS) {
+        streamContent = `${streamContent.slice(0, MAX_STREAM_CHARS)}\n… (truncated)`;
+      }
+      const now = Date.now();
+      if (now - streamFlushedAt >= STREAM_FLUSH_INTERVAL_MS) {
+        streamEvent = this.store.updateRunEventContent(streamEvent.id, streamContent);
+        streamDirty = false;
+        streamFlushedAt = now;
+      } else {
+        streamEvent = { ...streamEvent, content: streamContent };
+        streamDirty = true;
+      }
       this.emit({ type: 'run.event', runId, issueId, event: streamEvent });
     };
 
@@ -671,6 +698,11 @@ export class Runner {
     } catch (err) {
       console.error('[runner] finalize failed', err);
     } finally {
+      try {
+        endStream();
+      } catch {
+        /* store may be closed during shutdown */
+      }
       closeStdin?.();
       if (entry.timer) clearTimeout(entry.timer);
       entry.proc = undefined;

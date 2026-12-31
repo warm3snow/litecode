@@ -257,6 +257,7 @@ export interface AppUpdateInfo {
   releaseUrl: string;
   downloadUrl: string | null;
   downloadSize: number | null;
+  downloadSha256: string | null;
   assetName: string | null;
 }
 

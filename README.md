@@ -1,5 +1,7 @@
 # Litecode
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 [![GitHub release](https://img.shields.io/github/v/release/warm3snow/litecode?color=18181b)](https://github.com/warm3snow/litecode/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/warm3snow/litecode?color=7ddc9a)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)](#install)
@@ -26,6 +28,7 @@ Litecode is a free desktop app that gives an AI assistant a proper place to work
 - **Uses the AI already on your computer.** Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes are detected automatically, and custom commands work too. Missing ones can be installed or updated from inside the app, and each Agent can pick its own model. No API keys to paste, no model lock-in.
 - **Ways of working you save once.** Skills are short instruction sets — a tone of voice, a design checklist, a review process — that can be attached to any Agent so every run follows them.
 - **Watch it work, inspect the result.** Follow steps and output live as they stream, and reopen any past run from the thread or the run list. Every task page has two review views: a task-scoped **Changes** diff for Git workspaces, and a read-only **Explorer** for every workspace. Explorer searches files, marks changed files, previews text, Markdown tables, images, video, audio, and PDF, and offers right-click actions for Finder, Terminal, and paths. The panel can be maximized when you need more room. Projects can be shown as compact cards or as a list.
+- **English or 简体中文.** Switch the app and website between English and Simplified Chinese at any time; the choice is remembered.
 - **Stays out of the way.** Runs keep going when you close the window — Litecode minimizes to the menu bar/tray, where a click shows or hides the window and the tray menu quits completely. Local and lightweight: no account, no cloud, no subscription. Projects, tasks, Agents, Skills, and run history live in `~/.litecode/litecode.db`.
 
 ## How it works
@@ -63,10 +66,10 @@ Pick the package for the system from [Releases](https://github.com/warm3snow/lit
 
 | Platform | File |
 |---|---|
-| macOS (Apple Silicon) | `litecode-0.1.9-macos-arm64.dmg` |
-| macOS (Intel) | `litecode-0.1.9-macos-x64.dmg` |
-| Windows (x64) | `litecode-0.1.9-windows-x64-setup.exe` |
-| Linux (x64) | `litecode-0.1.9-linux-x64.deb` or `litecode-0.1.9-linux-x64.AppImage` |
+| macOS (Apple Silicon) | `litecode-1.0.0-macos-arm64.dmg` |
+| macOS (Intel) | `litecode-1.0.0-macos-x64.dmg` |
+| Windows (x64) | `litecode-1.0.0-windows-x64-setup.exe` |
+| Linux (x64) | `litecode-1.0.0-linux-x64.deb` or `litecode-1.0.0-linux-x64.AppImage` |
 
 1. Install the package. On macOS, if Gatekeeper complains on first launch, right-click the app and choose Open.
 2. Make sure at least one AI app above is installed and signed in.
@@ -87,13 +90,34 @@ Bun / TypeScript daemon (single binary)
   ├─ Adapters — Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, ACP runtimes, custom commands
 ```
 
+## Network & privacy
+
+Litecode is local-first and has no account, telemetry, analytics, or cloud backend. The desktop app itself only initiates two kinds of outbound requests:
+
+- **npm registry** — at daemon startup, Litecode checks the latest published versions of Agent Runtime packages so the Agent Runtime page can show update hints. Set `LITECODE_VERSION_CHECK=0` to disable this check; set `LITECODE_NPM_REGISTRY` to point at a mirror.
+- **GitHub Releases** — only when you click the update icon beside the version in the sidebar, Litecode queries the latest release and, if newer, downloads and installs the platform package (verifying its SHA-256 digest when provided).
+
+Everything else runs on your machine; network requests made by Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, ACP runtimes, or custom runtimes are controlled by those tools and your sign-in.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) — components, startup sequence, auth, run lifecycle, update flow.
+- [HTTP API](docs/API.md) — routes, authentication, events, and error behavior.
+- [State machine](docs/STATE_MACHINE.md) — task and run transitions, auto-run, queueing, recovery.
+- [Database](docs/DATABASE.md) — schema, migrations, and retention notes.
+- [Development](docs/DEVELOPMENT.md) — local setup, commands, tests, and code layout.
+- [Release guide](docs/RELEASE.md) — version bumping, CI, packaging, and update trust model.
+- [Security policy](SECURITY.md) — local threat model and reporting.
+- [Troubleshooting](docs/TROUBLESHOOTING.md) — common startup and runtime issues.
+- [Contributing](CONTRIBUTING.md) — workflow, terminology, and review expectations.
+
 ## FAQ
 
 **Is Litecode free and open source?**
 Yes. Litecode is MIT licensed and free to download, use, fork, and modify. There is no account, subscription, or credit system; it uses the model quota of the AI runtime you already signed in to.
 
 **Does Litecode require an account or cloud service?**
-No. Litecode is local-first: a Tauri 2 desktop app with a local Bun/TypeScript daemon. Projects, tasks, Agents, Skills, and run history live in `~/.litecode/litecode.db`; the only network calls are the ones your chosen AI runtime makes.
+No. Litecode is local-first: a Tauri 2 desktop app with a local Bun/TypeScript daemon. Projects, tasks, Agents, Skills, and run history live in `~/.litecode/litecode.db`. Litecode itself makes no account, analytics, or telemetry calls; the only outbound requests it initiates are npm registry version checks for installed Agent Runtime packages (disable with `LITECODE_VERSION_CHECK=0`) and GitHub Releases requests when you check for or install an app update. Other network calls are made by your chosen AI runtime.
 
 **Does Litecode require Git?**
 No. Git is optional. Projects use a single Workspace folder, with an `Enable Git` toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs. The Explorer works in any workspace, Git or not.
@@ -103,6 +127,9 @@ Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes 
 
 **How do I inspect task outputs?**
 Open any task and use the Changes / Explorer panel. Explorer is a read-only file browser with search, changed-file markers, and previews for text/code, Markdown tables, images, video, audio, and PDF; other binary files can be opened in the system app. Right-click a file or folder for Finder, Terminal, and path actions. The panel can be maximized. Final answers and past runs are in the task thread and Properties panel, and all deliverables stay in the project's Workspace folder.
+
+**Why do the UI and docs use both "Task" and "Issue"?**
+The interface and user-facing docs call them tasks. The HTTP API, SQLite schema, and source code use `issue` / `issues` for the same entity; see the terminology note in `CONTRIBUTING.md`.
 
 **How does review work?**
 An Agent's result is posted as a comment and waits in To Review. Accept it to finish, or comment with what to change and pasted screenshots: sending a comment from review returns the task to To Do, and with Auto-run on the assigned Agent starts again in the same session. Comments sent while the Agent is running queue up and run in order. Runs start when you press Start, or automatically when Auto-run is enabled for a task.

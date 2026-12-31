@@ -1,5 +1,7 @@
 # Litecode State Machine Design
 
+> **Historical design snapshot (2026-12-28).** This document describes an earlier iteration and is kept for context. Current documentation lives in [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md), [`docs/STATE_MACHINE.md`](../STATE_MACHINE.md), and [`docs/API.md`](../API.md).
+
 > Date: 2026-12-28
 > Goal: separate the task lifecycle from the Agent run lifecycle, validate every transition centrally, and eliminate implicit transitions and the confusing "To Review → run → To Review" loop.
 

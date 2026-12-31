@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Bot, Circle, Cpu, Folder, FolderKanban, Layers, LayoutGrid, Loader2, PanelLeftClose, PanelLeftOpen, Plus, Radio, RefreshCw, Sparkles, Zap } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 import type { Agent, AppUpdateState, Project, ProviderDetection, Skill } from '../lib/types';
 import { BrandMark } from './BrandMark';
 
@@ -49,18 +50,18 @@ const VIEW_SUB: Record<View, string> = {
   agents: 'Agent Runtimes and execution status',
 };
 
-function updateTitle(state: AppUpdateState): string {
+function updateTitle(state: AppUpdateState, t: (source: string, params?: Record<string, string | number>) => string): string {
   switch (state.kind) {
     case 'idle':
-      return 'Check for updates';
+      return t('Check for updates');
     case 'checking':
-      return 'Checking for updates…';
+      return t('Checking for updates…');
     case 'downloading':
-      return `Downloading v${state.version}… ${state.percent}%`;
+      return t('Downloading v{version}… {percent}%', { version: state.version, percent: state.percent });
     case 'installing':
-      return `Installing v${state.version}…`;
+      return t('Installing v{version}…', { version: state.version });
     case 'restarting':
-      return 'Restarting Litecode…';
+      return t('Restarting Litecode…');
   }
 }
 
@@ -89,6 +90,7 @@ export function Sidebar({
   onOpenDataDir,
   onOpenUrl,
 }: SidebarProps) {
+  const { locale, setLocale, t } = useI18n();
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem('litecode.sidebar.collapsed') === '1';
@@ -111,14 +113,14 @@ export function Sidebar({
   const autoProviders = providers.filter((provider) => !provider.manual && provider.id !== 'custom');
   const installedRuntimeCount = autoProviders.filter((provider) => provider.installed).length;
   const filters: Array<{ id: AgentFilter; label: string; count: number; icon: typeof Bot }> = [
-    { id: 'all', label: 'All Agents', count: agents.length, icon: Bot },
-    { id: 'working', label: 'Working', count: workingCount, icon: Zap },
-    { id: 'idle', label: 'Idle', count: idleCount, icon: Circle },
+    { id: 'all', label: t('All Agents'), count: agents.length, icon: Bot },
+    { id: 'working', label: t('Working'), count: workingCount, icon: Zap },
+    { id: 'idle', label: t('Idle'), count: idleCount, icon: Circle },
   ];
 
   return (
     <aside className="shell-side">
-      <nav className="rail" aria-label="Main navigation">
+      <nav className="rail" aria-label={t('Main navigation')}>
         <div className="rail-brand" title="Litecode">
           <BrandMark size={34} />
         </div>
@@ -131,13 +133,13 @@ export function Sidebar({
                 key={item.id}
                 className={`rail-item ${active ? 'active' : ''}`}
                 onClick={() => onView(item.id)}
-                title={item.label}
+                title={t(item.label)}
                 type="button"
               >
                 <span className="rail-icon">
                   <Icon size={19} strokeWidth={1.8} />
                 </span>
-                <span className="rail-label">{item.label}</span>
+                <span className="rail-label">{t(item.label)}</span>
               </button>
             );
           })}
@@ -146,11 +148,11 @@ export function Sidebar({
           <button
             className="rail-status"
             onClick={onOpenDataDir}
-            title={`${connected ? 'Local daemon online' : 'Reconnecting to local daemon'} · Click to open data directory`}
+            title={connected ? t('Local daemon online · Click to open data directory') : t('Reconnecting to local daemon · Click to open data directory')}
             type="button"
           >
             <span className={`status-dot ${connected ? 'online' : 'offline'}`} />
-            <span className="rail-label">Local</span>
+            <span className="rail-label">{t('Local')}</span>
           </button>
         </div>
       </nav>
@@ -160,8 +162,8 @@ export function Sidebar({
           <button
             className="sidebar-expand-btn"
             onClick={() => setCollapsed(false)}
-            title="Expand sidebar"
-            aria-label="Expand sidebar"
+            title={t('Expand sidebar')}
+            aria-label={t('Expand sidebar')}
             type="button"
           >
             <PanelLeftOpen size={15} />
@@ -171,14 +173,14 @@ export function Sidebar({
       <div className="sidebar">
         <div className="sidebar-head">
           <div className="sidebar-head-main">
-            <div className="sidebar-title">{VIEW_TITLE[view]}</div>
-            <div className="sidebar-sub">{VIEW_SUB[view]}</div>
+            <div className="sidebar-title">{t(VIEW_TITLE[view])}</div>
+            <div className="sidebar-sub">{t(VIEW_SUB[view])}</div>
           </div>
           <button
             className="sidebar-toggle"
             onClick={() => setCollapsed(true)}
-            title="Collapse sidebar"
-            aria-label="Collapse sidebar"
+            title={t('Collapse sidebar')}
+            aria-label={t('Collapse sidebar')}
             type="button"
           >
             <PanelLeftClose size={15} />
@@ -189,7 +191,7 @@ export function Sidebar({
           <>
             <div className="side-section">
               <div className="side-label-row">
-                <span className="side-label">Views</span>
+                <span className="side-label">{t('Views')}</span>
               </div>
               <button
                 className={`project-link ${view === 'board' && selectedProjectId === null ? 'active' : ''}`}
@@ -197,14 +199,14 @@ export function Sidebar({
                 type="button"
               >
                 <Layers size={15} strokeWidth={1.8} className="project-icon" />
-                <span className="project-link-name">All Tasks</span>
+                <span className="project-link-name">{t('All Tasks')}</span>
                 <span className="project-count">{openTotal}</span>
               </button>
             </div>
             <div className="side-section side-grow">
               <div className="side-label-row">
-                <span className="side-label">Projects</span>
-                <button className="mini-btn" onClick={onNewProject} title="New project" type="button">
+                <span className="side-label">{t('Projects')}</span>
+                <button className="mini-btn" onClick={onNewProject} title={t('New project')} type="button">
                   <Plus size={14} />
                 </button>
               </div>
@@ -220,7 +222,7 @@ export function Sidebar({
                   <span className="project-count">{project.open_count}</span>
                 </button>
               ))}
-              {projects.length === 0 && <div className="side-empty">No projects yet. Create one first.</div>}
+              {projects.length === 0 && <div className="side-empty">{t('No projects yet. Create one first.')}</div>}
             </div>
           </>
         )}
@@ -229,8 +231,8 @@ export function Sidebar({
           <>
             <div className="side-section">
               <div className="side-label-row">
-                <span className="side-label">Filter</span>
-                <button className="mini-btn" onClick={onNewAgent} title="New Agent" type="button">
+                <span className="side-label">{t('Filter')}</span>
+                <button className="mini-btn" onClick={onNewAgent} title={t('New Agent')} type="button">
                   <Plus size={14} />
                 </button>
               </div>
@@ -253,16 +255,16 @@ export function Sidebar({
             <div className="side-grow" />
             <div className="side-section side-deps-section">
               <div className="side-label-row">
-                <span className="side-label">Dependencies</span>
+                <span className="side-label">{t('Dependencies')}</span>
               </div>
               <button
                 className={`project-link ${runtimePageOpen ? 'active' : ''}`}
                 onClick={onManageRuntimes}
-                title="View Agent Runtime list"
+                title={t('View Agent Runtime list')}
                 type="button"
               >
                 <Cpu size={15} strokeWidth={1.8} className="project-icon" />
-                <span className="project-link-name">Agent Runtime</span>
+                <span className="project-link-name">{t('Agent Runtime')}</span>
                 <span className="project-count">
                   {installedRuntimeCount}/{autoProviders.length}
                 </span>
@@ -273,7 +275,7 @@ export function Sidebar({
                 type="button"
               >
                 <Sparkles size={15} strokeWidth={1.8} className="project-icon" />
-                <span className="project-link-name">Skills Library</span>
+                <span className="project-link-name">{t('Skills Library')}</span>
                 <span className="project-count">{skills.length}</span>
               </button>
             </div>
@@ -286,19 +288,19 @@ export function Sidebar({
               <button
                 className="daemon-open"
                 onClick={onOpenDataDir}
-                title={dataDir || 'Data directory'}
+                title={dataDir || t('Data directory')}
                 type="button"
               >
                 <span className={`status-dot ${connected ? 'online' : 'offline'}`} />
-                <span className="daemon-title">{connected ? 'Daemon online' : 'Reconnecting…'}</span>
+                <span className="daemon-title">{connected ? t('Daemon online') : t('Reconnecting…')}</span>
               </button>
               <span className="daemon-ver">v{version || '…'}</span>
               <button
                 className={`update-trigger ${updateState.kind === 'idle' ? '' : 'active'}`}
                 onClick={onCheckUpdate}
                 disabled={updateState.kind !== 'idle'}
-                title={updateTitle(updateState)}
-                aria-label={updateTitle(updateState)}
+                title={updateTitle(updateState, t)}
+                aria-label={updateTitle(updateState, t)}
                 type="button"
               >
                 {updateState.kind === 'idle' ? (
@@ -322,21 +324,30 @@ export function Sidebar({
             <button
               className="daemon-meta daemon-meta-btn"
               onClick={onOpenDataDir}
-              title={dataDir || 'Data directory'}
+              title={dataDir || t('Data directory')}
               type="button"
             >
               <Radio size={12} />
-              <span>{dataDir ? dataDir.replace(/^\/Users\/[^/]+/, '~') : 'Local data'}</span>
+              <span>{dataDir ? dataDir.replace(/^\/Users\/[^/]+/, '~') : t('Local data')}</span>
             </button>
           </div>
           <div className="sidebar-social-row">
-            <span className="sidebar-social-note">MIT licensed</span>
+            <span className="sidebar-social-note">{t('MIT licensed')}</span>
+            <button
+              className="lang-toggle"
+              onClick={() => setLocale(locale === 'en' ? 'zh' : 'en')}
+              title={t('Switch language')}
+              aria-label={t('Switch language')}
+              type="button"
+            >
+              {locale === 'en' ? '中文' : 'EN'}
+            </button>
             <div className="social-links">
               <button
                 className="social-link"
                 onClick={() => onOpenUrl('https://github.com/warm3snow/litecode')}
-                title="Star Litecode on GitHub"
-                aria-label="Star Litecode on GitHub"
+                title={t('Star Litecode on GitHub')}
+                aria-label={t('Star Litecode on GitHub')}
                 type="button"
               >
                 <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -346,8 +357,8 @@ export function Sidebar({
               <button
                 className="social-link"
                 onClick={() => onOpenUrl('https://x.com/warm2snow')}
-                title="Follow on X"
-                aria-label="Follow on X"
+                title={t('Follow on X')}
+                aria-label={t('Follow on X')}
                 type="button"
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

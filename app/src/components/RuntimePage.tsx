@@ -12,6 +12,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 import type { CustomRuntime, ProviderDetection } from '../lib/types';
 import { CustomRuntimeModal } from './CustomRuntimeModal';
 
@@ -51,6 +52,7 @@ export function RuntimePage({
   onUpdateCustomRuntime,
   onDeleteCustomRuntime,
 }: RuntimePageProps) {
+  const { t } = useI18n();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [modal, setModal] = useState<RuntimeModalState | null>(null);
@@ -123,12 +125,12 @@ export function RuntimePage({
       {provider.installed && provider.login_required !== false && provider.logged_in === false && provider.login_command && (
         <div className="runtime-login-hint" title={provider.login_hint}>
           <LogIn size={11} />
-          Official sign-in: <code>{provider.login_command}</code>
+          {t('Official sign-in:')} <code>{provider.login_command}</code>
         </div>
       )}
       {provider.models.length > 0 && (
         <div className="runtime-row-models">
-          <span className="runtime-row-models-label">Models</span>
+          <span className="runtime-row-models-label">{t('Models')}</span>
           {provider.models.map((model) => (
             <span key={model} className="tag mono">
               {model}
@@ -143,18 +145,15 @@ export function RuntimePage({
     <div className="view runtime-page">
       <header className="page-head">
         <div className="page-head-copy">
-          <div className="eyebrow">AGENT RUNTIME / LOCAL EXECUTION ENVIRONMENTS</div>
-          <h1>Agent Runtime</h1>
+          <div className="eyebrow">{t('AGENT RUNTIME / LOCAL EXECUTION ENVIRONMENTS')}</div>
+          <h1>{t('Agent Runtime')}</h1>
           <p className="page-sub">
-            {installedCount} of {autoProviders.length} auto-detected Agent Runtime
-            {autoProviders.length === 1 ? '' : 's'} installed on this machine. Detection, version checks, and login
-            status run once when Litecode starts. Sign-in uses each runtime's official CLI in your terminal — Litecode
-            does not handle credentials or provide a unified login.
+            {t('{installed} of {total} auto-detected Agent Runtimes installed on this machine. Detection, version checks, and login status run once when Litecode starts. Sign-in uses each runtime official CLI in your terminal — Litecode does not handle credentials or provide a unified login.', { installed: installedCount, total: autoProviders.length })}
           </p>
         </div>
         <div className="page-head-side">
           <button className="btn ghost" onClick={onBack} type="button">
-            <ChevronLeft size={15} /> Back to Agents
+            <ChevronLeft size={15} /> {t('Back to Agents')}
           </button>
         </div>
       </header>
@@ -162,8 +161,8 @@ export function RuntimePage({
       {error && <div className="form-error runtime-error">{error}</div>}
 
       <div className="runtime-section-head">
-        <span className="section-label">Auto-detected</span>
-        <span className="runtime-section-note">Checked at startup</span>
+        <span className="section-label">{t('Auto-detected')}</span>
+        <span className="runtime-section-note">{t('Checked at startup')}</span>
       </div>
       <ul className="skills-list runtime-list-page">
         {autoProviders.map((provider) => {
@@ -180,22 +179,22 @@ export function RuntimePage({
                   {provider.displayName}
                   <span className={`tag runtime-status-tag ${provider.installed ? 'ready' : 'missing'}`}>
                     <span className={`status-dot ${provider.installed ? 'online' : 'offline'}`} />
-                    {provider.installed ? 'Installed' : 'Not installed'}
+                    {provider.installed ? t('Installed') : t('Not installed')}
                   </span>
                   {provider.installed && provider.version && <span className="tag">v{provider.version}</span>}
                   {provider.installed && provider.login_required === false && (
                     <span className="tag runtime-login-tag no-login" title={provider.login_hint}>
-                      No sign-in required
+                      {t('No sign-in required')}
                     </span>
                   )}
                   {provider.installed && provider.login_required !== false && provider.logged_in === true && (
                     <span className="tag runtime-login-tag signed-in">
-                      <Check size={11} /> Signed in
+                      <Check size={11} /> {t('Signed in')}
                     </span>
                   )}
                   {provider.installed && provider.login_required !== false && provider.logged_in === false && (
                     <span className="tag runtime-login-tag signed-out">
-                      <LogIn size={11} /> Sign in required
+                      <LogIn size={11} /> {t('Sign in required')}
                     </span>
                   )}
                 </div>
@@ -217,7 +216,7 @@ export function RuntimePage({
                       ) : (
                         <RefreshCw size={12} />
                       )}
-                      Recheck
+                      {t('Recheck')}
                     </button>
                   ) : (
                     <button
@@ -226,20 +225,20 @@ export function RuntimePage({
                       title={provider.login_hint}
                       type="button"
                     >
-                      <LogIn size={12} /> Sign in
+                      <LogIn size={12} /> {t('Sign in')}
                     </button>
                   )
                 )}
                 {busy ? (
                   <span className="runtime-action busy">
                     <Loader2 size={13} className="spin" />
-                    {provider.installed ? 'Updating…' : 'Installing…'}
+                    {provider.installed ? t('Updating…') : t('Installing…')}
                   </span>
                 ) : showUpdate ? (
                   <button
                     className="runtime-action update"
                     onClick={() => void install(provider.id)}
-                    title={`Update ${provider.displayName} to v${provider.latest_version}`}
+                    title={t('Update {name} to v{version}', { name: provider.displayName, version: provider.latest_version ?? '' })}
                     type="button"
                   >
                     <RefreshCw size={12} />
@@ -250,10 +249,10 @@ export function RuntimePage({
                   <button
                     className="runtime-action download"
                     onClick={() => void install(provider.id)}
-                    title={`Download and install ${provider.displayName}${provider.latest_version ? ` v${provider.latest_version}` : ''}`}
+                    title={t('Download and install {name}', { name: provider.displayName }) + (provider.latest_version ? ` v${provider.latest_version}` : '')}
                     type="button"
                   >
-                    <span>{provider.latest_version ? `Download v${provider.latest_version}` : 'Download'}</span>
+                    <span>{provider.latest_version ? t('Download v{version}', { version: provider.latest_version }) : t('Download')}</span>
                     <ArrowDown size={13} />
                   </button>
                 ) : null}
@@ -264,18 +263,17 @@ export function RuntimePage({
       </ul>
 
       <div className="runtime-section-head">
-        <span className="section-label">Manual · Custom Runtimes</span>
+        <span className="section-label">{t('Manual · Custom Runtimes')}</span>
         <button className="btn ghost small" onClick={() => setModal({ mode: 'create' })} type="button">
-          <Plus size={14} /> Add Custom Runtime
+          <Plus size={14} /> {t('Add Custom Runtime')}
         </button>
       </div>
       <p className="runtime-section-help">
-        Custom runtimes are added by you and are not auto-detected. Litecode runs their command in the project directory
-        and sends the task prompt on stdin.
+        {t('Custom runtimes are added by you and are not auto-detected. Litecode runs their command in the project directory and sends the task prompt on stdin.')}
       </p>
       {manualProviders.length === 0 ? (
         <div className="runtime-manual-empty">
-          No custom runtimes yet. Add one to reuse any CLI command across Agents.
+          {t('No custom runtimes yet. Add one to reuse any CLI command across Agents.')}
         </div>
       ) : (
         <ul className="skills-list runtime-list-page">
@@ -290,10 +288,10 @@ export function RuntimePage({
                 <div className="skills-row-main">
                   <div className="skills-row-title">
                     {provider.displayName}
-                    <span className="tag">Manual</span>
+                    <span className="tag">{t('Manual')}</span>
                     <span className={`tag runtime-status-tag ${provider.installed ? 'ready' : 'missing'}`}>
                       <span className={`status-dot ${provider.installed ? 'online' : 'offline'}`} />
-                      {provider.installed ? 'Available' : 'Not found'}
+                      {provider.installed ? t('Available') : t('Not found')}
                     </span>
                     {provider.installed && provider.version && <span className="tag">v{provider.version}</span>}
                   </div>
@@ -309,7 +307,7 @@ export function RuntimePage({
                       onClick={() => setModal({ mode: 'edit', runtime })}
                       type="button"
                     >
-                      <Pencil size={13} /> Edit
+                      <Pencil size={13} /> {t('Edit')}
                     </button>
                     <button
                       className="text-btn danger-hover"
@@ -323,7 +321,7 @@ export function RuntimePage({
                       ) : (
                         <Trash2 size={13} />
                       )}{' '}
-                      {confirmDeleteId === runtime.id ? 'Confirm Delete' : 'Delete'}
+                      {confirmDeleteId === runtime.id ? t('Confirm Delete') : t('Delete')}
                     </button>
                   </div>
                 )}

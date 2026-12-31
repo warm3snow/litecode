@@ -1,6 +1,6 @@
 {
   "name": "litecode-daemon",
-  "version": "0.1.9",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,9 +8,6 @@
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit",
     "build": "bun build --compile --minify --outfile dist/litecode-daemon src/main.ts"
-  },
-  "dependencies": {
-    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/bun": "latest",

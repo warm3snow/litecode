@@ -90,6 +90,16 @@ export async function waitForDaemon(
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
+  timeoutMs?: number;
+}
+
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+function withTimeout(ms: number): { signal: AbortSignal; clear: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
 export class DaemonClient {
@@ -102,11 +112,22 @@ export class DaemonClient {
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(options.body);
     }
+    const timeout = withTimeout(options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
     let res: Response;
     try {
-      res = await fetch(`${this.info.url}${path}`, { method: options.method ?? 'GET', headers, body });
+      res = await fetch(`${this.info.url}${path}`, {
+        method: options.method ?? 'GET',
+        headers,
+        body,
+        signal: timeout.signal,
+      });
     } catch {
+      if (timeout.signal.aborted) {
+        throw new Error('The local daemon did not respond in time. Please try again.');
+      }
       throw new Error('Unable to reach the local daemon. Make sure the app has been restarted.');
+    } finally {
+      timeout.clear();
     }
     const text = await res.text();
     let data: unknown = null;
@@ -310,15 +331,22 @@ export class DaemonClient {
   async uploadAttachment(file: File): Promise<Attachment> {
     const form = new FormData();
     form.append('file', file, file.name || 'screenshot.png');
+    const timeout = withTimeout(UPLOAD_TIMEOUT_MS);
     let res: Response;
     try {
       res = await fetch(`${this.info.url}/api/attachments`, {
         method: 'POST',
         headers: { 'X-Litecode-Token': this.info.token },
         body: form,
+        signal: timeout.signal,
       });
     } catch {
+      if (timeout.signal.aborted) {
+        throw new Error('The image upload timed out. Please try again.');
+      }
       throw new Error('Unable to reach the local daemon. Make sure the app has been restarted.');
+    } finally {
+      timeout.clear();
     }
     const text = await res.text();
     let data: unknown = null;
@@ -547,6 +575,7 @@ export async function downloadAndInstallUpdate(input: {
   url: string;
   size: number;
   version: string;
+  sha256: string | null;
 }): Promise<void> {
   await invoke('download_and_install_update', input);
 }

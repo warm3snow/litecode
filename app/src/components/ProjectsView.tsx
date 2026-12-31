@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, FolderGit2, FolderOpen, LayoutGrid, List, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 import type { Project } from '../lib/types';
 
 type ProjectViewMode = 'card' | 'list';
@@ -14,23 +15,24 @@ interface ProjectsViewProps {
 }
 
 export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, onOpenPath }: ProjectsViewProps) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<ProjectViewMode>('card');
 
   return (
     <div className="view projects-view">
       <header className="page-head">
         <div className="page-head-copy">
-          <div className="eyebrow">Workspace</div>
-          <h1>Projects</h1>
-          <p className="page-sub">Each project groups tasks, a local workspace, and the Agents that work on them.</p>
+          <div className="eyebrow">{t('Workspace')}</div>
+          <h1>{t('Projects')}</h1>
+          <p className="page-sub">{t('Each project groups tasks, a local workspace, and the Agents that work on them.')}</p>
         </div>
         <div className="page-head-side">
-          <div className="project-view-toggle" role="group" aria-label="Project display mode">
+          <div className="project-view-toggle" role="group" aria-label={t('Project display mode')}>
             <button
               className={mode === 'card' ? 'active' : ''}
               onClick={() => setMode('card')}
-              title="Card view"
-              aria-label="Card view"
+              title={t('Card view')}
+              aria-label={t('Card view')}
               aria-pressed={mode === 'card'}
               type="button"
             >
@@ -39,8 +41,8 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
             <button
               className={mode === 'list' ? 'active' : ''}
               onClick={() => setMode('list')}
-              title="List view"
-              aria-label="List view"
+              title={t('List view')}
+              aria-label={t('List view')}
               aria-pressed={mode === 'list'}
               type="button"
             >
@@ -48,7 +50,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
             </button>
           </div>
           <button className="btn primary" onClick={onNew} type="button">
-            <Plus size={16} /> New Project
+            <Plus size={16} /> {t('New Project')}
           </button>
         </div>
       </header>
@@ -58,8 +60,8 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
           <div className="empty-glyph">
             <FolderGit2 size={34} strokeWidth={1.4} />
           </div>
-          <h3>No projects yet</h3>
-          <p>Create your first project and choose a workspace folder — Agents will work right there.</p>
+          <h3>{t('No projects yet')}</h3>
+          <p>{t('Create your first project and choose a workspace folder — Agents will work right there.')}</p>
         </div>
       ) : mode === 'card' ? (
         <div className="project-grid">
@@ -74,7 +76,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                   <div className="project-actions">
                     <button
                       className="icon-btn small"
-                      title="Edit project"
+                      title={t('Edit project')}
                       onClick={(event) => {
                         event.stopPropagation();
                         onEdit(project);
@@ -85,7 +87,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                     </button>
                     <button
                       className="icon-btn small danger-hover"
-                      title="Delete project"
+                      title={t('Delete project')}
                       onClick={(event) => {
                         event.stopPropagation();
                         onDelete(project);
@@ -98,7 +100,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                 </div>
 
                 <h2 className="project-name">{project.name}</h2>
-                <p className="project-desc">{project.description || 'This project has no description yet.'}</p>
+                <p className="project-desc">{project.description || t('This project has no description yet.')}</p>
 
                 <div className="project-repo">
                   <FolderGit2 size={14} />
@@ -115,18 +117,20 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                         }}
                         type="button"
                       >
-                        <FolderOpen size={13} /> Open
+                        <FolderOpen size={13} /> {t('Open')}
                       </button>
                     </>
                   ) : (
-                    <span className="muted-note">Default workspace · Auto-created by Litecode</span>
+                    <span className="muted-note">{t('Default workspace · Auto-created by Litecode')}</span>
                   )}
                 </div>
 
                 <div className="project-progress">
                   <div className="project-progress-head">
                     <span>
-                      <strong>{project.open_count}</strong> open / {project.issue_count} total task{project.issue_count === 1 ? '' : 's'}
+                      {project.issue_count === 1
+                        ? t('{open} open / {total} total task', { open: project.open_count, total: project.issue_count })
+                        : t('{open} open / {total} total tasks', { open: project.open_count, total: project.issue_count })}
                     </span>
                     <span className="mono-dim">{progress}%</span>
                   </div>
@@ -141,9 +145,9 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
       ) : (
         <div className="project-list">
           <div className="project-list-head">
-            <span>Project</span>
-            <span>Workspace</span>
-            <span>Tasks</span>
+            <span>{t('Project')}</span>
+            <span>{t('Workspace')}</span>
+            <span>{t('Tasks')}</span>
             <span />
           </div>
           {projects.map((project) => {
@@ -156,7 +160,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                     <span className="project-row-key">{project.key}</span>
                     <h2 className="project-row-name">{project.name}</h2>
                   </div>
-                  <p className="project-row-desc">{project.description || 'This project has no description yet.'}</p>
+                  <p className="project-row-desc">{project.description || t('This project has no description yet.')}</p>
                 </div>
 
                 <div className="project-row-repo">
@@ -178,14 +182,14 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                       </button>
                     </>
                   ) : (
-                    <span className="muted-note">Default workspace</span>
+                    <span className="muted-note">{t('Default workspace')}</span>
                   )}
                 </div>
 
                 <div className="project-row-progress">
                   <div className="project-progress-head">
                     <span>
-                      <strong>{project.open_count}</strong> open / {project.issue_count} total
+                      {t('{open} open / {total} total', { open: project.open_count, total: project.issue_count })}
                     </span>
                     <span className="mono-dim">{progress}%</span>
                   </div>
@@ -197,7 +201,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                 <div className="project-actions project-row-actions">
                   <button
                     className="icon-btn small"
-                    title="Open board"
+                    title={t('Open board')}
                     onClick={(event) => {
                       event.stopPropagation();
                       onOpenBoard(project);
@@ -208,7 +212,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                   </button>
                   <button
                     className="icon-btn small"
-                    title="Edit project"
+                    title={t('Edit project')}
                     onClick={(event) => {
                       event.stopPropagation();
                       onEdit(project);
@@ -219,7 +223,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                   </button>
                   <button
                     className="icon-btn small danger-hover"
-                    title="Delete project"
+                    title={t('Delete project')}
                     onClick={(event) => {
                       event.stopPropagation();
                       onDelete(project);

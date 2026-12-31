@@ -1,6 +1,6 @@
 {
   "name": "litecode",
-  "version": "0.1.9",
+  "version": "1.0.0",
   "private": true,
   "description": "Free, open-source local-first desktop AI task workbench for Claude Code, Codex, CodeBuddy, and OpenCode.",
   "keywords": [
@@ -17,8 +17,10 @@
     "skills"
   ],
   "scripts": {
-    "test": "cd daemon && bun test",
+    "test": "cd daemon && bun test && cd ../app && bun test",
     "typecheck": "cd daemon && bunx tsc --noEmit && cd ../app && bunx tsc --noEmit",
+    "check:versions": "bun run scripts/check-versions.ts",
+    "bump:version": "bun run scripts/bump-version.ts",
     "seed": "bun run scripts/seed.ts",
     "dev:daemon": "cd daemon && bun run src/main.ts",
     "dev:app": "bash scripts/dev.sh",

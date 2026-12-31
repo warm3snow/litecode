@@ -5,6 +5,30 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-31
+
+### Added
+
+- **English / 简体中文 UI** — the desktop app now supports English (default) and Simplified Chinese with a language switcher in the sidebar footer; the choice is persisted. Translations use a generic locale registry (`app/src/lib/locales/`) keyed by English source templates so additional languages are easy to add.
+- **Bilingual README** — `README.md` remains the default English documentation and `README.zh-CN.md` provides the Simplified Chinese version, both with language links at the top.
+- **Internationalized website** — the static site supports English (default) and Simplified Chinese via a generic runtime i18n layer (`site/i18n.js` + `site/locales.js`) with an auto-generated language selector, persisted choice, and translated meta tags/title.
+
+### Changed
+
+- **Storage and runner performance** — schema migrations are tracked with `PRAGMA user_version` (one-time backfill), issue/comment list queries batch project/agent/active-run and attachment lookups, multi-step mutations use transactions, streaming text persistence is coalesced, and event content is bounded.
+- **HTTP hardening** — CORS origin allowlist for the Tauri webview, JSON/multipart body limits, early attachment size checks.
+- **Desktop shell hardening** — update packages require and verify the GitHub SHA-256 digest, debug-only update endpoint override, CSP configured, single-instance protection, daemon parent-process watchdog, safer Windows installer launch.
+- **Frontend reliability** — request/upload timeouts, boot error display with retry, app unit tests.
+- **CI and release** — new CI workflow (version checks, typecheck, tests, frontend build, Rust fmt/clippy), version bump/check scripts, DMG creation retries.
+- **Documentation** — accurate network/privacy statements, archived outdated design plans, new architecture/API/state machine/database/development/release/security/troubleshooting/contributing docs.
+
+### Release artifacts
+
+- macOS arm64: `litecode-1.0.0-macos-arm64.dmg`
+- macOS x64: `litecode-1.0.0-macos-x64.dmg`
+- Linux x64: `litecode-1.0.0-linux-x64.deb`, `litecode-1.0.0-linux-x64.AppImage`
+- Windows x64: `litecode-1.0.0-windows-x64-setup.exe`
+
 ## [0.1.9] - 2026-12-30
 
 ### Fixed

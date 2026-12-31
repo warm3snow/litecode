@@ -3,6 +3,7 @@
 use flate2::read::GzDecoder;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -13,7 +14,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
-const UPDATE_ENDPOINT_DEFAULT: &str = "https://api.github.com/repos/warm3snow/litecode/releases/latest";
+const UPDATE_ENDPOINT_DEFAULT: &str =
+    "https://api.github.com/repos/warm3snow/litecode/releases/latest";
 const UPDATE_PROGRESS_EVENT: &str = "app-update-progress";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -130,11 +132,14 @@ fn spawn_daemon(app: &AppHandle, token: &str) -> Result<Child, String> {
 
     cmd.env("LITECODE_TOKEN", token)
         .env("LITECODE_PORT", "0")
+        .env("LITECODE_PARENT_PID", std::process::id().to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
 
-    let mut child = cmd.spawn().map_err(|e| format!("无法启动本地 daemon: {e}"))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("无法启动本地 daemon: {e}"))?;
 
     if let Some(stdout) = child.stdout.take() {
         let handle = app.clone();
@@ -177,21 +182,24 @@ fn open_url(url: String) -> Result<(), String> {
     } else {
         Command::new("xdg-open").arg(&url).spawn()
     };
-    spawned.map(|_| ()).map_err(|e| format!("Unable to open URL: {e}"))
+    spawned
+        .map(|_| ())
+        .map_err(|e| format!("Unable to open URL: {e}"))
 }
 
 #[tauri::command]
 fn run_in_terminal(command: String) -> Result<(), String> {
     let command = command.trim();
-    if command.is_empty() || command.contains('\n') || command.contains('\r') || command.contains('\0') {
+    if command.is_empty()
+        || command.contains('\n')
+        || command.contains('\r')
+        || command.contains('\0')
+    {
         return Err("Invalid login command".to_string());
     }
     if cfg!(target_os = "macos") {
         let escaped = command.replace('\\', "\\\\").replace('"', "\\\"");
-        let script = format!(
-            "tell application \"Terminal\" to do script \"{}\"",
-            escaped
-        );
+        let script = format!("tell application \"Terminal\" to do script \"{}\"", escaped);
         let spawned = Command::new("osascript")
             .args([
                 "-e",
@@ -239,7 +247,9 @@ fn open_path(path: String) -> Result<(), String> {
     } else {
         Command::new("xdg-open").arg(&target).spawn()
     };
-    spawned.map(|_| ()).map_err(|e| format!("无法打开路径: {e}"))
+    spawned
+        .map(|_| ())
+        .map_err(|e| format!("无法打开路径: {e}"))
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -282,6 +292,7 @@ struct UpdateCheck {
     release_url: String,
     download_url: Option<String>,
     download_size: Option<u64>,
+    download_sha256: Option<String>,
     asset_name: Option<String>,
 }
 
@@ -371,11 +382,15 @@ fn platform_asset_suffixes() -> Vec<&'static str> {
 }
 
 fn check_for_update_blocking() -> Result<UpdateCheck, String> {
-    let endpoint = std::env::var("LITECODE_UPDATE_ENDPOINT")
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| UPDATE_ENDPOINT_DEFAULT.to_string());
+    let endpoint = if cfg!(debug_assertions) {
+        std::env::var("LITECODE_UPDATE_ENDPOINT")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    } else {
+        None
+    }
+    .unwrap_or_else(|| UPDATE_ENDPOINT_DEFAULT.to_string());
     let body = curl_get_text(&endpoint, 20)?;
     let release: serde_json::Value =
         serde_json::from_str(&body).map_err(|e| format!("Invalid update response: {e}"))?;
@@ -394,6 +409,7 @@ fn check_for_update_blocking() -> Result<UpdateCheck, String> {
 
     let mut download_url = None;
     let mut download_size = None;
+    let mut download_sha256 = None;
     let mut asset_name = None;
     if let Some(assets) = release.get("assets").and_then(|value| value.as_array()) {
         'outer: for suffix in platform_asset_suffixes() {
@@ -414,6 +430,12 @@ fn check_for_update_blocking() -> Result<UpdateCheck, String> {
                 }
                 download_url = Some(url.to_string());
                 download_size = asset.get("size").and_then(|value| value.as_u64());
+                download_sha256 = asset
+                    .get("digest")
+                    .and_then(|value| value.as_str())
+                    .and_then(|value| value.strip_prefix("sha256:"))
+                    .map(|value| value.trim().to_ascii_lowercase())
+                    .filter(|value| !value.is_empty());
                 asset_name = Some(name.to_string());
                 break 'outer;
             }
@@ -427,6 +449,7 @@ fn check_for_update_blocking() -> Result<UpdateCheck, String> {
         release_url,
         download_url,
         download_size,
+        download_sha256,
         asset_name,
     })
 }
@@ -440,11 +463,12 @@ async fn check_app_update() -> Result<UpdateCheck, String> {
 }
 
 fn emit_update_progress(app: &AppHandle, stage: &str, version: &str, downloaded: u64, total: u64) {
-    let percent = if total > 0 {
-        ((downloaded.min(total).saturating_mul(100)) / total).min(100) as u8
-    } else {
-        0
-    };
+    let percent = downloaded
+        .min(total)
+        .saturating_mul(100)
+        .checked_div(total)
+        .unwrap_or(0)
+        .min(100) as u8;
     let _ = app.emit(
         UPDATE_PROGRESS_EVENT,
         UpdateProgress {
@@ -483,7 +507,32 @@ fn update_file_name(url: &str, version: &str) -> String {
     format!("{version}-{base}")
 }
 
-fn download_update(app: &AppHandle, url: &str, size: u64, version: &str) -> Result<PathBuf, String> {
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = File::open(path).map_err(|e| format!("Unable to read update package: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|e| format!("Unable to read update package: {e}"))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
+}
+
+fn download_update(
+    app: &AppHandle,
+    url: &str,
+    size: u64,
+    version: &str,
+) -> Result<PathBuf, String> {
     let cache_dir = app
         .path()
         .app_cache_dir()
@@ -537,11 +586,12 @@ fn download_update(app: &AppHandle, url: &str, size: u64, version: &str) -> Resu
             Ok(None) => {
                 let downloaded = fs::metadata(&target).map(|meta| meta.len()).unwrap_or(0);
                 let total = if size > 0 { size.max(downloaded) } else { 0 };
-                let percent = if total > 0 {
-                    ((downloaded.min(total) * 100) / total) as u8
-                } else {
-                    0
-                };
+                let percent = downloaded
+                    .min(total)
+                    .saturating_mul(100)
+                    .checked_div(total)
+                    .unwrap_or(0)
+                    .min(100) as u8;
                 if percent != last_percent || last_emitted.elapsed() >= Duration::from_millis(500) {
                     emit_update_progress(app, "downloading", version, downloaded, total);
                     last_percent = percent;
@@ -563,14 +613,19 @@ fn download_update(app: &AppHandle, url: &str, size: u64, version: &str) -> Resu
         let _ = fs::remove_file(&target);
         return Err("The downloaded update package is empty".to_string());
     }
-    let total = if size > 0 { size.max(downloaded) } else { downloaded };
+    let total = if size > 0 {
+        size.max(downloaded)
+    } else {
+        downloaded
+    };
     emit_update_progress(app, "downloading", version, downloaded, total);
     Ok(target)
 }
 
 #[cfg(target_os = "macos")]
 fn find_app_bundle(dir: &Path) -> Result<PathBuf, String> {
-    let entries = fs::read_dir(dir).map_err(|e| format!("Unable to inspect update package: {e}"))?;
+    let entries =
+        fs::read_dir(dir).map_err(|e| format!("Unable to inspect update package: {e}"))?;
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() && path.extension().and_then(|ext| ext.to_str()) == Some("app") {
@@ -610,7 +665,8 @@ fn install_update_file(package: &Path) -> Result<(), String> {
 
     let temp_root = std::env::temp_dir().join(format!("litecode-update-{}", std::process::id()));
     let _ = fs::remove_dir_all(&temp_root);
-    fs::create_dir_all(&temp_root).map_err(|e| format!("Unable to prepare update workspace: {e}"))?;
+    fs::create_dir_all(&temp_root)
+        .map_err(|e| format!("Unable to prepare update workspace: {e}"))?;
 
     let mut mount_point: Option<PathBuf> = None;
     let install_result = (|| -> Result<(), String> {
@@ -630,9 +686,16 @@ fn install_update_file(package: &Path) -> Result<(), String> {
             extracted
         } else {
             let mount = temp_root.join("mnt");
-            fs::create_dir_all(&mount).map_err(|e| format!("Unable to prepare update mount: {e}"))?;
+            fs::create_dir_all(&mount)
+                .map_err(|e| format!("Unable to prepare update mount: {e}"))?;
             let output = Command::new("hdiutil")
-                .args(["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint"])
+                .args([
+                    "attach",
+                    "-nobrowse",
+                    "-readonly",
+                    "-noautoopen",
+                    "-mountpoint",
+                ])
                 .arg(&mount)
                 .arg(package)
                 .output()
@@ -704,10 +767,11 @@ fn install_update_file(package: &Path) -> Result<(), String> {
         return Err(format!("Unsupported update package: {}", package.display()));
     }
     let exe = std::env::current_exe().map_err(|e| format!("Unable to locate Litecode.exe: {e}"))?;
+    let package_path = package.to_string_lossy().replace('%', "%%");
+    let exe_path = exe.to_string_lossy().replace('%', "%%");
     let script = format!(
         "timeout /t 2 /nobreak >nul & \"{}\" /S & timeout /t 2 /nobreak >nul & start \"\" \"{}\"",
-        package.display(),
-        exe.display()
+        package_path, exe_path
     );
     Command::new("cmd")
         .args(["/C", &script])
@@ -790,13 +854,33 @@ fn download_and_install_blocking(
     url: String,
     size: u64,
     version: String,
+    sha256: Option<String>,
 ) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("file://")) {
         return Err(format!("Unsupported update URL: {url}"));
     }
     let package = download_update(&app, &url, size, &version)?;
+    let expected_hash = sha256
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if expected_hash.is_none() && (url.starts_with("http://") || url.starts_with("https://")) {
+        let _ = fs::remove_file(&package);
+        return Err("Update package is missing a SHA-256 checksum".to_string());
+    }
+    if let Some(expected) = expected_hash {
+        let actual = sha256_file(&package)?;
+        if !actual.eq_ignore_ascii_case(expected) {
+            let _ = fs::remove_file(&package);
+            return Err("Update package checksum mismatch".to_string());
+        }
+    }
     let downloaded = fs::metadata(&package).map(|meta| meta.len()).unwrap_or(0);
-    let total = if size > 0 { size.max(downloaded) } else { downloaded };
+    let total = if size > 0 {
+        size.max(downloaded)
+    } else {
+        downloaded
+    };
     emit_update_progress(&app, "installing", &version, downloaded, total);
     let install_result = install_update_file(&package);
     let _ = fs::remove_file(&package);
@@ -815,9 +899,10 @@ async fn download_and_install_update(
     url: String,
     size: u64,
     version: String,
+    sha256: Option<String>,
 ) -> Result<(), String> {
     match tauri::async_runtime::spawn_blocking(move || {
-        download_and_install_blocking(app, url, size, version)
+        download_and_install_blocking(app, url, size, version, sha256)
     })
     .await
     {
@@ -828,6 +913,9 @@ async fn download_and_install_update(
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
         .plugin(tauri_plugin_dialog::init())
         .manage(DaemonState::default())
         .invoke_handler(tauri::generate_handler![
@@ -885,13 +973,12 @@ fn main() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| match event {
+        .on_window_event(|window, event| {
             // Cmd+W / 关闭按钮只最小化窗口，避免后台任务被中断
-            WindowEvent::CloseRequested { api, .. } => {
+            if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.minimize();
             }
-            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("error while building Litecode")

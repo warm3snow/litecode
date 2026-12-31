@@ -2,7 +2,7 @@
 
 > Litecode is a free, open-source desktop app that hands plain-language tasks to an AI assistant already installed and signed in on your computer, then lets you review the finished work. It works for documents, images, videos, websites, and code.
 
-Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There is no account, no subscription, no cloud VM, and no vendor agent SDK. It is MIT licensed. Projects, tasks, Agents, Skills, and run history stay in `~/.litecode/litecode.db` on your machine; the only network calls are the ones your chosen AI runtime makes.
+Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There is no account, no subscription, no cloud VM, and no vendor agent SDK. It is MIT licensed. Projects, tasks, Agents, Skills, and run history stay in `~/.litecode/litecode.db` on your machine. Litecode itself only contacts the npm registry to check Agent Runtime versions (disable with `LITECODE_VERSION_CHECK=0`) and GitHub Releases when you check for or install an app update; other network calls are made by the AI runtime you choose.
 
 ## Key facts
 
@@ -15,13 +15,14 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - **Review model:** an Agent's result is posted as a comment and waits in To Review. Accept it to close the task, or send a comment with screenshots: the task returns to To Do and, with Auto-run enabled, starts the assigned Agent again in the same session. Comments sent while a run is in progress are queued and run in order. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
 - **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, built-in workspace under `~/.litecode/workspaces/`.
 - **Runtime management:** the Agent Runtime page shows signed-in/sign-in-required status for installed runtimes, marks configuration-only runtimes (OpenCode, Cline, Goose, Kilo Code, OMP) as no sign-in required, opens each runtime's own official CLI login command in the system terminal (no unified Litecode login or stored credentials), shows an update/download arrow when a newer version or missing runtime is detected at startup, and lets you add custom runtimes.
-- **Current version:** 0.1.9.
+- **Current version:** 1.0.0.
 - **License:** MIT.
 
-## What's new in 0.1.9
+## What's new in 1.0.0
 
-- Faster startup: the daemon starts listening immediately, while Agent Runtime detection and latest-version checks run in the background without blocking the UI or API.
-- Runtime probes now run asynchronously and concurrently; bootstrap responses return a fast local snapshot and refresh automatically when detection finishes.
+- English / Simplified Chinese UI with a persisted language switcher in the sidebar; generic locale dictionaries keyed by English source strings.
+- Bilingual README (`README.md` English default, `README.zh-CN.md` Chinese) and an internationalized static website with a language selector and translated meta tags.
+- Storage/runner performance and HTTP hardening, desktop shell security (update SHA-256 verification, CSP, single-instance, daemon parent watchdog), new CI workflow, version scripts, and expanded documentation.
 
 ## Primary links
 
@@ -31,7 +32,10 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - [Latest release and downloads](https://github.com/warm3snow/litecode/releases/latest): installers for macOS, Linux, and Windows.
 - [README](https://github.com/warm3snow/litecode/blob/master/README.md): overview, install steps, FAQ, architecture, and seed data.
 - [Changelog](https://github.com/warm3snow/litecode/blob/master/CHANGELOG.md): release notes.
-- [State machine design](https://github.com/warm3snow/litecode/blob/master/docs/plans/2026-12-28-litecode-state-machine.md): task and run lifecycle rules.
+- [Architecture](https://github.com/warm3snow/litecode/blob/master/docs/ARCHITECTURE.md): components, startup, auth, runs, updates.
+- [HTTP API](https://github.com/warm3snow/litecode/blob/master/docs/API.md): routes, auth, SSE/WS events.
+- [State machine](https://github.com/warm3snow/litecode/blob/master/docs/STATE_MACHINE.md): task and run lifecycle rules.
+- [Security policy](https://github.com/warm3snow/litecode/blob/master/SECURITY.md): local threat model and reporting.
 - [X / Twitter](https://x.com/warm2snow): project updates.
 
 ## How Litecode works
@@ -50,7 +54,7 @@ Litecode is a free, open-source desktop app that hands plain-language tasks to a
 Yes. Litecode is MIT licensed and free to download, use, fork, and modify. There is no account, subscription, or credit system; it uses the model quota of the AI runtime you already signed in to.
 
 **Does Litecode require an account or cloud service?**
-No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daemon and stores projects, tasks, Agents, Skills, and run history in `~/.litecode/litecode.db`. The only network calls are the ones your chosen AI runtime makes.
+No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daemon and stores projects, tasks, Agents, Skills, and run history in `~/.litecode/litecode.db`. Litecode itself only contacts the npm registry for Agent Runtime version checks and GitHub Releases for app update checks/downloads; other network calls are made by the AI runtime you choose.
 
 **Does Litecode require Git?**
 No. Git is optional. Projects use a single Workspace folder, with an Enable Git toggle in the project dialog for code or docs projects; existing Git repositories keep working regardless of the toggle. When a workspace is a Git repository, the Changes view shows task-scoped diffs. The Explorer works in any workspace, Git or not.

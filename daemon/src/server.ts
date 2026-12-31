@@ -29,13 +29,42 @@ export interface ServerHandle {
 type Socket = ServerWebSocket<Record<string, never>>;
 type Body = Record<string, unknown>;
 
-function corsHeaders(): Record<string, string> {
-  return {
-    'Access-Control-Allow-Origin': '*',
+const ALLOWED_ORIGINS = new Set([
+  'tauri://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+  'http://127.0.0.1:1420',
+  'http://localhost:1420',
+]);
+const MAX_JSON_BODY_CHARS = 1_000_000;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const MAX_MULTIPART_BYTES = 12 * 1024 * 1024;
+
+function corsHeaders(origin?: string | null): Record<string, string> {
+  const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Litecode-Token, Authorization, Last-Event-ID',
     'Access-Control-Max-Age': '86400',
   };
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  } else if (!origin) {
+    headers['Access-Control-Allow-Origin'] = '*';
+  }
+  return headers;
+}
+
+function applyCors(response: Response, origin: string | null): Response {
+  if (!origin) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Access-Control-Allow-Origin', origin);
+  headers.set('Vary', 'Origin');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function json(data: unknown, status = 200): Response {
@@ -67,6 +96,7 @@ function hasValidToken(req: Request, token: string): boolean {
 
 async function readBody(req: Request): Promise<Body> {
   const text = await req.text();
+  if (text.length > MAX_JSON_BODY_CHARS) throw new ValidationError('Request body is too large');
   if (!text.trim()) return {};
   let parsed: unknown;
   try {
@@ -375,11 +405,16 @@ export function startServer(options: ServerOptions): ServerHandle {
     /* ---------- attachments ---------- */
     if (path === '/api/attachments') {
       if (method === 'POST') {
+        const contentLength = Number(req.headers.get('content-length') ?? '0');
+        if (Number.isFinite(contentLength) && contentLength > MAX_MULTIPART_BYTES) {
+          return json({ error: 'Image cannot exceed 10 MB' }, 413);
+        }
         const form = await req.formData().catch(() => {
           throw new ValidationError('Request body must be multipart/form-data');
         });
         const file = form.get('file');
         if (!file || typeof file === 'string') throw new ValidationError('Missing image file');
+        if (file.size > MAX_ATTACHMENT_BYTES) return json({ error: 'Image cannot exceed 10 MB' }, 413);
         const data = new Uint8Array(await file.arrayBuffer());
         const attachment = store.saveAttachment({
           name: file.name || 'screenshot.png',
@@ -941,8 +976,13 @@ export function startServer(options: ServerOptions): ServerHandle {
   const server = Bun.serve<Record<string, never>, never>({
     hostname: '127.0.0.1',
     port: options.port ?? 0,
+    maxRequestBodySize: MAX_MULTIPART_BYTES,
     async fetch(req, srv) {
       const url = new URL(req.url);
+      const origin = req.headers.get('origin');
+      if (origin && !ALLOWED_ORIGINS.has(origin)) {
+        return json({ error: 'origin not allowed' }, 403);
+      }
 
       if (url.pathname === '/ws') {
         const provided = url.searchParams.get('token') ?? '';
@@ -952,7 +992,7 @@ export function startServer(options: ServerOptions): ServerHandle {
       }
 
       if (req.method.toUpperCase() === 'OPTIONS') {
-        return new Response(null, { status: 204, headers: corsHeaders() });
+        return new Response(null, { status: 204, headers: corsHeaders(origin) });
       }
 
       if (req.method === 'GET' && url.pathname === '/health') {
@@ -971,9 +1011,9 @@ export function startServer(options: ServerOptions): ServerHandle {
       }
 
       try {
-        return await handleApi(req, url);
+        return applyCors(await handleApi(req, url), origin);
       } catch (err) {
-        return errorResponse(err);
+        return applyCors(errorResponse(err), origin);
       }
     },
     websocket: {

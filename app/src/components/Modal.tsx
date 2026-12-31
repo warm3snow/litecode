@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 
 interface ModalProps {
   title: string;
@@ -14,7 +15,7 @@ interface ModalProps {
 export function ConfirmModal({
   title,
   message,
-  confirmLabel = 'Delete',
+  confirmLabel,
   onConfirm,
   onCancel,
   busy = false,
@@ -26,19 +27,20 @@ export function ConfirmModal({
   onCancel: () => void;
   busy?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <Modal
       title={title}
-      eyebrow="PLEASE CONFIRM"
+      eyebrow={t('PLEASE CONFIRM')}
       onClose={onCancel}
       width={440}
       footer={
         <>
           <button className="btn ghost" onClick={onCancel} type="button" disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="btn danger" onClick={onConfirm} type="button" disabled={busy}>
-            {busy ? 'Working…' : confirmLabel}
+            {busy ? t('Working…') : confirmLabel ?? t('Delete')}
           </button>
         </>
       }
@@ -51,6 +53,7 @@ export function ConfirmModal({
 const modalStack: symbol[] = [];
 
 export function Modal({ title, eyebrow, onClose, children, width = 560, footer }: ModalProps) {
+  const { t } = useI18n();
   const tokenRef = useRef<symbol>(Symbol('modal'));
   useEffect(() => {
     const token = tokenRef.current;
@@ -83,7 +86,7 @@ export function Modal({ title, eyebrow, onClose, children, width = 560, footer }
             {eyebrow && <div className="eyebrow">{eyebrow}</div>}
             <h2>{title}</h2>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
+          <button className="icon-btn" onClick={onClose} aria-label={t('Close')}>
             <X size={17} />
           </button>
         </header>

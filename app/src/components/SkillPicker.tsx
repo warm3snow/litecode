@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, Search } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 import type { Skill } from '../lib/types';
 
 interface SkillPickerListProps {
@@ -16,9 +17,10 @@ export function SkillPickerList({
   selectedIds,
   onToggle,
   loading = false,
-  emptyMessage = 'No Skills available to bind yet.',
-  noMatchMessage = 'No matching Skills.',
+  emptyMessage,
+  noMatchMessage,
 }: SkillPickerListProps) {
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const keyword = query.trim().toLowerCase();
   const filtered = useMemo(() => {
@@ -38,17 +40,17 @@ export function SkillPickerList({
             className="skill-picker-search-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search Skills by name or description"
+            placeholder={t('Search Skills by name or description')}
           />
         </div>
       )}
       <div className="skill-picker-list">
         {loading ? (
-          <div className="skill-picker-empty">Loading Skills…</div>
+          <div className="skill-picker-empty">{t('Loading Skills…')}</div>
         ) : skills.length === 0 ? (
-          <div className="skill-picker-empty">{emptyMessage}</div>
+          <div className="skill-picker-empty">{emptyMessage ?? t('No Skills available to bind yet.')}</div>
         ) : filtered.length === 0 ? (
-          <div className="skill-picker-empty">{noMatchMessage}</div>
+          <div className="skill-picker-empty">{noMatchMessage ?? t('No matching Skills.')}</div>
         ) : (
           filtered.map((skill) => {
             const selected = selectedIds.has(skill.id);

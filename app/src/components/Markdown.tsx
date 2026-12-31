@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useI18n } from '../lib/i18n';
 
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter((part) => part.length > 0);
@@ -54,6 +55,7 @@ function parseAlignments(line: string): Array<'left' | 'center' | 'right' | unde
 }
 
 export function Markdown({ text, className = '' }: { text: string; className?: string }) {
+  const { t } = useI18n();
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
   let i = 0;
@@ -191,5 +193,5 @@ export function Markdown({ text, className = '' }: { text: string; className?: s
     );
   }
 
-  return <div className={`md ${className}`}>{blocks.length ? blocks : <p className="md-p md-empty">(empty)</p>}</div>;
+  return <div className={`md ${className}`}>{blocks.length ? blocks : <p className="md-p md-empty">{t('(empty)')}</p>}</div>;
 }

@@ -13,6 +13,7 @@ import {
   Search,
   Terminal,
 } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 import type {
   ProjectChanges,
   WorkspaceEntry,
@@ -77,6 +78,7 @@ export function FileExplorer({
   const [preview, setPreview] = useState<WorkspaceFilePreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState('');
+  const { t } = useI18n();
   const [menu, setMenu] = useState<ExplorerMenuState | null>(null);
   const [notice, setNotice] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
@@ -100,7 +102,7 @@ export function FileExplorer({
           setRootInfo({ root: listing.root, available: listing.available, message: listing.message });
         }
         if (!listing.available) {
-          setDirErrors((prev) => ({ ...prev, [path]: listing.message ?? 'Unable to open folder.' }));
+          setDirErrors((prev) => ({ ...prev, [path]: listing.message ?? t('Unable to open folder.') }));
           return;
         }
         setDirs((prev) => ({ ...prev, [path]: listing.entries }));
@@ -191,7 +193,7 @@ export function FileExplorer({
         .then((result) => {
           if (searchRequestRef.current !== request) return;
           if (!result.available) {
-            setSearchError(result.message ?? 'Search is not available for this workspace.');
+            setSearchError(result.message ?? t('Search is not available for this workspace.'));
             setSearchResults(null);
             return;
           }
@@ -256,7 +258,7 @@ export function FileExplorer({
         copied = false;
       }
     }
-    showNotice(copied ? `${label} copied` : 'Unable to copy');
+    showNotice(copied ? t('{label} copied', { label }) : t('Unable to copy'));
   };
 
   const joinAbs = (rel: string) => (rootInfo?.root ? `${rootInfo.root}/${rel}` : rel);
@@ -300,14 +302,14 @@ export function FileExplorer({
     if (!entries) {
       return (
         <div className="muted-note explorer-tree-note" style={{ paddingLeft: 10 + depth * 14 }}>
-          <Loader2 size={12} className="spin" /> Loading…
+          <Loader2 size={12} className="spin" /> {t('Loading…')}
         </div>
       );
     }
     if (entries.length === 0) {
       return (
         <div className="muted-note explorer-tree-note" style={{ paddingLeft: 10 + depth * 14 }}>
-          Empty folder
+          {t('Empty folder')}
         </div>
       );
     }
@@ -332,7 +334,7 @@ export function FileExplorer({
                 <Folder size={13} className="file-tree-folder" />
               )}
               <span className="file-tree-name">{entry.name}</span>
-              {hasChanges && <span className="explorer-dir-dot" title="Contains changed files" />}
+              {hasChanges && <span className="explorer-dir-dot" title={t('Contains changed files')} />}
             </button>
             {open && renderEntries(entry.path, depth + 1)}
           </div>
@@ -377,14 +379,14 @@ export function FileExplorer({
             className="explorer-search-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search files…"
-            aria-label="Search workspace files"
+            placeholder={t('Search files…')}
+            aria-label={t('Search workspace files')}
           />
         </div>
         {showSearch ? (
           searching && !searchResults ? (
             <div className="muted-note explorer-tree-note">
-              <Loader2 size={12} className="spin" /> Searching…
+              <Loader2 size={12} className="spin" /> {t('Searching…')}
             </div>
           ) : searchError ? (
             <div className="form-error explorer-tree-note">
@@ -405,14 +407,14 @@ export function FileExplorer({
               </button>
             ))
           ) : (
-            <div className="muted-note explorer-tree-note">No matching files</div>
+            <div className="muted-note explorer-tree-note">{t('No matching files')}</div>
           )
         ) : !rootInfo && !dirs[''] ? (
           <div className="muted-note explorer-tree-note">
-            <Loader2 size={12} className="spin" /> Loading workspace…
+            <Loader2 size={12} className="spin" /> {t('Loading workspace…')}
           </div>
         ) : rootInfo && !rootInfo.available ? (
-          <div className="muted-note explorer-tree-note">{rootInfo.message ?? 'Unable to open workspace.'}</div>
+          <div className="muted-note explorer-tree-note">{rootInfo.message ?? t('Unable to open workspace.')}</div>
         ) : (
           renderEntries('', 0)
         )}
@@ -429,7 +431,7 @@ export function FileExplorer({
         }}
       >
         {!selectedPath ? (
-          <div className="changes-diff-empty muted-note">Select a file on the left to preview it</div>
+          <div className="changes-diff-empty muted-note">{t('Select a file on the left to preview it')}</div>
         ) : (
           <>
             <div className="changes-diff-head">
@@ -443,21 +445,21 @@ export function FileExplorer({
                 {preview?.size !== undefined && <span className="explorer-file-size">{formatSize(preview.size)}</span>}
                 {absPath && (
                   <button className="text-btn" onClick={() => onOpenPath(absPath)} type="button">
-                    <ExternalLink size={12} /> Open
+                    <ExternalLink size={12} /> {t('Open')}
                   </button>
                 )}
               </div>
             </div>
             {previewLoading ? (
               <div className="changes-diff-empty muted-note">
-                <Loader2 size={14} className="spin" /> Loading file…
+                <Loader2 size={14} className="spin" /> {t('Loading file…')}
               </div>
             ) : previewError ? (
               <div className="form-error changes-diff-empty">
                 <AlertTriangle size={14} /> {previewError}
               </div>
             ) : !preview || !preview.available ? (
-              <div className="changes-diff-empty muted-note">{preview?.message ?? 'Unable to read file.'}</div>
+              <div className="changes-diff-empty muted-note">{preview?.message ?? t('Unable to read file.')}</div>
             ) : preview.kind === 'image' ? (
               <div className="explorer-preview explorer-media">
                 <img src={rawUrl} alt={selectedPath} />
@@ -475,18 +477,18 @@ export function FileExplorer({
                 <iframe src={rawUrl} title={selectedPath} className="explorer-pdf" />
               </div>
             ) : preview.kind === 'binary' ? (
-              <div className="changes-diff-empty muted-note">{preview.message ?? 'Binary file; preview is not available.'}</div>
+              <div className="changes-diff-empty muted-note">{preview.message ?? t('Binary file; preview is not available.')}</div>
             ) : preview.kind === 'markdown' ? (
               <div className="explorer-preview">
                 <div className="explorer-markdown">
                   <Markdown text={preview.content ?? ''} />
                 </div>
-                {preview.truncated && <div className="diff-truncated-note">This file is long and has been truncated.</div>}
+                {preview.truncated && <div className="diff-truncated-note">{t('This file is long and has been truncated.')}</div>}
               </div>
             ) : (
               <div className="explorer-preview">
-                <pre className="explorer-text">{preview.content || '(empty file)'}</pre>
-                {preview.truncated && <div className="diff-truncated-note">This file is long and has been truncated.</div>}
+                <pre className="explorer-text">{preview.content || t('(empty file)')}</pre>
+                {preview.truncated && <div className="diff-truncated-note">{t('This file is long and has been truncated.')}</div>}
               </div>
             )}
           </>
@@ -516,7 +518,7 @@ export function FileExplorer({
                   }}
                   type="button"
                 >
-                  <Eye size={14} /> Preview
+                  <Eye size={14} /> {t('Preview')}
                 </button>
                 <button
                   className="explorer-menu-item"
@@ -528,7 +530,7 @@ export function FileExplorer({
                   }}
                   type="button"
                 >
-                  <ExternalLink size={14} /> Open in Default App
+                  <ExternalLink size={14} /> {t('Open in Default App')}
                 </button>
               </>
             ) : (
@@ -543,7 +545,7 @@ export function FileExplorer({
                   }}
                   type="button"
                 >
-                  <FolderOpen size={14} /> {expanded.has(menu.entry.path) ? 'Collapse Folder' : 'Expand Folder'}
+                  <FolderOpen size={14} /> {expanded.has(menu.entry.path) ? t('Collapse Folder') : t('Expand Folder')}
                 </button>
                 <button
                   className="explorer-menu-item"
@@ -555,7 +557,7 @@ export function FileExplorer({
                   }}
                   type="button"
                 >
-                  <FolderOpen size={14} /> Open in Finder
+                  <FolderOpen size={14} /> {t('Open in Finder')}
                 </button>
               </>
             )}
@@ -570,7 +572,7 @@ export function FileExplorer({
               }}
               type="button"
             >
-              <Terminal size={14} /> Open in Terminal
+              <Terminal size={14} /> {t('Open in Terminal')}
             </button>
             <button
               className="explorer-menu-item"
@@ -578,11 +580,11 @@ export function FileExplorer({
               onClick={() => {
                 const entry = menu.entry!;
                 setMenu(null);
-                void copyValue(joinAbs(entry.path), 'Path');
+                void copyValue(joinAbs(entry.path), t('Path'));
               }}
               type="button"
             >
-              <Copy size={14} /> Copy Path
+              <Copy size={14} /> {t('Copy Path')}
             </button>
             <button
               className="explorer-menu-item"
@@ -590,11 +592,11 @@ export function FileExplorer({
               onClick={() => {
                 const entry = menu.entry!;
                 setMenu(null);
-                void copyValue(entry.path, 'Relative path');
+                void copyValue(entry.path, t('Relative path'));
               }}
               type="button"
             >
-              <Copy size={14} /> Copy Relative Path
+              <Copy size={14} /> {t('Copy Relative Path')}
             </button>
           </>
         ) : (
@@ -608,7 +610,7 @@ export function FileExplorer({
               }}
               type="button"
             >
-              <FolderOpen size={14} /> Open Workspace in Finder
+              <FolderOpen size={14} /> {t('Open Workspace in Finder')}
             </button>
             <button
               className="explorer-menu-item"
@@ -619,7 +621,7 @@ export function FileExplorer({
               }}
               type="button"
             >
-              <Terminal size={14} /> Open in Terminal
+              <Terminal size={14} /> {t('Open in Terminal')}
             </button>
             <div className="explorer-menu-sep" />
             <button
@@ -627,11 +629,11 @@ export function FileExplorer({
               role="menuitem"
               onClick={() => {
                 setMenu(null);
-                if (rootInfo?.root) void copyValue(rootInfo.root, 'Workspace path');
+                if (rootInfo?.root) void copyValue(rootInfo.root, t('Workspace path'));
               }}
               type="button"
             >
-              <Copy size={14} /> Copy Workspace Path
+              <Copy size={14} /> {t('Copy Workspace Path')}
             </button>
           </>
         )}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, ChevronDown, Cpu, Save, Settings2, ShieldAlert, Sparkles } from 'lucide-react';
 import { parseLines, PROVIDER_LABEL, truncateMiddle } from '../lib/format';
+import { useI18n } from '../lib/i18n';
 import type { Agent, ProviderDetection, Skill } from '../lib/types';
 import { Modal } from './Modal';
 import { SkillPickerList } from './SkillPicker';
@@ -31,6 +32,7 @@ export function AgentModal({
   onSubmit,
   onManageSkills,
 }: AgentModalProps) {
+  const { t } = useI18n();
   const editing = Boolean(agent);
   const defaultProvider =
     agent?.provider ??
@@ -66,11 +68,11 @@ export function AgentModal({
 
   const submit = async () => {
     if (!name.trim()) {
-      setError('Please enter an Agent name');
+      setError(t('Please enter an Agent name'));
       return;
     }
     if (provider === 'custom' && !command.trim()) {
-      setError('Custom command requires an executable');
+      setError(t('Custom command requires an executable'));
       return;
     }
     setSaving(true);
@@ -95,17 +97,17 @@ export function AgentModal({
 
   return (
     <Modal
-      title={editing ? 'Edit Agent' : 'New Agent'}
-      eyebrow={editing ? 'EDIT AGENT' : 'NEW AGENT / NAME YOUR AGENT RUNTIME'}
+      title={editing ? t('Edit Agent') : t('New Agent')}
+      eyebrow={editing ? t('EDIT AGENT') : t('NEW AGENT / NAME YOUR AGENT RUNTIME')}
       onClose={onClose}
       width={660}
       footer={
         <>
           <button className="btn ghost" onClick={onClose} type="button" disabled={saving}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="btn primary" onClick={() => void submit()} type="button" disabled={saving}>
-            <Save size={15} /> {saving ? 'Saving…' : editing ? 'Save Changes' : 'Create Agent'}
+            <Save size={15} /> {saving ? t('Saving…') : editing ? t('Save Changes') : t('Create Agent')}
           </button>
         </>
       }
@@ -121,20 +123,20 @@ export function AgentModal({
 
         <div className="form-row">
           <label className="field grow">
-            <span className="field-label">Name</span>
+            <span className="field-label">{t('Name')}</span>
             <input
               className="input input-lg"
               autoFocus
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. Builder, Reviewer"
+              placeholder={t('e.g. Builder, Reviewer')}
             />
           </label>
           <div className="field grow">
-            <span className="field-label">Model</span>
+            <span className="field-label">{t('Model')}</span>
             {isCustomProvider ? (
               <div className="model-unavailable">
-                Custom runtimes receive model flags through Extra Args below.
+                {t('Custom runtimes receive model flags through Extra Args below.')}
               </div>
             ) : (
               <>
@@ -152,13 +154,13 @@ export function AgentModal({
                     }
                   }}
                 >
-                  <option value="">Default (Agent Runtime default)</option>
+                  <option value="">{t('Default (Agent Runtime default)')}</option>
                   {(selected?.models ?? []).map((item) => (
                     <option key={item} value={item}>
                       {item}
                     </option>
                   ))}
-                  <option value="__custom__">Custom model…</option>
+                  <option value="__custom__">{t('Custom model…')}</option>
                 </select>
                 {customModel && (
                   <input
@@ -166,14 +168,14 @@ export function AgentModal({
                     autoFocus
                     value={model}
                     onChange={(event) => setModel(event.target.value)}
-                    placeholder="e.g. claude-sonnet-4-5"
+                    placeholder={t('e.g. claude-sonnet-4-5')}
                   />
                 )}
                 <span className="field-note">
                   {selected?.models.length
-                    ? `${selected.models.length} common models available for ${selected.displayName}. `
+                    ? t('{count} common models available for {name}. ', { count: selected.models.length, name: selected.displayName })
                     : ''}
-                  Leave on default to use the Agent Runtime&apos;s own default.
+                  {t('Leave on default to use the Agent Runtime own default.')}
                 </span>
               </>
             )}
@@ -181,7 +183,7 @@ export function AgentModal({
         </div>
 
         <div className="field dependency-section">
-          <span className="field-label">Dependencies</span>
+          <span className="field-label">{t('Dependencies')}</span>
           <div className="dependency-list">
             <div className={`dependency-item ${runtimeExpanded ? 'open' : ''}`}>
               <button
@@ -194,15 +196,15 @@ export function AgentModal({
                   <Cpu size={15} />
                 </span>
                 <span className="dependency-main">
-                  <span className="dependency-title">Agent Runtime</span>
+                  <span className="dependency-title">{t('Agent Runtime')}</span>
                   <span className="dependency-summary">
                     <span className={`status-dot ${selected?.installed ? 'online' : 'offline'}`} />
                     {PROVIDER_LABEL[provider as keyof typeof PROVIDER_LABEL] ?? selected?.displayName ?? provider}
                     {selected && (
                       <>
                         {' · '}
-                        {selected.installed ? (selected.version ? `v${selected.version}` : 'Configurable') : 'Not installed'}
-                        {!isCustomProvider && ` · ${model || 'default model'}`}
+                        {selected.installed ? (selected.version ? `v${selected.version}` : t('Configurable')) : t('Not installed')}
+                        {!isCustomProvider && ` · ${model || t('default model')}`}
                       </>
                     )}
                   </span>
@@ -234,9 +236,9 @@ export function AgentModal({
                               ? item.version
                                 ? `v${item.version}`
                                 : item.manual
-                                  ? 'Manual'
-                                  : 'Configurable'
-                              : 'Not installed'}
+                                  ? t('Manual')
+                                  : t('Configurable')
+                              : t('Not installed')}
                           </span>
                           {active && <Check size={14} className="provider-option-check" />}
                         </button>
@@ -261,22 +263,21 @@ export function AgentModal({
 
                   {provider === 'custom' && (
                     <label className="field">
-                      <span className="field-label">Command (per Agent)</span>
+                      <span className="field-label">{t('Command (per Agent)')}</span>
                       <input
                         className="input mono-input"
                         value={command}
                         onChange={(event) => setCommand(event.target.value)}
-                        placeholder="/usr/local/bin/my-agent or a script path"
+                        placeholder={t('/usr/local/bin/my-agent or a script path')}
                       />
                       <span className="field-note">
-                        Manual option: not auto-detected. Litecode sends the task prompt on stdin and runs it in the
-                        project directory.
+                        {t('Manual option: not auto-detected. Litecode sends the task prompt on stdin and runs it in the project directory.')}
                       </span>
                     </label>
                   )}
                   {provider.startsWith('custom:') && (
                     <div className="model-unavailable">
-                      Manually added custom runtime. Edit its command on the Agent Runtime page.
+                      {t('Manually added custom runtime. Edit its command on the Agent Runtime page.')}
                     </div>
                   )}
                 </div>
@@ -295,9 +296,9 @@ export function AgentModal({
                     <Sparkles size={15} />
                   </span>
                   <span className="dependency-main">
-                    <span className="dependency-title">Skills</span>
+                    <span className="dependency-title">{t('Skills')}</span>
                     <span className="dependency-summary">
-                      {selectedSkillIds.size > 0 ? `${selectedSkillIds.size} Skill${selectedSkillIds.size === 1 ? '' : 's'} bound` : 'No Skills bound'}
+                      {selectedSkillIds.size > 0 ? (selectedSkillIds.size === 1 ? t('{count} Skill bound', { count: selectedSkillIds.size }) : t('{count} Skills bound', { count: selectedSkillIds.size })) : t('No Skills bound')}
                     </span>
                   </span>
                   <ChevronDown size={15} className={`dependency-chevron ${skillsExpanded ? 'open' : ''}`} />
@@ -305,10 +306,10 @@ export function AgentModal({
                 <button
                   className="text-btn dependency-manage"
                   onClick={onManageSkills}
-                  title="Manage Skills library"
+                  title={t('Manage Skills library')}
                   type="button"
                 >
-                  <Settings2 size={13} /> Manage
+                  <Settings2 size={13} /> {t('Manage')}
                 </button>
               </div>
               {skillsExpanded && (
@@ -324,19 +325,19 @@ export function AgentModal({
                         return next;
                       });
                     }}
-                    emptyMessage="No Skills yet. Click Manage to create one or import from ~/.agents/skills."
+                    emptyMessage={t('No Skills yet. Click Manage to create one or import from ~/.agents/skills.')}
                   />
                 </div>
               )}
             </div>
           </div>
           <span className="field-note">
-            Agent Runtime provides the execution environment and model; Skills provide reusable workflow instructions. Bound Skills are passed to the Agent at runtime with their descriptions and local SKILL.md paths.
+            {t('Agent Runtime provides the execution environment and model; Skills provide reusable workflow instructions. Bound Skills are passed to the Agent at runtime with their descriptions and local SKILL.md paths.')}
           </span>
         </div>
 
         <label className="field">
-          <span className="field-label">Extra Args (one per line)</span>
+          <span className="field-label">{t('Extra Args (one per line)')}</span>
           <textarea
             className="textarea mono-input"
             rows={provider === 'custom' ? 4 : 2}
@@ -347,12 +348,12 @@ export function AgentModal({
         </label>
 
         <label className="field">
-          <span className="field-label">Description</span>
+          <span className="field-label">{t('Description')}</span>
           <input
             className="input"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="What is it good at? e.g. Implements features and summarizes changes."
+            placeholder={t('What is it good at? e.g. Implements features and summarizes changes.')}
           />
         </label>
 
@@ -360,9 +361,9 @@ export function AgentModal({
           <input type="checkbox" checked={autoApprove} onChange={(event) => setAutoApprove(event.target.checked)} />
           <span className="check-box" />
           <span>
-            <ShieldAlert size={13} /> Auto-approve tool calls (skip Agent Runtime permission prompts)
+            <ShieldAlert size={13} /> {t('Auto-approve tool calls (skip Agent Runtime permission prompts)')}
             <small>
-              Passes skip-permission flags to the Agent Runtime so it can edit files and run commands in the project directory. Only enable this for projects you trust.
+              {t('Passes skip-permission flags to the Agent Runtime so it can edit files and run commands in the project directory. Only enable this for projects you trust.')}
             </small>
           </span>
         </label>

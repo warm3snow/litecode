@@ -16,6 +16,7 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 import { ISSUE_STATUS_META, ISSUE_STATUS_ORDER, canCreateIssueInStatus, manualIssueTargets } from '../lib/format';
 import type { Issue, IssueStatus, Project } from '../lib/types';
 import { initials, isActiveRunStatus, PRIORITY_META, timeAgo } from '../lib/format';
@@ -58,6 +59,7 @@ export function Board({
   onDelete,
   onOpenPath,
 }: BoardProps) {
+  const { locale, t } = useI18n();
   const [dragOver, setDragOver] = useState<IssueStatus | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ issueId: string; x: number; y: number } | null>(null);
@@ -110,14 +112,14 @@ export function Board({
       <header className="page-head">
         <div className="page-head-copy">
           <button className="back-link" onClick={onBackToProjects} type="button">
-            <ChevronLeft size={15} /> Projects
+            <ChevronLeft size={15} /> {t('Projects')}
           </button>
-          <div className="eyebrow">{project ? `Project · ${project.key}` : 'All Projects'}</div>
-          <h1>{project ? project.name : 'All Tasks'}</h1>
+          <div className="eyebrow">{project ? t('Project · {key}', { key: project.key }) : t('All Projects')}</div>
+          <h1>{project ? project.name : t('All Tasks')}</h1>
           <p className="page-sub">
             {project
-              ? project.description || 'Capture an idea, assign it to an Agent, and watch it get done.'
-              : 'All tasks from every project in one place. Pick a project on the left to focus.'}
+              ? project.description || t('Capture an idea, assign it to an Agent, and watch it get done.')
+              : t('All tasks from every project in one place. Pick a project on the left to focus.')}
           </p>
           {project && (
             <div className="repo-line">
@@ -125,11 +127,11 @@ export function Board({
                 <>
                   <span className="mono-chip">{project.repo_path}</span>
                   <button className="text-btn" onClick={() => onOpenPath(project.repo_path)} type="button">
-                    <FolderOpen size={13} /> Open Folder
+                    <FolderOpen size={13} /> {t('Open Folder')}
                   </button>
                 </>
               ) : (
-                <span className="muted-note">Default workspace · Auto-created by Litecode</span>
+                <span className="muted-note">{t('Default workspace · Auto-created by Litecode')}</span>
               )}
             </div>
           )}
@@ -138,19 +140,19 @@ export function Board({
           <div className="stat-strip">
             <div className="stat">
               <span className="stat-num">{openCount}</span>
-              <span className="stat-label">Open</span>
+              <span className="stat-label">{t('Open')}</span>
             </div>
             <div className="stat">
               <span className="stat-num">{counts.in_review}</span>
-              <span className="stat-label">To Review</span>
+              <span className="stat-label">{t('To Review')}</span>
             </div>
             <div className="stat">
               <span className="stat-num">{counts.done}</span>
-              <span className="stat-label">Done</span>
+              <span className="stat-label">{t('Done')}</span>
             </div>
           </div>
           <button className="btn primary" onClick={() => onNewIssue()} type="button">
-            <Plus size={16} /> New Task
+            <Plus size={16} /> {t('New Task')}
           </button>
         </div>
       </header>
@@ -182,13 +184,13 @@ export function Board({
                 <header className="column-head">
                   <div className="column-title-row">
                     <StatusIcon size={16} strokeWidth={2} className="column-status-icon" />
-                    <span className="column-title">{meta.label}</span>
+                    <span className="column-title">{t(meta.label)}</span>
                     <span className="column-count">{columnIssues.length}</span>
                     {canCreate && (
                       <button
                         className="mini-btn column-add"
                         onClick={() => onNewIssue()}
-                        title={`New task in ${meta.label}`}
+                        title={t('New task in {column}', { column: t(meta.label) })}
                         type="button"
                       >
                         <Plus size={15} />
@@ -232,7 +234,7 @@ export function Board({
                         <div className="card-top">
                           <span
                             className={`prio-bars prio-${issue.priority}`}
-                            title={`Priority: ${PRIORITY_META[issue.priority].label}`}
+                            title={t('Priority: {priority}', { priority: t(PRIORITY_META[issue.priority].label) })}
                           >
                             <i />
                             <i />
@@ -240,13 +242,13 @@ export function Board({
                           </span>
                           <span className="issue-id">{issue.identifier}</span>
                           {issue.canceled_at && (
-                            <span className="canceled-pill" title="Marked as canceled">
-                              Canceled
+                            <span className="canceled-pill" title={t('Marked as canceled')}>
+                              {t('Canceled')}
                             </span>
                           )}
                           {active && (
                             <span className="run-pill">
-                              <Sparkles size={11} /> Running
+                              <Sparkles size={11} /> {t('Running')}
                             </span>
                           )}
                           <div className="card-actions">
@@ -258,7 +260,7 @@ export function Board({
                                   event.stopPropagation();
                                   onCancelRun(issue.id);
                                 }}
-                                title="Stop Run"
+                                title={t('Stop Run')}
                                 type="button"
                               >
                                 <Square size={12} />
@@ -271,7 +273,7 @@ export function Board({
                                 event.stopPropagation();
                                 onDelete(issue);
                               }}
-                              title="Delete task"
+                              title={t('Delete task')}
                               type="button"
                             >
                               <Trash2 size={13} />
@@ -293,9 +295,9 @@ export function Board({
                               <span className="assignee-name">{issue.assignee.name}</span>
                             </span>
                           ) : (
-                            <span className="unassigned">Unassigned</span>
+                            <span className="unassigned">{t('Unassigned')}</span>
                           )}
-                          <span className="card-time">{timeAgo(issue.updated_at)}</span>
+                          <span className="card-time">{timeAgo(issue.updated_at, locale)}</span>
                         </footer>
                       </article>
                     );
@@ -304,7 +306,7 @@ export function Board({
                   {columnIssues.length === 0 && canCreate && (
                     <button className="column-empty" onClick={() => onNewIssue()} type="button">
                       <span className="empty-plus">+</span>
-                      <span>Add a task</span>
+                      <span>{t('Add a task')}</span>
                     </button>
                   )}
                 </div>
@@ -342,7 +344,7 @@ export function Board({
                 onClick={runAndClose(() => onOpenIssue(menuIssue.id))}
                 type="button"
               >
-                <ArrowUpRight size={14} /> Open task
+                <ArrowUpRight size={14} /> {t('Open task')}
               </button>
               {canRun && (
                 <button
@@ -351,7 +353,7 @@ export function Board({
                   onClick={runAndClose(() => onStartRun(menuIssue.id))}
                   type="button"
                 >
-                  <Play size={14} /> Run task
+                  <Play size={14} /> {t('Run task')}
                 </button>
               )}
               {menuActive && (
@@ -361,7 +363,7 @@ export function Board({
                   onClick={runAndClose(() => onCancelRun(menuIssue.id))}
                   type="button"
                 >
-                  <Square size={14} /> Stop run
+                  <Square size={14} /> {t('Stop run')}
                 </button>
               )}
               <div className="context-menu-sep" />
@@ -372,7 +374,7 @@ export function Board({
                   onClick={runAndClose(() => onUncancelTask(menuIssue.id))}
                   type="button"
                 >
-                  <RotateCcw size={14} /> Clear cancel mark
+                  <RotateCcw size={14} /> {t('Clear cancel mark')}
                 </button>
               ) : (
                 <button
@@ -381,7 +383,7 @@ export function Board({
                   onClick={runAndClose(() => onCancelTask(menuIssue.id))}
                   type="button"
                 >
-                  <Ban size={14} /> Cancel task
+                  <Ban size={14} /> {t('Cancel task')}
                 </button>
               )}
               <div className="context-menu-sep" />
@@ -391,7 +393,7 @@ export function Board({
                 onClick={runAndClose(() => onDelete(menuIssue))}
                 type="button"
               >
-                <Trash2 size={14} /> Delete task
+                <Trash2 size={14} /> {t('Delete task')}
               </button>
             </div>
             );

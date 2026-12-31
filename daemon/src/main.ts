@@ -113,6 +113,18 @@ async function main(): Promise<void> {
 
   process.on('SIGINT', () => void shutdown('SIGINT'));
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  const parentPid = Number(process.env.LITECODE_PARENT_PID ?? '');
+  if (Number.isFinite(parentPid) && parentPid > 0) {
+    const parentWatch = setInterval(() => {
+      try {
+        process.kill(parentPid, 0);
+      } catch {
+        clearInterval(parentWatch);
+        void shutdown('parent-exit');
+      }
+    }, 5000);
+    (parentWatch as unknown as { unref?: () => void }).unref?.();
+  }
   process.on('uncaughtException', (err) => {
     log(`uncaught exception: ${err.stack || err.message}`);
   });

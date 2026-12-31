@@ -17,11 +17,11 @@ jobs:
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             bun_target: bun-darwin-x64
-            asset: litecode-0.1.9-macos-x64.dmg
+            asset: litecode-1.0.0-macos-x64.dmg
           - runner: macos-latest
             target: aarch64-apple-darwin
             bun_target: bun-darwin-arm64
-            asset: litecode-0.1.9-macos-arm64.dmg
+            asset: litecode-1.0.0-macos-arm64.dmg
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +52,17 @@ jobs:
           # Free Cargo build artifacts and give hdiutil an explicit image size.
           rm -rf app/src-tauri/target app/node_modules daemon/node_modules
           rm -rf "$HOME/.bun/install/cache" "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/src" "$HOME/.cargo/git"
-          hdiutil create -volname "Litecode" -srcfolder "$STAGE" -ov -format UDZO -size 400m "release/${{ matrix.asset }}" >/dev/null
+          for attempt in 1 2 3; do
+            if hdiutil create -volname "Litecode" -srcfolder "$STAGE" -ov -format UDZO -size 400m "release/${{ matrix.asset }}" >/dev/null; then
+              break
+            fi
+            if [ "$attempt" = "3" ]; then
+              echo "hdiutil create failed after 3 attempts" >&2
+              exit 1
+            fi
+            rm -f "release/${{ matrix.asset }}"
+            sleep 5
+          done
           rm -rf "$STAGE"
           ls -lh "release/${{ matrix.asset }}"
       - uses: actions/upload-artifact@v4
@@ -84,8 +94,8 @@ jobs:
       - name: Collect artifacts
         run: |
           mkdir -p release
-          cp "$(find app/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | head -1)" release/litecode-0.1.9-linux-x64.deb
-          cp "$(find app/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | head -1)" release/litecode-0.1.9-linux-x64.AppImage
+          cp "$(find app/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | head -1)" release/litecode-1.0.0-linux-x64.deb
+          cp "$(find app/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | head -1)" release/litecode-1.0.0-linux-x64.AppImage
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:
@@ -115,7 +125,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p release
-          cp "$(find app/src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' | head -1)" release/litecode-0.1.9-windows-x64-setup.exe
+          cp "$(find app/src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' | head -1)" release/litecode-1.0.0-windows-x64-setup.exe
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:

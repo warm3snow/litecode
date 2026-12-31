@@ -21,6 +21,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 import {
   formatClock,
   formatDateTime,
@@ -266,6 +267,7 @@ export function IssuePage({
   const [fileDiffError, setFileDiffError] = useState('');
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
+  const { locale, t } = useI18n();
   const [error, setError] = useState('');
   const [openLogRunId, setOpenLogRunId] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
@@ -422,7 +424,7 @@ export function IssuePage({
 
   const saveEdit = async () => {
     if (!title.trim()) {
-      setError('Title cannot be empty');
+      setError(t('Title cannot be empty'));
       return;
     }
     await act('edit', async () => {
@@ -507,12 +509,12 @@ export function IssuePage({
               <Loader2 size={14} className="spin" /> Loading log…
             </div>
           )}
-          {!loading && events.length === 0 && <div className="log-placeholder">No log events yet</div>}
+          {!loading && events.length === 0 && <div className="log-placeholder">{t('No log events yet')}</div>}
           {events.map((event) => (
             <div key={event.id ?? `${event.run_id}-${event.seq}`} className={`log-line log-${event.type}`}>
               <span className="log-seq">{String(event.seq).padStart(2, '0')}</span>
               <span className="log-time">{formatClock(event.created_at)}</span>
-              <span className="log-type">{EVENT_LABEL[event.type] ?? event.type.toUpperCase()}</span>
+              <span className="log-type">{t(EVENT_LABEL[event.type] ?? event.type.toUpperCase())}</span>
               <span className="log-content">{event.content}</span>
             </div>
           ))}
@@ -556,7 +558,7 @@ export function IssuePage({
         <header className="drawer-topbar">
           <div className="drawer-breadcrumb">
             <button className="text-btn issue-back-btn" onClick={onClose} type="button">
-              <ChevronLeft size={15} /> Back
+              <ChevronLeft size={15} /> {t('Back')}
             </button>
             <span className="crumb-sep">/</span>
             <span className="crumb-project">{issue.project.key}</span>
@@ -568,7 +570,7 @@ export function IssuePage({
               <button
                 className="icon-btn small"
                 onClick={() => setEditing(true)}
-                title="Edit title and description"
+                title={t('Edit title and description')}
                 type="button"
               >
                 <Pencil size={15} />
@@ -579,7 +581,7 @@ export function IssuePage({
                 className="icon-btn small"
                 onClick={() => void act('cancel-mark', () => onUncancelTask(issue.id))}
                 disabled={busy === 'cancel-mark'}
-                title="Clear cancel mark"
+                title={t('Clear cancel mark')}
                 type="button"
               >
                 <RotateCcw size={15} />
@@ -589,13 +591,13 @@ export function IssuePage({
                 className="icon-btn small"
                 onClick={() => void act('cancel-mark', () => onCancelTask(issue.id))}
                 disabled={busy === 'cancel-mark'}
-                title="Cancel task (keeps its status)"
+                title={t('Cancel task (keeps its status)')}
                 type="button"
               >
                 <Ban size={15} />
               </button>
             )}
-            <button className="icon-btn small danger-hover" onClick={() => onDelete(issue)} title="Delete task" type="button">
+            <button className="icon-btn small danger-hover" onClick={() => onDelete(issue)} title={t('Delete task')} type="button">
               <Trash2 size={15} />
             </button>
           </div>
@@ -618,14 +620,14 @@ export function IssuePage({
                     rows={5}
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
-                    placeholder="Add details (Markdown supported)"
+                    placeholder={t('Add details (Markdown supported)')}
                   />
                   <div className="drawer-edit-actions">
                     <button className="btn ghost" onClick={() => setEditing(false)} type="button" disabled={busy === 'edit'}>
-                      Cancel
+                      {t('Cancel')}
                     </button>
                     <button className="btn primary" onClick={() => void saveEdit()} type="button" disabled={busy === 'edit'}>
-                      <Check size={15} /> {busy === 'edit' ? 'Saving…' : 'Save'}
+                      <Check size={15} /> {busy === 'edit' ? t('Saving…') : t('Save')}
                     </button>
                   </div>
                 </div>
@@ -635,18 +637,18 @@ export function IssuePage({
                   <div className="issue-meta">
                     <span className={`status-chip status-${issue.status}`}>
                       <span className="status-chip-dot" />
-                      {ISSUE_STATUS_META[issue.status].label}
+                      {t(ISSUE_STATUS_META[issue.status].label)}
                     </span>
                     <span className="meta-sep">·</span>
-                    <span>{issue.assignee?.name ?? 'Unassigned'}</span>
+                    <span>{issue.assignee?.name ?? t('Unassigned')}</span>
                     {issue.priority !== 'none' && (
                       <>
                         <span className="meta-sep">·</span>
-                        <span>{PRIORITY_META[issue.priority].label} priority</span>
+                        <span>{t('{priority} priority', { priority: t(PRIORITY_META[issue.priority].label) })}</span>
                       </>
                     )}
                     <span className="meta-sep">·</span>
-                    <span>Updated {timeAgo(issue.updated_at)}</span>
+                    <span>{t('Updated {time}', { time: timeAgo(issue.updated_at, locale) })}</span>
                   </div>
                 </div>
               )}
@@ -654,14 +656,14 @@ export function IssuePage({
               {issue.canceled_at && (
                 <div className="canceled-banner">
                   <Ban size={14} />
-                  <span>Marked as canceled. Its status is unchanged — you can still edit, run, or clear this mark.</span>
+                  <span>{t('Marked as canceled. Its status is unchanged — you can still edit, run, or clear this mark.')}</span>
                   <button
                     className="text-btn"
                     onClick={() => void act('cancel-mark', () => onUncancelTask(issue.id))}
                     disabled={busy === 'cancel-mark'}
                     type="button"
                   >
-                    Clear mark
+                    {t('Clear mark')}
                   </button>
                 </div>
               )}
@@ -672,10 +674,9 @@ export function IssuePage({
                     <div className="active-run-info">
                       <Loader2 size={15} className="spin" />
                       <div>
-                        <div className="active-run-title">{issue.assignee?.name ?? 'Agent'} is running</div>
+                        <div className="active-run-title">{t('{name} is running', { name: issue.assignee?.name ?? t('Agent') })}</div>
                         <div className="active-run-sub">
-                          Started {formatClock(activeRun.started_at ?? activeRun.created_at)} · Elapsed{' '}
-                          {formatDuration(activeRun.started_at, null)}
+                          {t('Started {time} · Elapsed {duration}', { time: formatClock(activeRun.started_at ?? activeRun.created_at), duration: formatDuration(activeRun.started_at, null) })}
                         </div>
                       </div>
                     </div>
@@ -686,7 +687,7 @@ export function IssuePage({
                         disabled={busy === 'cancel'}
                         type="button"
                       >
-                        <Square size={12} /> {busy === 'cancel' ? 'Canceling…' : 'Stop Run'}
+                        <Square size={12} /> {busy === 'cancel' ? t('Canceling…') : t('Stop Run')}
                       </button>
                     </div>
                   </section>
@@ -694,7 +695,7 @@ export function IssuePage({
               ) : issue.status === 'in_review' ? (
                 <section className="issue-action-row">
                   <div className="action-note">
-                    <strong>Waiting for review</strong>
+                    <strong>{t('Waiting for review')}</strong>
                   </div>
                   <div className="action-buttons">
                     <button
@@ -703,7 +704,7 @@ export function IssuePage({
                       disabled={busy === 'accept'}
                       type="button"
                     >
-                      <Check size={14} /> {busy === 'accept' ? 'Working…' : 'Accept'}
+                      <Check size={14} /> {busy === 'accept' ? t('Working…') : t('Accept')}
                     </button>
                   </div>
                 </section>
@@ -718,10 +719,10 @@ export function IssuePage({
                       })
                     }
                     disabled={feedbackDisabled}
-                    title="Moves back to To Do; unsent comment text and screenshots are passed to the Agent on the next run"
+                    title={t('Moves back to To Do; unsent comment text and screenshots are passed to the Agent on the next run')}
                     type="button"
                   >
-                    <RotateCcw size={13} /> {busy === 'reopen' ? 'Working…' : 'Reopen'}
+                    <RotateCcw size={13} /> {busy === 'reopen' ? t('Working…') : t('Reopen')}
                   </button>
                 </section>
               ) : issue.status !== 'in_progress' ? (
@@ -729,11 +730,11 @@ export function IssuePage({
                   <div className="action-note">
                     {hasAgent ? (
                       <>
-                        Assigned to <strong>{issue.assignee?.name}</strong>
-                        {issue.auto_run && ' · Auto-run on'}
+                        {t('Assigned to')} <strong>{issue.assignee?.name}</strong>
+                        {issue.auto_run && ` · ${t('Auto-run on')}`}
                       </>
                     ) : (
-                      'Select an assignee to start the Agent.'
+                      t('Select an assignee to start the Agent.')
                     )}
                   </div>
                   <button
@@ -745,21 +746,21 @@ export function IssuePage({
                       })
                     }
                     disabled={!hasAgent || busy === 'run' || uploading}
-                    title="Unsent comment text and screenshots are sent with the run"
+                    title={t('Unsent comment text and screenshots are sent with the run')}
                     type="button"
                   >
-                    <Play size={13} /> {busy === 'run' ? 'Starting…' : 'Start Agent'}
+                    <Play size={13} /> {busy === 'run' ? t('Starting…') : t('Start Agent')}
                   </button>
                 </section>
               ) : null}
 
               {!editing && (
                 <section className="drawer-section drawer-desc-section">
-                  <div className="section-label">Description</div>
+                  <div className="section-label">{t('Description')}</div>
                   {issue.description.trim() ? (
                     <Markdown text={issue.description} className="drawer-desc" />
                   ) : (
-                    <div className="muted-note">No description yet — click the pencil to add one.</div>
+                    <div className="muted-note">{t('No description yet — click the pencil to add one.')}</div>
                   )}
                 </section>
               )}
@@ -767,24 +768,24 @@ export function IssuePage({
               <section className="drawer-section thread-section">
                 <div className="thread-head">
                   <div className="thread-head-title">
-                    <span className="section-label">Comments</span>
+                    <span className="section-label">{t('Comments')}</span>
                     <span className="count-badge">{issue.comments.length}</span>
                   </div>
                   <div className="thread-head-actions">
                     {changes?.available && (
                       <span className="thread-changes">
                         {changes.files.length === 0
-                          ? 'No files changed'
-                          : `${changes.files.length} changed file${changes.files.length === 1 ? '' : 's'} vs HEAD`}
+                          ? t('No files changed')
+                          : (changes.files.length === 1 ? t('{count} changed file vs HEAD', { count: changes.files.length }) : t('{count} changed files vs HEAD', { count: changes.files.length }))}
                         {changes.branch && <span className="mono-chip">{changes.branch}</span>}
                       </span>
                     )}
                     <button className="btn ghost sm" onClick={() => openChangesPanel('explorer')} type="button">
-                      <FolderOpen size={13} /> Explore Files
+                      <FolderOpen size={13} /> {t('Explore Files')}
                     </button>
                     {issue.project.repo_path && (
                       <button className="btn ghost sm" onClick={() => openChangesPanel('changes')} type="button">
-                        <FileDiff size={13} /> View Changes
+                        <FileDiff size={13} /> {t('View Changes')}
                       </button>
                     )}
                   </div>
@@ -796,7 +797,7 @@ export function IssuePage({
                   </div>
                 )}
                 <div className="thread-composer">
-                  <div className="comment-avatar comment-avatar-user">Me</div>
+                  <div className="comment-avatar comment-avatar-user">{t('Me')}</div>
                   <div className="composer">
                     {(pendingAttachments.length > 0 || uploading) && (
                       <div className="composer-attachments">
@@ -808,7 +809,7 @@ export function IssuePage({
                               onClick={() =>
                                 setPendingAttachments((prev) => prev.filter((item) => item.id !== attachment.id))
                               }
-                              aria-label={`Remove ${attachment.name}`}
+                              aria-label={t('Remove {name}', { name: attachment.name })}
                               type="button"
                             >
                               <X size={11} />
@@ -834,8 +835,8 @@ export function IssuePage({
                           void sendComment();
                         }
                       }}
-                      placeholder="Write a comment, or paste a screenshot…"
-                      title="Enter to send · Shift+Enter for new line"
+                      placeholder={t('Write a comment, or paste a screenshot…')}
+                      title={t('Enter to send · Shift+Enter for new line')}
                     />
                     <div className="composer-bar">
                       <input
@@ -854,7 +855,7 @@ export function IssuePage({
                         className="icon-btn small composer-attach"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploading}
-                        title="Attach image"
+                        title={t('Attach image')}
                         type="button"
                       >
                         {uploading ? <Loader2 size={15} className="spin" /> : <Paperclip size={15} />}
@@ -863,10 +864,10 @@ export function IssuePage({
                         className="btn primary sm composer-send"
                         onClick={() => void sendComment()}
                         disabled={(!comment.trim() && pendingAttachments.length === 0) || uploading || busy === 'comment'}
-                        title="Enter to send · Shift+Enter for new line"
+                        title={t('Enter to send · Shift+Enter for new line')}
                         type="button"
                       >
-                        <Send size={13} /> {busy === 'comment' ? 'Sending…' : 'Send'}
+                        <Send size={13} /> {busy === 'comment' ? t('Sending…') : t('Send')}
                       </button>
                     </div>
                   </div>
@@ -876,16 +877,16 @@ export function IssuePage({
                   {activeRun && (
                     <article className="comment comment-agent comment-live">
                       <div className="comment-avatar comment-avatar-agent">
-                        {initials(issue.assignee?.name ?? 'Agent')}
+                        {initials(issue.assignee?.name ?? t('Agent'))}
                       </div>
                       <div className="comment-main">
                         <header className="comment-head">
-                          <span className="comment-author">{issue.assignee?.name ?? 'Agent'}</span>
+                          <span className="comment-author">{issue.assignee?.name ?? t('Agent')}</span>
                           <span
                             className="comment-time"
                             title={formatDateTime(activeRun.started_at ?? activeRun.created_at)}
                           >
-                            {timeAgo(activeRun.started_at ?? activeRun.created_at)}
+                            {timeAgo(activeRun.started_at ?? activeRun.created_at, locale)}
                           </span>
                         </header>
                         {liveText.trim() && (
@@ -897,15 +898,14 @@ export function IssuePage({
                         <div className="comment-run">
                           <span className={`run-status-badge ${runTone(activeRun)}`}>
                             <Loader2 size={12} className="spin" />
-                            {RUN_STATUS_META[activeRun.status].label}
+                            {t(RUN_STATUS_META[activeRun.status].label)}
                           </span>
                           <span className="comment-run-meta">
                             #{(() => {
                               const idx = issue.runs.findIndex((candidate) => candidate.id === activeRun.id);
                               return idx >= 0 ? issue.runs.length - idx : issue.runs.length + 1;
                             })()}{' '}
-                            · Started {formatClock(activeRun.started_at ?? activeRun.created_at)} ·{' '}
-                            {formatDuration(activeRun.started_at, null)}
+                            · {t('Started {time} · {duration}', { time: formatClock(activeRun.started_at ?? activeRun.created_at), duration: formatDuration(activeRun.started_at, null) })}
                           </span>
                           <button
                             className="text-btn comment-log-toggle"
@@ -941,14 +941,14 @@ export function IssuePage({
                           ) : item.author_type === 'agent' ? (
                             initials(item.author_name)
                           ) : (
-                            'Me'
+                            t('Me')
                           )}
                         </div>
                         <div className="comment-main">
                           <header className="comment-head">
                             <span className="comment-author">{item.author_name}</span>
                             <span className="comment-time" title={formatDateTime(item.created_at)}>
-                              {timeAgo(item.created_at)}
+                              {timeAgo(item.created_at, locale)}
                             </span>
                             {item.id === latestUserCommentId && editingCommentId !== item.id && (
                               <span className="comment-actions">
@@ -961,7 +961,7 @@ export function IssuePage({
                                   disabled={busy === 'comment-delete'}
                                   type="button"
                                 >
-                                  Edit
+                                  {t('Edit')}
                                 </button>
                                 <button
                                   className="text-btn danger-hover comment-action"
@@ -969,7 +969,7 @@ export function IssuePage({
                                   disabled={busy === 'comment-delete'}
                                   type="button"
                                 >
-                                  {busy === 'comment-delete' ? 'Deleting…' : 'Delete'}
+                                  {busy === 'comment-delete' ? t('Deleting…') : t('Delete')}
                                 </button>
                               </span>
                             )}
@@ -981,7 +981,7 @@ export function IssuePage({
                                 rows={3}
                                 value={editingCommentBody}
                                 onChange={(event) => setEditingCommentBody(event.target.value)}
-                                placeholder="Edit your comment…"
+                                placeholder={t('Edit your comment…')}
                                 autoFocus
                               />
                               <div className="comment-edit-actions">
@@ -994,7 +994,7 @@ export function IssuePage({
                                   disabled={busy === 'comment-edit'}
                                   type="button"
                                 >
-                                  Cancel
+                                  {t('Cancel')}
                                 </button>
                                 <button
                                   className="btn primary sm"
@@ -1005,7 +1005,7 @@ export function IssuePage({
                                   }
                                   type="button"
                                 >
-                                  {busy === 'comment-edit' ? 'Saving…' : 'Save'}
+                                  {busy === 'comment-edit' ? t('Saving…') : t('Save')}
                                 </button>
                               </div>
                             </div>
@@ -1021,7 +1021,7 @@ export function IssuePage({
                                     key={attachment.id}
                                     className="comment-image-btn"
                                     onClick={() => setPreviewImage({ url, name: attachment.name })}
-                                    title={`View ${attachment.name}`}
+                                    title={t('View {name}', { name: attachment.name })}
                                     type="button"
                                   >
                                     <img src={url} alt={attachment.name} loading="lazy" />
@@ -1034,13 +1034,11 @@ export function IssuePage({
                             <div className="comment-run">
                               <span className={`run-status-badge ${runTone(run)}`}>
                                 {isActiveRunStatus(run.status) && <Loader2 size={12} className="spin" />}
-                                {RUN_STATUS_META[run.status].label}
+                                {t(RUN_STATUS_META[run.status].label)}
                               </span>
                               <span
                                 className="comment-run-meta"
-                                title={`${run.started_at ? `Started ${formatDateTime(run.started_at)}` : ''}${
-                                  run.finished_at ? ` · Ended ${formatDateTime(run.finished_at)}` : ''
-                                }`}
+                                title={`${run.started_at ? t('Started {time}', { time: formatDateTime(run.started_at) }) : ''}${run.finished_at ? ` · ${t('Ended {time}', { time: formatDateTime(run.finished_at) })}` : ''}`}
                               >
                                 #{runNumber} · {formatDateTime(run.created_at)} ·{' '}
                                 {formatDuration(run.started_at, run.finished_at)}
@@ -1057,7 +1055,7 @@ export function IssuePage({
                                     transition: 'transform .15s',
                                   }}
                                 />
-                                Log{' '}
+                                {t('Log')}{' '}
                                 <span className="log-count">
                                   {selectedRunId === run.id ? runEvents.length : ''}
                                 </span>
@@ -1070,7 +1068,7 @@ export function IssuePage({
                     );
                   })}
                   {issue.comments.length === 0 && (
-                    <div className="muted-note comment-empty">No comments yet. Start the conversation above.</div>
+                    <div className="muted-note comment-empty">{t('No comments yet. Start the conversation above.')}</div>
                   )}
                 </div>
               </section>
@@ -1079,10 +1077,10 @@ export function IssuePage({
           </div>
 
           <aside className="drawer-props">
-            <div className="props-title">Properties</div>
+            <div className="props-title">{t('Properties')}</div>
             <section className="drawer-meta">
               <label className="meta-field">
-                <span>Status</span>
+                <span>{t('Status')}</span>
                 <select
                   className={`select select-status status-${issue.status}`}
                   value={issue.status}
@@ -1092,21 +1090,21 @@ export function IssuePage({
                   disabled={!canEditStatus}
                   title={
                     activeRun
-                      ? 'The Agent is running; status updates automatically when it finishes'
+                      ? t('The Agent is running; status updates automatically when it finishes')
                       : canEditStatus
-                        ? 'Only transitions allowed from the current status are listed'
-                        : 'Status is maintained automatically by Agent runs'
+                        ? t('Only transitions allowed from the current status are listed')
+                        : t('Status is maintained automatically by Agent runs')
                   }
                 >
                   {statusChoices.map((status) => (
                     <option key={status} value={status}>
-                      {ISSUE_STATUS_META[status].label}
+                      {t(ISSUE_STATUS_META[status].label)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="meta-field">
-                <span>Priority</span>
+                <span>{t('Priority')}</span>
                 <select
                   className={`select priority-${issue.priority}`}
                   value={issue.priority}
@@ -1114,19 +1112,19 @@ export function IssuePage({
                 >
                   {ISSUE_PRIORITIES.map((priority) => (
                     <option key={priority} value={priority}>
-                      {PRIORITY_META[priority].label}
+                      {t(PRIORITY_META[priority].label)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="meta-field">
-                <span>Project</span>
+                <span>{t('Project')}</span>
                 <select
                   className="select"
                   value={issue.project_id}
                   onChange={(event) => void act('project', () => onUpdate(issue.id, { project_id: event.target.value }))}
                   disabled={Boolean(activeRun)}
-                  title={activeRun ? 'Cannot switch projects while the Agent is running' : undefined}
+                  title={activeRun ? t('Cannot switch projects while the Agent is running') : undefined}
                 >
                   {projects.map((project) => (
                     <option key={project.id} value={project.id}>
@@ -1136,7 +1134,7 @@ export function IssuePage({
                 </select>
               </label>
               <label className="meta-field">
-                <span>Assignee</span>
+                <span>{t('Assignee')}</span>
                 <select
                   className="select"
                   value={issue.assignee_agent_id ?? ''}
@@ -1144,9 +1142,9 @@ export function IssuePage({
                     void act('assignee', () => onUpdate(issue.id, { assignee_agent_id: event.target.value || null }))
                   }
                   disabled={Boolean(activeRun)}
-                  title={activeRun ? 'Cannot change the assignee while the Agent is running' : undefined}
+                  title={activeRun ? t('Cannot change the assignee while the Agent is running') : undefined}
                 >
-                  <option value="">Unassigned</option>
+                  <option value="">{t('Unassigned')}</option>
                   {agents.map((agent) => (
                     <option key={agent.id} value={agent.id}>
                       {agent.name} · {PROVIDER_LABEL[agent.provider] ?? agent.provider}
@@ -1155,15 +1153,15 @@ export function IssuePage({
                 </select>
               </label>
               <div className="meta-field meta-field-inline">
-                <span>Auto-run</span>
+                <span>{t('Auto-run')}</span>
                 <button
                   className={`switch ${issue.auto_run ? 'on' : ''}`}
                   role="switch"
                   aria-checked={issue.auto_run}
-                  aria-label="Auto-run"
+                  aria-label={t('Auto-run')}
                   onClick={() => void act('auto-run', () => onUpdate(issue.id, { auto_run: !issue.auto_run }))}
                   disabled={Boolean(activeRun)}
-                  title="Automatically start the assigned Agent on creation, after feedback comments in review, after Reopen, or when moved to To Do"
+                  title={t('Automatically start the assigned Agent on creation, after feedback comments in review, after Reopen, or when moved to To Do')}
                   type="button"
                 >
                   <span className="switch-thumb" />
@@ -1174,7 +1172,7 @@ export function IssuePage({
             <div className="props-divider" />
 
             <div className="props-runs">
-              {issue.runs.length === 0 && <div className="muted-note">No runs yet</div>}
+              {issue.runs.length === 0 && <div className="muted-note">{t('No runs yet')}</div>}
               {issue.runs.map((run, index) => {
                 const runNumber = issue.runs.length - index;
                 const startedAt = run.started_at ?? run.created_at;
@@ -1184,7 +1182,7 @@ export function IssuePage({
                     key={run.id}
                     className={`props-run ${selectedRunId === run.id ? 'active' : ''}`}
                     onClick={() => onSelectRun(run.id)}
-                    title={`Run #${runNumber} · ${RUN_STATUS_META[run.status].label}`}
+                    title={t('Run #{number} · {status}', { number: runNumber, status: t(RUN_STATUS_META[run.status].label) })}
                     type="button"
                   >
                     <span className="props-run-id">#{runNumber}</span>
@@ -1192,7 +1190,7 @@ export function IssuePage({
                       {formatRunTime(startedAt)} → {endedAt ? formatRunEndTime(startedAt, endedAt) : '—'}
                     </span>
                     <span className={`props-run-status ${runTone(run)}`}>
-                      {RUN_STATUS_META[run.status].label}
+                      {t(RUN_STATUS_META[run.status].label)}
                     </span>
                     <span className="props-run-duration">({formatDuration(run.started_at, run.finished_at)})</span>
                   </button>
@@ -1204,20 +1202,20 @@ export function IssuePage({
         {changesOpen && (
           <section
             className={`changes-panel ${panelMaximized ? 'maximized' : ''}`}
-            aria-label="Task files and changes"
+            aria-label={t('Task files and changes')}
           >
             <header className="changes-panel-head">
-              <div className="changes-panel-tabs" role="tablist" aria-label="Task file views">
+              <div className="changes-panel-tabs" role="tablist" aria-label={t('Task file views')}>
                 <button
                   className={`changes-tab ${panelTab === 'changes' ? 'active' : ''}`}
                   onClick={() => setPanelTab('changes')}
                   role="tab"
                   aria-selected={panelTab === 'changes'}
-                  title="All files changed by this task, including committed changes"
+                  title={t('All files changed by this task, including committed changes')}
                   type="button"
                 >
                   <FileDiff size={14} />
-                  <span>Changes</span>
+                  <span>{t('Changes')}</span>
                   {changes?.available && <span className="changes-count">{changes.files.length}</span>}
                 </button>
                 <button
@@ -1225,11 +1223,11 @@ export function IssuePage({
                   onClick={() => setPanelTab('explorer')}
                   role="tab"
                   aria-selected={panelTab === 'explorer'}
-                  title="Browse and preview files in the project workspace"
+                  title={t('Browse and preview files in the project workspace')}
                   type="button"
                 >
                   <FolderOpen size={14} />
-                  <span>Explorer</span>
+                  <span>{t('Explorer')}</span>
                 </button>
                 {panelTab === 'changes' && changes?.branch && <span className="mono-chip">{changes.branch}</span>}
               </div>
@@ -1237,8 +1235,8 @@ export function IssuePage({
                 <button
                   className="icon-btn small"
                   onClick={() => setPanelMaximized((value) => !value)}
-                  aria-label={panelMaximized ? 'Restore panel size' : 'Maximize panel'}
-                  title={panelMaximized ? 'Restore panel size' : 'Maximize panel'}
+                  aria-label={panelMaximized ? t('Restore panel size') : t('Maximize panel')}
+                  title={panelMaximized ? t('Restore panel size') : t('Maximize panel')}
                   type="button"
                 >
                   {panelMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
@@ -1246,7 +1244,7 @@ export function IssuePage({
                 <button
                   className="icon-btn small"
                   onClick={() => setChangesOpen(false)}
-                  aria-label="Close changes panel"
+                  aria-label={t('Close changes panel')}
                   type="button"
                 >
                   <X size={16} />
@@ -1268,15 +1266,15 @@ export function IssuePage({
             <div className="changes-panel-body">
               <aside className="changes-tree">
                 {changesLoading && !changes ? (
-                  <div className="muted-note">Reading repository changes…</div>
+                  <div className="muted-note">{t('Reading repository changes…')}</div>
                 ) : changesError ? (
                   <div className="form-error">
                     <AlertTriangle size={14} /> {changesError}
                   </div>
                 ) : !changes || !changes.available ? (
-                  <div className="muted-note changes-empty">{changes?.message ?? 'Unable to read Git changes for this project.'}</div>
+                  <div className="muted-note changes-empty">{changes?.message ?? t('Unable to read Git changes for this project.')}</div>
                 ) : changes.files.length === 0 ? (
-                  <div className="muted-note">No files were changed by this task.</div>
+                  <div className="muted-note">{t('No files were changed by this task.')}</div>
                 ) : (
                   fileTree && (
                     <FileTree
@@ -1292,7 +1290,7 @@ export function IssuePage({
               </aside>
               <div className="changes-diff">
                 {!selectedFile ? (
-                  <div className="changes-diff-empty muted-note">Select a file on the left to view its changes</div>
+                  <div className="changes-diff-empty muted-note">{t('Select a file on the left to view its changes')}</div>
                 ) : (
                   <>
                     <div className="changes-diff-head">
@@ -1305,25 +1303,25 @@ export function IssuePage({
                     </div>
                     {fileDiffLoading ? (
                       <div className="changes-diff-empty muted-note">
-                        <Loader2 size={14} className="spin" /> Loading file changes…
+                        <Loader2 size={14} className="spin" /> {t('Loading file changes…')}
                       </div>
                     ) : fileDiffError ? (
                       <div className="form-error changes-diff-empty">
                         <AlertTriangle size={14} /> {fileDiffError}
                       </div>
                     ) : !fileDiff || !fileDiff.available ? (
-                      <div className="changes-diff-empty muted-note">{fileDiff?.message ?? 'Unable to read file changes.'}</div>
+                      <div className="changes-diff-empty muted-note">{fileDiff?.message ?? t('Unable to read file changes.')}</div>
                     ) : fileDiff.binary || !fileDiff.diff ? (
-                      <div className="changes-diff-empty muted-note">{fileDiff.message ?? 'No text diff to display.'}</div>
+                      <div className="changes-diff-empty muted-note">{fileDiff.message ?? t('No text diff to display.')}</div>
                     ) : (
-                      <div className="diff-view changes-diff-view" role="region" aria-label={`${selectedFile} diff`}>
+                      <div className="diff-view changes-diff-view" role="region" aria-label={t('{file} diff', { file: selectedFile })}>
                         {fileDiff.diff.split('\n').map((line, index) => (
                           <div key={index} className={`diff-line ${diffLineClass(line)}`}>
                             {line || ' '}
                           </div>
                         ))}
                         {fileDiff.truncated && (
-                          <div className="diff-truncated-note">This file diff is long and has been truncated.</div>
+                          <div className="diff-truncated-note">{t('This file diff is long and has been truncated.')}</div>
                         )}
                       </div>
                     )}
@@ -1348,7 +1346,7 @@ export function IssuePage({
               <button
                 className="icon-btn small"
                 onClick={() => setPreviewImage(null)}
-                aria-label="Close preview"
+                aria-label={t('Close preview')}
                 type="button"
               >
                 <X size={16} />

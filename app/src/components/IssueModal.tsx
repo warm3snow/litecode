@@ -6,6 +6,7 @@ import {
   PRIORITY_META,
   type IssueCreateStatus,
 } from '../lib/format';
+import { useI18n } from '../lib/i18n';
 import type { Agent, Project } from '../lib/types';
 import { Modal } from './Modal';
 
@@ -33,6 +34,7 @@ export function IssueModal({
   onClose,
   onSubmit,
 }: IssueModalProps) {
+  const { t } = useI18n();
   const [projectId, setProjectId] = useState(defaultProjectId || projects[0]?.id || '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -47,11 +49,11 @@ export function IssueModal({
 
   const submit = async () => {
     if (!title.trim()) {
-      setError('Please enter a task title');
+      setError(t('Please enter a task title'));
       return;
     }
     if (!projectId) {
-      setError('Please select a project');
+      setError(t('Please select a project'));
       return;
     }
     setSaving(true);
@@ -76,17 +78,17 @@ export function IssueModal({
 
   return (
     <Modal
-      title="New Task"
-      eyebrow="NEW TASK / CAPTURE SOMETHING TO DO"
+      title={t('New Task')}
+      eyebrow={t('NEW TASK / CAPTURE SOMETHING TO DO')}
       onClose={onClose}
       width={620}
       footer={
         <>
           <button className="btn ghost" onClick={onClose} type="button" disabled={saving}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="btn primary" onClick={() => void submit()} type="button" disabled={saving}>
-            <Sparkles size={15} /> {saving ? 'Creating…' : 'Create Task'}
+            <Sparkles size={15} /> {saving ? t('Creating…') : t('Create Task')}
           </button>
         </>
       }
@@ -101,30 +103,30 @@ export function IssueModal({
         {error && <div className="form-error">{error}</div>}
 
         <label className="field">
-          <span className="field-label">Title</span>
+          <span className="field-label">{t('Title')}</span>
           <input
             className="input input-lg"
             autoFocus
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="e.g. Add a Remember Me option to the login page"
+            placeholder={t('e.g. Add a Remember Me option to the login page')}
           />
         </label>
 
         <label className="field">
-          <span className="field-label">Description</span>
+          <span className="field-label">{t('Description')}</span>
           <textarea
             className="textarea"
             rows={5}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="Context, acceptance criteria, relevant files or constraints. The clearer the brief, the better the result. Markdown supported."
+            placeholder={t('Context, acceptance criteria, relevant files or constraints. The clearer the brief, the better the result. Markdown supported.')}
           />
         </label>
 
         <div className="form-row three">
           <label className="field">
-            <span className="field-label">Project</span>
+            <span className="field-label">{t('Project')}</span>
             <select className="select" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>
@@ -134,24 +136,24 @@ export function IssueModal({
             </select>
           </label>
           <label className="field">
-            <span className="field-label">Priority</span>
+            <span className="field-label">{t('Priority')}</span>
             <select className="select" value={priority} onChange={(event) => setPriority(event.target.value)}>
               {ISSUE_PRIORITIES.map((item) => (
                 <option key={item} value={item}>
-                  {PRIORITY_META[item].label}
+                  {t(PRIORITY_META[item].label)}
                 </option>
               ))}
             </select>
           </label>
         </div>
         <div className="form-hint">
-          New tasks start in {ISSUE_STATUS_META[status].label} and wait for you to start an Agent.
+          {t('New tasks start in {status} and wait for you to start an Agent.', { status: t(ISSUE_STATUS_META[status].label) })}
         </div>
 
         <label className="field">
-          <span className="field-label">Assignee</span>
+          <span className="field-label">{t('Assignee')}</span>
           <select className="select" value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)}>
-            <option value="">Unassigned</option>
+            <option value="">{t('Unassigned')}</option>
             {agents.map((agent) => (
               <option key={agent.id} value={agent.id}>
                 {agent.name} · {agent.provider}
@@ -162,7 +164,7 @@ export function IssueModal({
 
         {agents.length === 0 && (
           <div className="form-hint">
-            <Bot size={14} /> No Agents yet. Create one on the Agent page, then assign tasks to it.
+            <Bot size={14} /> {t('No Agents yet. Create one on the Agent page, then assign tasks to it.')}
           </div>
         )}
 
@@ -174,15 +176,15 @@ export function IssueModal({
           />
           <span className="check-box" />
           <span>
-            <Play size={13} /> Auto-run this task
+            <Play size={13} /> {t('Auto-run this task')}
             <small>
               {autoRun
                 ? canAutoStart
-                  ? 'The Agent starts immediately after creating, and again after feedback comments in review, Reopen, or moving this task to To Do — no need to click Start Agent each stage.'
+                  ? t('The Agent starts immediately after creating, and again after feedback comments in review, Reopen, or moving this task to To Do — no need to click Start Agent each stage.')
                   : !assigneeId
-                    ? 'Auto-run is saved on this task. Assign an Agent and move it to To Do and it will start automatically.'
-                    : 'Auto-run is saved on this task. It starts automatically once the task is in To Do.'
-                : 'The Agent waits for you to click Start Agent each time.'}
+                    ? t('Auto-run is saved on this task. Assign an Agent and move it to To Do and it will start automatically.')
+                    : t('Auto-run is saved on this task. It starts automatically once the task is in To Do.')
+                : t('The Agent waits for you to click Start Agent each time.')}
             </small>
           </span>
         </label>

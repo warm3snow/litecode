@@ -66,7 +66,7 @@
             "applicationCategory": "ProductivityApplication",
             "applicationSubCategory": "Desktop AI task workbench",
             "operatingSystem": "macOS, Linux, Windows",
-            "softwareVersion": "0.1.9",
+            "softwareVersion": "1.0.0",
             "dateModified": "2026-12-30",
             "license": "https://opensource.org/licenses/MIT",
             "releaseNotes": "https://github.com/warm3snow/litecode/blob/master/CHANGELOG.md",
@@ -164,7 +164,7 @@
                 "name": "Does Litecode require an account or cloud service?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daemon and stores projects, tasks, Agents, Skills, and run history in ~/.litecode/litecode.db. The only network calls are the ones your chosen AI runtime makes."
+                  "text": "No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daemon and stores projects, tasks, Agents, Skills, and run history in ~/.litecode/litecode.db. Litecode itself only contacts the npm registry for Agent Runtime version checks and GitHub Releases for app update checks/downloads; other network calls are made by the AI runtime you choose."
                 }
               },
               {
@@ -1874,6 +1874,23 @@
         color: var(--text);
       }
 
+
+      .locale-switch {
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--text);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .locale-switch:hover {
+        border-color: var(--line-strong);
+      }
     </style>
   </head>
   <body>
@@ -1913,7 +1930,7 @@
       <section class="hero" style="padding-bottom: 10px">
         <div class="container">
           <div class="hero-copy">
-            <div class="eyebrow"><span class="dot"></span>v0.1.9 · Free and open source</div>
+            <div class="eyebrow"><span class="dot"></span>v1.0.0 · Free and open source</div>
             <h1>Give AI a task.<br />Check the result.<br />Keep the files.</h1>
             <p class="hero-sub">
               Litecode is a free desktop app that turns plain-language requests into finished documents,
@@ -2415,7 +2432,7 @@
             </details>
             <details class="faq-item">
               <summary>Does Litecode require an account or cloud service?</summary>
-              <p>No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daemon and stores projects, tasks, Agents, Skills, and run history in <code>~/.litecode/litecode.db</code>. The only network calls are the ones your chosen AI runtime makes.</p>
+              <p>No. Litecode is local-first: it runs a Tauri 2 desktop app with a local Bun daemon and stores projects, tasks, Agents, Skills, and run history in <code>~/.litecode/litecode.db</code>. Litecode itself only contacts the npm registry for Agent Runtime version checks and GitHub Releases for app update checks/downloads; other network calls are made by the AI runtime you choose.</p>
             </details>
             <details class="faq-item">
               <summary>Which AI tools or Agent Runtimes does Litecode support?</summary>
@@ -2460,23 +2477,23 @@
               <div class="dl-grid">
                 <div class="dl-row">
                   <div class="dl-info"><strong>macOS · Apple Silicon</strong><span>arm64 · .dmg</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.9-macos-arm64.dmg">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-1.0.0-macos-arm64.dmg">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>macOS · Intel</strong><span>x86_64 · .dmg</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.9-macos-x64.dmg">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-1.0.0-macos-x64.dmg">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>Windows · x64</strong><span>x86_64 · .exe installer</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.9-windows-x64-setup.exe">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-1.0.0-windows-x64-setup.exe">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>Linux · x64 (DEB)</strong><span>x86_64 · .deb</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.9-linux-x64.deb">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-1.0.0-linux-x64.deb">Download</a>
                 </div>
                 <div class="dl-row">
                   <div class="dl-info"><strong>Linux · x64 (AppImage)</strong><span>x86_64 · portable .AppImage</span></div>
-                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-0.1.9-linux-x64.AppImage">Download</a>
+                  <a class="btn small primary" href="https://github.com/warm3snow/litecode/releases/latest/download/litecode-1.0.0-linux-x64.AppImage">Download</a>
                 </div>
               </div>
               <div class="download-actions">
@@ -2536,7 +2553,10 @@ bun run build:mac-x64
       </div>
     </footer>
 
+    <script src="./locales.js"></script>
+    <script src="./i18n.js"></script>
     <script>
+      const t = (key) => (window.LitecodeI18n ? window.LitecodeI18n.t(key) : key);
       const tabs = Array.from(document.querySelectorAll(".preview-tab"));
       const screens = Array.from(document.querySelectorAll(".mock-screen"));
       tabs.forEach((tab) => {
@@ -2560,12 +2580,12 @@ bun run build:mac-x64
           const text = installCode.innerText;
           try {
             await navigator.clipboard.writeText(text);
-            copyButton.textContent = "Copied";
+            copyButton.textContent = t("Copied");
             setTimeout(() => {
-              copyButton.textContent = "Copy";
+              copyButton.textContent = t("Copy");
             }, 1600);
           } catch {
-            copyButton.textContent = "Select & copy";
+            copyButton.textContent = t("Select & copy");
           }
         });
       }

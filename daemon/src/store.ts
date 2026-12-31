@@ -354,8 +354,18 @@ export class Store {
     if (!runColumns.some((column) => column.name === 'session_id')) {
       this.db.exec('ALTER TABLE runs ADD COLUMN session_id TEXT');
     }
-    this.backfillCommentRunIds();
-    this.db.exec("UPDATE issues SET status = 'todo' WHERE status = 'backlog'");
+    const schemaVersion = asNumber(
+      (this.db.query('PRAGMA user_version').get() as { user_version?: number } | null)?.user_version,
+    );
+    if (schemaVersion < 1) {
+      this.backfillCommentRunIds();
+    }
+    if (schemaVersion < 2) {
+      this.db.exec("UPDATE issues SET status = 'todo' WHERE status = 'backlog'");
+    }
+    if (schemaVersion < 2) {
+      this.db.exec('PRAGMA user_version = 2');
+    }
   }
 
   private backfillCommentRunIds(): void {
@@ -514,10 +524,12 @@ export class Store {
   }
 
   deleteProject(id: string): boolean {
-    const attachmentIds = this.attachmentIdsForProject(id);
-    const result = this.db.query('DELETE FROM projects WHERE id = ?').run(id);
-    if (result.changes > 0) this.pruneOrphanAttachments(attachmentIds);
-    return result.changes > 0;
+    return this.db.transaction(() => {
+      const attachmentIds = this.attachmentIdsForProject(id);
+      const result = this.db.query('DELETE FROM projects WHERE id = ?').run(id);
+      if (result.changes > 0) this.pruneOrphanAttachments(attachmentIds);
+      return result.changes > 0;
+    })();
   }
 
   /* ---------------- agents ---------------- */
@@ -932,12 +944,23 @@ export class Store {
     return row.next;
   }
 
-  private hydrateIssue(row: Row): Issue {
+  private hydrateIssue(
+    row: Row,
+    context?: {
+      projects?: Map<string, Project>;
+      agents?: Map<string, Agent>;
+      activeRuns?: Map<string, Run>;
+    },
+  ): Issue {
     const id = asString(row.id);
     const projectId = asString(row.project_id);
-    const project = this.getProject(projectId);
+    const project = context?.projects ? context.projects.get(projectId) ?? null : this.getProject(projectId);
     const assigneeId = asNullableString(row.assignee_agent_id);
-    const assignee = assigneeId ? this.getAgent(assigneeId) : null;
+    const assignee = assigneeId
+      ? context?.agents
+        ? context.agents.get(assigneeId) ?? null
+        : this.getAgent(assigneeId)
+      : null;
     const number = asNumber(row.number);
     return {
       id,
@@ -956,7 +979,7 @@ export class Store {
       updated_at: asNumber(row.updated_at),
       project: project ?? undefined,
       assignee,
-      active_run: this.getActiveRun(id),
+      active_run: context?.activeRuns ? context.activeRuns.get(id) ?? null : this.getActiveRun(id),
     };
   }
 
@@ -977,7 +1000,18 @@ export class Store {
     }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = this.db.query(`${ISSUE_SELECT} ${clause} ORDER BY i.updated_at DESC, i.rowid DESC`).all(...params) as Row[];
-    return rows.map((row) => this.hydrateIssue(row));
+    const projects = new Map(this.listProjects().map((project) => [project.id, project]));
+    const agents = new Map(this.listAgents().map((agent) => [agent.id, agent]));
+    const placeholders = ACTIVE_RUN_STATUSES.map(() => '?').join(', ');
+    const activeRows = this.db
+      .query(`SELECT * FROM runs WHERE status IN (${placeholders}) ORDER BY created_at DESC, rowid DESC`)
+      .all(...ACTIVE_RUN_STATUSES) as Row[];
+    const activeRuns = new Map<string, Run>();
+    for (const row of activeRows) {
+      const run = this.runRow(row);
+      if (!activeRuns.has(run.issue_id)) activeRuns.set(run.issue_id, run);
+    }
+    return rows.map((row) => this.hydrateIssue(row, { projects, agents, activeRuns }));
   }
 
   getIssueGitBaseline(id: string): { captured: boolean; baseCommit: string | null; untracked: string[] } | null {
@@ -1143,10 +1177,12 @@ export class Store {
   }
 
   deleteIssue(id: string): boolean {
-    const attachmentIds = this.attachmentIdsForIssue(id);
-    const result = this.db.query('DELETE FROM issues WHERE id = ?').run(id);
-    if (result.changes > 0) this.pruneOrphanAttachments(attachmentIds);
-    return result.changes > 0;
+    return this.db.transaction(() => {
+      const attachmentIds = this.attachmentIdsForIssue(id);
+      const result = this.db.query('DELETE FROM issues WHERE id = ?').run(id);
+      if (result.changes > 0) this.pruneOrphanAttachments(attachmentIds);
+      return result.changes > 0;
+    })();
   }
 
   acceptIssue(id: string): IssueDetail {
@@ -1268,7 +1304,7 @@ export class Store {
     return rows.map((row) => this.attachmentRow(row));
   }
 
-  private commentRow(row: Row): Comment {
+  private commentRow(row: Row, attachments?: Attachment[]): Comment {
     const id = asString(row.id);
     return {
       id,
@@ -1279,43 +1315,66 @@ export class Store {
       body: asString(row.body),
       created_at: asNumber(row.created_at),
       run_id: asNullableString(row.run_id),
-      attachments: this.listCommentAttachments(id),
+      attachments: attachments ?? this.listCommentAttachments(id),
     };
+  }
+
+  private listAttachmentsForIssue(issueId: string): Map<string, Attachment[]> {
+    const rows = this.db
+      .query(
+        `SELECT ca.comment_id AS comment_id, a.* FROM comment_attachments ca
+         JOIN attachments a ON a.id = ca.attachment_id
+         JOIN comments c ON c.id = ca.comment_id
+         WHERE c.issue_id = ? ORDER BY ca.comment_id ASC, ca.position ASC, a.created_at ASC`,
+      )
+      .all(issueId) as Row[];
+    const byComment = new Map<string, Attachment[]>();
+    for (const row of rows) {
+      const commentId = asString(row.comment_id);
+      const list = byComment.get(commentId);
+      const attachment = this.attachmentRow(row);
+      if (list) list.push(attachment);
+      else byComment.set(commentId, [attachment]);
+    }
+    return byComment;
   }
 
   listComments(issueId: string): Comment[] {
     const rows = this.db
       .query('SELECT * FROM comments WHERE issue_id = ? ORDER BY created_at ASC, rowid ASC')
       .all(issueId) as Row[];
-    return rows.map((row) => this.commentRow(row));
+    const attachments = this.listAttachmentsForIssue(issueId);
+    return rows.map((row) => this.commentRow(row, attachments.get(asString(row.id)) ?? []));
   }
 
   addComment(issueId: string, input: AddCommentInput): Comment {
-    if (!this.db.query('SELECT id FROM issues WHERE id = ?').get(issueId)) {
-      throw new NotFoundError('Task not found');
-    }
-    const body = (input.body ?? '').trim();
-    const attachmentIds = [...new Set((input.attachment_ids ?? []).map((id) => id.trim()).filter(Boolean))];
-    if (!body && attachmentIds.length === 0) throw new ValidationError('Comment text or screenshot cannot be empty');
-    for (const attachmentId of attachmentIds) {
-      if (!this.getAttachment(attachmentId)) throw new ValidationError('Comment screenshot not found or expired');
-    }
-    const authorType = input.author_type ?? 'user';
-    const authorName = (input.author_name ?? (authorType === 'user' ? 'You' : authorType)).trim() || authorType;
-    const id = crypto.randomUUID();
-    const ts = now();
-    this.db
-      .query(
-        'INSERT INTO comments (id, issue_id, author_type, author_id, author_name, body, created_at, run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run(id, issueId, authorType, input.author_id ?? null, authorName, body, ts, input.run_id ?? null);
-    attachmentIds.forEach((attachmentId, index) => {
+    return this.db.transaction(() => {
+      if (!this.db.query('SELECT id FROM issues WHERE id = ?').get(issueId)) {
+        throw new NotFoundError('Task not found');
+      }
+      const body = (input.body ?? '').trim();
+      const attachmentIds = [...new Set((input.attachment_ids ?? []).map((id) => id.trim()).filter(Boolean))];
+      if (!body && attachmentIds.length === 0) throw new ValidationError('Comment text or screenshot cannot be empty');
+      for (const attachmentId of attachmentIds) {
+        if (!this.getAttachment(attachmentId)) throw new ValidationError('Comment screenshot not found or expired');
+      }
+      const authorType = input.author_type ?? 'user';
+      const authorName = (input.author_name ?? (authorType === 'user' ? 'You' : authorType)).trim() || authorType;
+      const id = crypto.randomUUID();
+      const ts = now();
       this.db
-        .query('INSERT INTO comment_attachments (comment_id, attachment_id, position) VALUES (?, ?, ?)')
-        .run(id, attachmentId, index);
-    });
-    this.db.query('UPDATE issues SET updated_at = ? WHERE id = ?').run(ts, issueId);
-    return this.commentRow(this.db.query('SELECT * FROM comments WHERE id = ?').get(id) as Row);
+        .query(
+          'INSERT INTO comments (id, issue_id, author_type, author_id, author_name, body, created_at, run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(id, issueId, authorType, input.author_id ?? null, authorName, body, ts, input.run_id ?? null);
+      attachmentIds.forEach((attachmentId, index) => {
+        this.db
+          .query('INSERT INTO comment_attachments (comment_id, attachment_id, position) VALUES (?, ?, ?)')
+          .run(id, attachmentId, index);
+      });
+      this.db.query('UPDATE issues SET updated_at = ? WHERE id = ?').run(ts, issueId);
+      return this.commentRow(this.db.query('SELECT * FROM comments WHERE id = ?').get(id) as Row);
+    })();
   }
 
   private requireLatestUserComment(issueId: string, commentId: string): Row {
@@ -1349,14 +1408,16 @@ export class Store {
   }
 
   deleteComment(issueId: string, commentId: string): void {
-    this.requireLatestUserComment(issueId, commentId);
-    const attachmentRows = this.db
-      .query('SELECT attachment_id AS id FROM comment_attachments WHERE comment_id = ?')
-      .all(commentId) as Row[];
-    this.db.query('DELETE FROM comment_attachments WHERE comment_id = ?').run(commentId);
-    this.db.query('DELETE FROM comments WHERE id = ?').run(commentId);
-    this.pruneOrphanAttachments(attachmentRows.map((row) => asString(row.id)));
-    this.db.query('UPDATE issues SET updated_at = ? WHERE id = ?').run(now(), issueId);
+    this.db.transaction(() => {
+      this.requireLatestUserComment(issueId, commentId);
+      const attachmentRows = this.db
+        .query('SELECT attachment_id AS id FROM comment_attachments WHERE comment_id = ?')
+        .all(commentId) as Row[];
+      this.db.query('DELETE FROM comment_attachments WHERE comment_id = ?').run(commentId);
+      this.db.query('DELETE FROM comments WHERE id = ?').run(commentId);
+      this.pruneOrphanAttachments(attachmentRows.map((row) => asString(row.id)));
+      this.db.query('UPDATE issues SET updated_at = ? WHERE id = ?').run(now(), issueId);
+    })();
   }
 
   queueComment(issueId: string, commentId: string): void {

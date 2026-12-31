@@ -12,6 +12,7 @@ import { ProjectsView } from './components/ProjectsView';
 import { RuntimePage } from './components/RuntimePage';
 import { Sidebar, type AgentFilter, type View } from './components/Sidebar';
 import { SkillsPage } from './components/SkillsPage';
+import { useI18n } from './lib/i18n';
 import { DaemonClient, checkAppUpdate, downloadAndInstallUpdate, listenAppUpdateProgress, openExternalUrl, openLocalPath, runLoginInTerminal, waitForDaemon } from './lib/daemon';
 import type { IssueCreateStatus } from './lib/format';
 import type {
@@ -64,6 +65,7 @@ function errorText(err: unknown): string {
 }
 
 export default function App() {
+  const { t } = useI18n();
   const [daemonInfo, setDaemonInfo] = useState<DaemonInfo | null>(null);
   const [daemonError, setDaemonError] = useState('');
   const [bootSlow, setBootSlow] = useState(false);
@@ -397,7 +399,7 @@ export default function App() {
 
   const requireClient = (): DaemonClient => {
     const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    if (!client) throw new Error(t('The local daemon is not ready yet. Please wait a moment.'));
     return client;
   };
 
@@ -412,22 +414,27 @@ export default function App() {
       if (!info.hasUpdate) {
         setUpdateState({ kind: 'idle' });
         updateRunningRef.current = false;
-        pushToast('success', `Litecode is up to date (v${info.currentVersion})`);
+        pushToast('success', t('Litecode is up to date (v{version})', { version: info.currentVersion }));
         return;
       }
       if (!info.downloadUrl) {
-        throw new Error(`No update package is available for this platform (v${info.latestVersion}).`);
+        throw new Error(t('No update package is available for this platform (v{version}).', { version: info.latestVersion }));
       }
       const version = info.latestVersion;
       const size = info.downloadSize ?? 0;
       setUpdateState({ kind: 'downloading', version, percent: 0, downloaded: 0, total: size });
-      pushToast('info', `Update v${version} found — downloading and installing automatically.`);
-      await downloadAndInstallUpdate({ url: info.downloadUrl, size, version });
+      pushToast('info', t('Update v{version} found — downloading and installing automatically.', { version }));
+      await downloadAndInstallUpdate({
+        url: info.downloadUrl,
+        size,
+        version,
+        sha256: info.downloadSha256,
+      });
       setUpdateState({ kind: 'restarting', version });
     } catch (err) {
       setUpdateState({ kind: 'idle' });
       updateRunningRef.current = false;
-      pushToast('error', `Update failed: ${errorText(err)}`);
+      pushToast('error', t('Update failed: {error}', { error: errorText(err) }));
     }
   };
 
@@ -448,7 +455,7 @@ export default function App() {
     await refreshBootstrap();
     setSelectedProjectId(project.id);
     setView('board');
-    pushToast('success', `Project "${project.name}" created`);
+    pushToast('success', t('Project "{name}" created', { name: project.name }));
   };
 
   const handleUpdateProject = async (
@@ -457,7 +464,7 @@ export default function App() {
   ) => {
     await requireClient().updateProject(project.id, input);
     await refreshBootstrap();
-    pushToast('success', 'Project updated');
+    pushToast('success', t('Project updated'));
   };
 
   const handleCreateAgent = async (input: {
@@ -472,7 +479,7 @@ export default function App() {
   }) => {
     await requireClient().createAgent(input);
     await refreshBootstrap();
-    pushToast('success', `Agent "${input.name}" created`);
+    pushToast('success', t('Agent "{name}" created', { name: input.name }));
   };
 
   const handleUpdateAgent = async (
@@ -490,7 +497,7 @@ export default function App() {
   ) => {
     await requireClient().updateAgent(agent.id, input);
     await refreshBootstrap();
-    pushToast('success', 'Agent updated');
+    pushToast('success', t('Agent updated'));
   };
 
   const handleInstallProvider = async (providerId: string) => {
@@ -498,21 +505,21 @@ export default function App() {
     await refreshBootstrap();
     pushToast(
       'success',
-      `${provider.displayName} ${provider.installed ? 'updated' : 'installed'}${provider.version ? ` · v${provider.version}` : ''}`,
+      t('{name} {action}', { name: provider.displayName, action: provider.installed ? t('updated') : t('installed') }) + (provider.version ? ` · v${provider.version}` : ''),
     );
   };
 
   const handleLoginProvider = async (provider: ProviderDetection) => {
-    if (!provider.login_command) throw new Error(`No official login command is configured for ${provider.displayName}`);
+    if (!provider.login_command) throw new Error(t('No official login command is configured for {name}', { name: provider.displayName }));
     await runLoginInTerminal(provider.login_command);
-    pushToast('info', `Opened Terminal for the official ${provider.displayName} sign-in`);
+    pushToast('info', t('Opened Terminal for the official {name} sign-in', { name: provider.displayName }));
   };
 
   const handleRefreshProviderLogin = async (providerId: string) => {
     const provider = await requireClient().refreshProviderLogin(providerId);
     await refreshBootstrap();
-    if (provider.logged_in) pushToast('success', `${provider.displayName} signed in`);
-    else pushToast('info', `${provider.displayName} is not signed in yet`);
+    if (provider.logged_in) pushToast('success', t('{name} signed in', { name: provider.displayName }));
+    else pushToast('info', t('{name} is not signed in yet', { name: provider.displayName }));
   };
 
   const handleCreateCustomRuntime = async (input: {
@@ -523,7 +530,7 @@ export default function App() {
   }) => {
     const runtime = await requireClient().createCustomRuntime(input);
     await refreshBootstrap();
-    pushToast('success', `Custom runtime "${runtime.name}" added`);
+    pushToast('success', t('Custom runtime "{name}" added', { name: runtime.name }));
   };
 
   const handleUpdateCustomRuntime = async (
@@ -532,43 +539,43 @@ export default function App() {
   ) => {
     const runtime = await requireClient().updateCustomRuntime(id, input);
     await refreshBootstrap();
-    pushToast('success', `Custom runtime "${runtime.name}" updated`);
+    pushToast('success', t('Custom runtime "{name}" updated', { name: runtime.name }));
   };
 
   const handleDeleteCustomRuntime = async (id: string) => {
     await requireClient().deleteCustomRuntime(id);
     await refreshBootstrap();
-    pushToast('success', 'Custom runtime deleted');
+    pushToast('success', t('Custom runtime deleted'));
   };
 
   const handleLoadLocalSkills = useCallback(async (): Promise<LocalSkill[]> => {
     const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    if (!client) throw new Error(t('The local daemon is not ready yet. Please wait a moment.'));
     return client.listLocalSkills();
   }, []);
 
   const handleCreateSkill = async (input: { name: string; description: string; content: string }) => {
     const created = await requireClient().createSkill(input);
     await refreshBootstrap();
-    pushToast('success', `Skill "${created.name}" created`);
+    pushToast('success', t('Skill "{name}" created', { name: created.name }));
   };
 
   const handleUpdateSkill = async (id: string, input: { name: string; description: string; content: string }) => {
     await requireClient().updateSkill(id, input);
     await refreshBootstrap();
-    pushToast('success', 'Skill updated');
+    pushToast('success', t('Skill updated'));
   };
 
   const handleDeleteSkill = async (id: string) => {
     await requireClient().deleteSkill(id);
     await refreshBootstrap();
-    pushToast('success', 'Skill deleted');
+    pushToast('success', t('Skill deleted'));
   };
 
   const handleImportSkill = async (sourcePath: string) => {
     const imported = await requireClient().importSkill(sourcePath);
     await refreshBootstrap();
-    pushToast('success', `Imported Skill "${imported.name}"`);
+    pushToast('success', t('Imported Skill "{name}"', { name: imported.name }));
   };
 
   const handleCreateIssue = async (input: {
@@ -585,7 +592,7 @@ export default function App() {
     await refreshBootstrap();
     setSelectedProjectId(created.project_id);
     setView('board');
-    pushToast('success', `${created.identifier} created`);
+    pushToast('success', t('{identifier} created', { identifier: created.identifier }));
     await openIssue(created.id);
   };
 
@@ -627,7 +634,7 @@ export default function App() {
 
   const handleUploadAttachment = useCallback(async (file: File): Promise<Attachment> => {
     const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    if (!client) throw new Error(t('The local daemon is not ready yet. Please wait a moment.'));
     return client.uploadAttachment(file);
   }, []);
 
@@ -637,31 +644,31 @@ export default function App() {
 
   const handleLoadChanges = useCallback(async (issueId: string): Promise<ProjectChanges> => {
     const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    if (!client) throw new Error(t('The local daemon is not ready yet. Please wait a moment.'));
     return client.getIssueChanges(issueId);
   }, []);
 
   const handleLoadFileDiff = useCallback(async (issueId: string, path: string): Promise<GitFileDiff> => {
     const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    if (!client) throw new Error(t('The local daemon is not ready yet. Please wait a moment.'));
     return client.getIssueFileDiff(issueId, path);
   }, []);
 
   const handleLoadIssueFiles = useCallback(async (issueId: string, path = ''): Promise<WorkspaceListing> => {
     const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    if (!client) throw new Error(t('The local daemon is not ready yet. Please wait a moment.'));
     return client.getIssueFiles(issueId, path);
   }, []);
 
   const handleSearchIssueFiles = useCallback(async (issueId: string, query: string): Promise<WorkspaceSearchResult> => {
     const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    if (!client) throw new Error(t('The local daemon is not ready yet. Please wait a moment.'));
     return client.searchIssueFiles(issueId, query);
   }, []);
 
   const handleLoadIssueFile = useCallback(async (issueId: string, path: string): Promise<WorkspaceFilePreview> => {
     const client = clientRef.current;
-    if (!client) throw new Error('The local daemon is not ready yet. Please wait a moment.');
+    if (!client) throw new Error(t('The local daemon is not ready yet. Please wait a moment.'));
     return client.getIssueFileContent(issueId, path);
   }, []);
 
@@ -688,21 +695,21 @@ export default function App() {
     const updated = await requireClient().cancelTask(id);
     if (openIssueIdRef.current === id) await applyDetail(updated, false);
     await refreshBootstrap();
-    pushToast('info', 'Task marked as canceled');
+    pushToast('info', t('Task marked as canceled'));
   };
 
   const handleUncancelTask = async (id: string) => {
     const updated = await requireClient().uncancelTask(id);
     if (openIssueIdRef.current === id) await applyDetail(updated, false);
     await refreshBootstrap();
-    pushToast('info', 'Cancel mark cleared');
+    pushToast('info', t('Cancel mark cleared'));
   };
 
   const handleAcceptIssue = async (id: string) => {
     const updated = await requireClient().acceptIssue(id);
     await applyDetail(updated, false);
     await refreshBootstrap();
-    pushToast('success', 'Task accepted');
+    pushToast('success', t('Task accepted'));
   };
 
   const confirmDelete = async () => {
@@ -717,16 +724,16 @@ export default function App() {
           if (view === 'board') setView('projects');
         }
         if (issueDetail?.project_id === modal.project.id) closeIssue();
-        pushToast('success', `Project "${modal.project.name}" deleted`);
+        pushToast('success', t('Project "{name}" deleted', { name: modal.project.name }));
       } else if (modal.kind === 'confirm-delete-agent') {
         await client.deleteAgent(modal.agent.id);
-        pushToast('success', `Agent "${modal.agent.name}" deleted`);
+        pushToast('success', t('Agent "{name}" deleted', { name: modal.agent.name }));
         if (openIssueIdRef.current) await refreshIssue();
       } else if (modal.kind === 'confirm-delete-issue') {
         const identifier = modal.issue.identifier;
         await client.deleteIssue(modal.issue.id);
         if (openIssueIdRef.current === modal.issue.id) closeIssue();
-        pushToast('success', `${identifier} deleted`);
+        pushToast('success', t('{identifier} deleted', { identifier }));
       }
       await refreshBootstrap();
       setModal(null);
@@ -868,23 +875,32 @@ export default function App() {
             <BrandMark size={64} />
             {daemonError ? (
               <>
-                <div className="eyebrow">DAEMON ERROR</div>
-                <h1>The local daemon failed to start</h1>
+                <div className="eyebrow">{t('DAEMON ERROR')}</div>
+                <h1>{t('The local daemon failed to start')}</h1>
                 <p className="boot-error">{daemonError}</p>
                 <button className="btn primary" onClick={() => window.location.reload()} type="button">
-                  <RefreshCw size={15} /> Reload
+                  <RefreshCw size={15} /> {t('Reload')}
+                </button>
+              </>
+            ) : bootError ? (
+              <>
+                <div className="eyebrow">{t('CONNECTION ERROR')}</div>
+                <h1>{t('Could not load your workspace')}</h1>
+                <p className="boot-error">{bootError}</p>
+                <button className="btn primary" onClick={() => void refreshBootstrap()} type="button">
+                  <RefreshCw size={15} /> {t('Retry')}
                 </button>
               </>
             ) : (
               <>
-                <div className="eyebrow">STARTING LOCAL DAEMON</div>
-                <h1>Waking up your workspace</h1>
+                <div className="eyebrow">{t('STARTING LOCAL DAEMON')}</div>
+                <h1>{t('Waking up your workspace')}</h1>
                 <p className="boot-sub">
-                  <Loader2 size={15} className="spin" /> Connecting to the local daemon and SQLite database…
+                  <Loader2 size={15} className="spin" /> {t('Connecting to the local daemon and SQLite database…')}
                 </p>
                 {bootSlow && (
                   <p className="boot-hint">
-                    First launch or a slow machine may take a few seconds. If it stays here, check the terminal output or reopen the app.
+                    {t('First launch or a slow machine may take a few seconds. If it stays here, check the terminal output or reopen the app.')}
                   </p>
                 )}
               </>
@@ -892,41 +908,40 @@ export default function App() {
           </div>
         ) : view === 'board' && projects.length === 0 ? (
           <div className="onboarding">
-            <div className="eyebrow">WELCOME TO LITECODE</div>
+            <div className="eyebrow">{t('WELCOME TO LITECODE')}</div>
             <h1>
-              Put the idea on the table.
+              {t('Put the idea on the table.')}
               <br />
-              Let the Agent handle the rest.
+              {t('Let the Agent handle the rest.')}
             </h1>
             <p className="onboarding-sub">
-              A personal, local Agent workbench for projects, tasks, and Agents — no login, no cloud, no clutter.
-              Create a project first, then create an Agent using your signed-in Agent Runtime.
+              {t('A personal, local Agent workbench for projects, tasks, and Agents — no login, no cloud, no clutter. Create a project first, then create an Agent using your signed-in Agent Runtime.')}
             </p>
             <div className="onboarding-actions">
               <button className="btn primary big" onClick={() => setModal({ kind: 'new-project' })} type="button">
-                <Plus size={17} /> Create your first project
+                <Plus size={17} /> {t('Create your first project')}
               </button>
             </div>
             <div className="onboarding-steps">
               <div className="onboarding-step">
                 <span className="step-num">01</span>
                 <div>
-                  <strong>Create a project</strong>
-                  <span>Choose a workspace folder, or let Litecode create one automatically.</span>
+                  <strong>{t('Create a project')}</strong>
+                  <span>{t('Choose a workspace folder, or let Litecode create one automatically.')}</span>
                 </div>
               </div>
               <div className="onboarding-step">
                 <span className="step-num">02</span>
                 <div>
-                  <strong>Write a task</strong>
-                  <span>Describe the context and acceptance criteria like you would to a teammate.</span>
+                  <strong>{t('Write a task')}</strong>
+                  <span>{t('Describe the context and acceptance criteria like you would to a teammate.')}</span>
                 </div>
               </div>
               <div className="onboarding-step">
                 <span className="step-num">03</span>
                 <div>
-                  <strong>Hand it to an Agent</strong>
-                  <span>Watch live logs, then accept the delivered result or send it back for changes.</span>
+                  <strong>{t('Hand it to an Agent')}</strong>
+                  <span>{t('Watch live logs, then accept the delivered result or send it back for changes.')}</span>
                 </div>
               </div>
             </div>
@@ -1019,9 +1034,9 @@ export default function App() {
       )}
       {modal?.kind === 'confirm-delete-project' && (
         <ConfirmModal
-          title="Delete Project"
-          message={`Delete project "${modal.project.name}"? All of its tasks, comments, and run history will be permanently removed.`}
-          confirmLabel="Delete Project"
+          title={t('Delete Project')}
+          message={t('Delete project "{name}"? All of its tasks, comments, and run history will be permanently removed.', { name: modal.project.name })}
+          confirmLabel={t('Delete Project')}
           busy={confirmBusy}
           onCancel={() => setModal(null)}
           onConfirm={() => void confirmDelete()}
@@ -1029,9 +1044,9 @@ export default function App() {
       )}
       {modal?.kind === 'confirm-delete-agent' && (
         <ConfirmModal
-          title="Delete Agent"
-          message={`Delete Agent "${modal.agent.name}"? Tasks assigned to it will become unassigned; run history will be kept.`}
-          confirmLabel="Delete Agent"
+          title={t('Delete Agent')}
+          message={t('Delete Agent "{name}"? Tasks assigned to it will become unassigned; run history will be kept.', { name: modal.agent.name })}
+          confirmLabel={t('Delete Agent')}
           busy={confirmBusy}
           onCancel={() => setModal(null)}
           onConfirm={() => void confirmDelete()}
@@ -1039,9 +1054,9 @@ export default function App() {
       )}
       {modal?.kind === 'confirm-delete-issue' && (
         <ConfirmModal
-          title="Delete Task"
-          message={`Delete ${modal.issue.identifier} "${modal.issue.title}"? Comments and run history will also be removed.`}
-          confirmLabel="Delete Task"
+          title={t('Delete Task')}
+          message={t('Delete {identifier} "{title}"? Comments and run history will also be removed.', { identifier: modal.issue.identifier, title: modal.issue.title })}
+          confirmLabel={t('Delete Task')}
           busy={confirmBusy}
           onCancel={() => setModal(null)}
           onConfirm={() => void confirmDelete()}
@@ -1056,7 +1071,7 @@ export default function App() {
             <button
               className="toast-close"
               onClick={() => setToasts((prev) => prev.filter((item) => item.id !== toast.id))}
-              aria-label="Dismiss notification"
+              aria-label={t('Dismiss notification')}
               type="button"
             >
               <X size={13} />

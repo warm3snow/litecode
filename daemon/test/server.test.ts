@@ -126,6 +126,35 @@ describe('server auth and basics', () => {
     expect(res.status).toBe(200);
   });
 
+  test('restricts browser origins and large JSON bodies', async () => {
+    const disallowed = await fetch(`${server.url}/api/projects`, {
+      headers: { 'x-litecode-token': TOKEN, origin: 'https://evil.example' },
+    });
+    expect(disallowed.status).toBe(403);
+
+    const preflight = await fetch(`${server.url}/api/projects`, {
+      method: 'OPTIONS',
+      headers: { origin: 'tauri://localhost' },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('tauri://localhost');
+
+    const allowed = await fetch(`${server.url}/api/projects`, {
+      headers: { 'x-litecode-token': TOKEN, origin: 'tauri://localhost' },
+    });
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('access-control-allow-origin')).toBe('tauri://localhost');
+
+    const huge = JSON.stringify({ name: 'x'.repeat(1_100_000) });
+    const tooLarge = await fetch(`${server.url}/api/projects`, {
+      method: 'POST',
+      headers: { 'x-litecode-token': TOKEN, 'content-type': 'application/json' },
+      body: huge,
+    });
+    expect(tooLarge.status).toBe(400);
+    expect(((await tooLarge.json()) as { error?: string }).error).toContain('too large');
+  });
+
   test('returns JSON 404 for unknown API routes and 400 for invalid JSON', async () => {
     const missing = await api('/api/does-not-exist');
     expect(missing.status).toBe(404);

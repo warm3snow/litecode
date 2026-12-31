@@ -1,5 +1,7 @@
 # Litecode Implementation Plan
 
+> **Historical design snapshot (2026-12-28).** This document describes an earlier iteration and is kept for context. Current documentation lives in [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md), [`docs/STATE_MACHINE.md`](../STATE_MACHINE.md), and [`docs/API.md`](../API.md).
+
 > Date: 2026-12-28
 > Form factor: Tauri 2 desktop app + local Bun/TypeScript daemon (sidecar), not a browser web app.
 

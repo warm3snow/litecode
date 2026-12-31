@@ -85,8 +85,15 @@ export function initials(name: string): string {
   return [...clean].slice(0, 2).join('').toUpperCase();
 }
 
-export function timeAgo(ts: number): string {
+export function timeAgo(ts: number, locale: 'en' | 'zh' = 'en'): string {
   const diff = Date.now() - ts;
+  if (locale === 'zh') {
+    if (diff < 60_000) return '刚刚';
+    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
+    if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
+    if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)} 天前`;
+    return new Date(ts).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+  }
   if (diff < 60_000) return 'just now';
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;

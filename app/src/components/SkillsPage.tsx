@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ChevronLeft, Download, Loader2, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 import type { LocalSkill, Skill } from '../lib/types';
 
 export interface SkillsPageProps {
@@ -28,6 +29,7 @@ export function SkillsPage({
   onLoadLocal,
   onImport,
 }: SkillsPageProps) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<Mode>('list');
   const [editing, setEditing] = useState<Skill | null>(null);
   const [name, setName] = useState('');
@@ -93,7 +95,7 @@ export function SkillsPage({
 
   const save = async () => {
     if (!name.trim()) {
-      setError('Please enter a Skill name');
+      setError(t('Please enter a Skill name'));
       return;
     }
     setBusy(true);
@@ -152,10 +154,10 @@ export function SkillsPage({
     );
   });
   const filterOptions: Array<{ id: SkillFilter; label: string }> = [
-    { id: 'all', label: 'All' },
-    { id: 'bound', label: 'Bound to Agents' },
-    { id: 'unbound', label: 'Unbound' },
-    { id: 'files', label: 'With files' },
+    { id: 'all', label: t('All') },
+    { id: 'bound', label: t('Bound to Agents') },
+    { id: 'unbound', label: t('Unbound') },
+    { id: 'files', label: t('With files') },
   ];
 
   const importSelected = async () => {
@@ -176,39 +178,39 @@ export function SkillsPage({
     setSelectedLocal(new Set());
     setLocalSkills(null);
     if (failures.length > 0) {
-      setError(`Imported ${imported}, failed ${failures.length}: ${failures.join('; ')}`);
+      setError(t('Imported {imported}, failed {failed}: {errors}', { imported, failed: failures.length, errors: failures.join('; ') }));
     } else {
-      setNotice(`Imported ${imported} Skill${imported === 1 ? '' : 's'}`);
+      setNotice(imported === 1 ? t('Imported {count} Skill', { count: imported }) : t('Imported {count} Skills', { count: imported }));
       setMode('list');
     }
   };
 
   const title =
     mode === 'create'
-      ? 'New Skill'
+      ? t('New Skill')
       : mode === 'edit'
-        ? 'Edit Skill'
+        ? t('Edit Skill')
         : mode === 'import'
-          ? 'Import Local Skills'
-          : 'Skills Library';
+          ? t('Import Local Skills')
+          : t('Skills Library');
 
   const eyebrow =
     mode === 'create'
-      ? 'NEW SKILL / DEFINE A REUSABLE WORKFLOW'
+      ? t('NEW SKILL / DEFINE A REUSABLE WORKFLOW')
       : mode === 'edit'
-        ? 'EDIT SKILL'
+        ? t('EDIT SKILL')
         : mode === 'import'
-          ? 'LOCAL SKILLS / IMPORT FROM ~/.agents/skills'
-          : 'SKILLS LIBRARY / CAPABILITIES FOR AGENTS';
+          ? t('LOCAL SKILLS / IMPORT FROM ~/.agents/skills')
+          : t('SKILLS LIBRARY / CAPABILITIES FOR AGENTS');
 
   const subtitle =
     mode === 'list'
-      ? `${skills.length} Skill${skills.length === 1 ? '' : 's'} in the library. Bound Skills are passed to Agents with descriptions and local paths at runtime.`
+      ? (skills.length === 1 ? t('{count} Skill in the library. Bound Skills are passed to Agents with descriptions and local paths at runtime.', { count: skills.length }) : t('{count} Skills in the library. Bound Skills are passed to Agents with descriptions and local paths at runtime.', { count: skills.length }))
       : mode === 'create'
-        ? 'Define a SKILL.md workflow that any Agent can bind and use.'
+        ? t('Define a SKILL.md workflow that any Agent can bind and use.')
         : mode === 'edit'
-          ? 'Update the name, description, or SKILL.md content.'
-          : 'Pick Skills from the shared ~/.agents/skills directory to add to the library.';
+          ? t('Update the name, description, or SKILL.md content.')
+          : t('Pick Skills from the shared ~/.agents/skills directory to add to the library.');
 
   return (
     <div className="view skills-page">
@@ -222,19 +224,19 @@ export function SkillsPage({
           {mode === 'list' ? (
             <>
               <button className="btn ghost" onClick={onBack} type="button">
-                <ChevronLeft size={15} /> Back to Agents
+                <ChevronLeft size={15} /> {t('Back to Agents')}
               </button>
               <button className="btn ghost" onClick={openImport} type="button">
-                <Download size={15} /> Import Local
+                <Download size={15} /> {t('Import Local')}
               </button>
               <button className="btn primary" onClick={openCreate} type="button">
-                <Plus size={15} /> New Skill
+                <Plus size={15} /> {t('New Skill')}
               </button>
             </>
           ) : mode === 'import' ? (
             <>
               <button className="btn ghost" onClick={backToList} type="button" disabled={busy}>
-                <ChevronLeft size={14} /> Back
+                <ChevronLeft size={14} /> {t('Back')}
               </button>
               <button
                 className="btn primary"
@@ -242,7 +244,7 @@ export function SkillsPage({
                 type="button"
                 disabled={busy || selectedLocal.size === 0}
               >
-                <Download size={14} /> {busy ? 'Importing…' : `Import${selectedLocal.size > 0 ? ` (${selectedLocal.size})` : ''}`}
+                <Download size={14} /> {busy ? t('Importing…') : selectedLocal.size > 0 ? t('Import ({count})', { count: selectedLocal.size }) : t('Import')}
               </button>
             </>
           ) : (
@@ -256,10 +258,10 @@ export function SkillsPage({
                 type="button"
                 disabled={busy}
               >
-                Cancel
+                {t('Cancel')}
               </button>
               <button className="btn primary" onClick={() => void save()} type="button" disabled={busy}>
-                {busy ? 'Saving…' : mode === 'create' ? 'Create Skill' : 'Save Changes'}
+                {busy ? t('Saving…') : mode === 'create' ? t('Create Skill') : t('Save Changes')}
               </button>
             </>
           )}
@@ -282,7 +284,7 @@ export function SkillsPage({
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Filter Skills by name or description"
+                  placeholder={t('Filter Skills by name or description')}
                 />
               </div>
               <div className="skills-filter-chips">
@@ -298,21 +300,21 @@ export function SkillsPage({
                 ))}
               </div>
               <span className="skills-filter-count">
-                {filteredSkills.length} of {skills.length}
+                {t('{shown} of {total}', { shown: filteredSkills.length, total: skills.length })}
               </span>
             </div>
           )}
           {skills.length === 0 ? (
             <div className="skills-empty">
               <Sparkles size={26} strokeWidth={1.4} />
-              <strong>No Skills yet</strong>
-              <span>Create a SKILL.md workflow, or import one from ~/.agents/skills.</span>
+              <strong>{t('No Skills yet')}</strong>
+              <span>{t('Create a SKILL.md workflow, or import one from ~/.agents/skills.')}</span>
             </div>
           ) : filteredSkills.length === 0 ? (
             <div className="skills-empty">
               <Search size={24} strokeWidth={1.4} />
-              <strong>No Skills match these filters</strong>
-              <span>Try another search or switch back to All.</span>
+              <strong>{t('No Skills match these filters')}</strong>
+              <span>{t('Try another search or switch back to All.')}</span>
               <button
                 className="btn ghost"
                 onClick={() => {
@@ -321,7 +323,7 @@ export function SkillsPage({
                 }}
                 type="button"
               >
-                Clear filters
+                {t('Clear filters')}
               </button>
             </div>
           ) : (
@@ -336,20 +338,20 @@ export function SkillsPage({
                       {skill.name}
                       {skill.agent_count > 0 && (
                         <span className="tag">
-                          {skill.agent_count} agent{skill.agent_count === 1 ? '' : 's'}
+                          {skill.agent_count === 1 ? t('{count} agent', { count: skill.agent_count }) : t('{count} agents', { count: skill.agent_count })}
                         </span>
                       )}
                       {skill.file_count > 0 && (
                         <span className="tag">
-                          {skill.file_count} supporting file{skill.file_count === 1 ? '' : 's'}
+                          {skill.file_count === 1 ? t('{count} supporting file', { count: skill.file_count }) : t('{count} supporting files', { count: skill.file_count })}
                         </span>
                       )}
                     </div>
-                    <div className="skills-row-desc">{skill.description || 'No description yet.'}</div>
+                    <div className="skills-row-desc">{skill.description || t('No description yet.')}</div>
                   </div>
                   <div className="skills-row-actions">
                     <button className="text-btn" onClick={() => openEdit(skill)} type="button">
-                      <Pencil size={13} /> Edit
+                      <Pencil size={13} /> {t('Edit')}
                     </button>
                     <button
                       className="text-btn danger-hover"
@@ -358,7 +360,7 @@ export function SkillsPage({
                       disabled={busy}
                       type="button"
                     >
-                      <Trash2 size={13} /> {deleteId === skill.id ? 'Confirm Delete' : 'Delete'}
+                      <Trash2 size={13} /> {deleteId === skill.id ? t('Confirm Delete') : t('Delete')}
                     </button>
                   </div>
                 </li>
@@ -378,36 +380,36 @@ export function SkillsPage({
         >
           <div className="form-row">
             <label className="field grow">
-              <span className="field-label">Name</span>
+              <span className="field-label">{t('Name')}</span>
               <input
                 className="input"
                 autoFocus
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="e.g. frontend-design"
+                placeholder={t('e.g. frontend-design')}
               />
             </label>
             <label className="field grow">
-              <span className="field-label">Description</span>
+              <span className="field-label">{t('Description')}</span>
               <input
                 className="input"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                placeholder="Describe in one sentence when to use this Skill"
+                placeholder={t('Describe in one sentence when to use this Skill')}
               />
             </label>
           </div>
           <label className="field">
-            <span className="field-label">Content / SKILL.md</span>
+            <span className="field-label">{t('Content / SKILL.md')}</span>
             <textarea
               className="textarea mono-input skill-content-input"
               rows={16}
               value={content}
               onChange={(event) => setContent(event.target.value)}
-              placeholder={'# Workflow Instructions\n\nDescribe when to use it, the steps, and acceptance criteria. At runtime the Agent reads SKILL.md from its local path.'}
+              placeholder={t('# Workflow Instructions\n\nDescribe when to use it, the steps, and acceptance criteria. At runtime the Agent reads SKILL.md from its local path.')}
             />
             <span className="field-note">
-              Markdown supported. Existing YAML frontmatter is preserved; missing name / description fields are filled in when writing to the run directory.
+              {t('Markdown supported. Existing YAML frontmatter is preserved; missing name / description fields are filled in when writing to the run directory.')}
             </span>
           </label>
         </form>
@@ -416,16 +418,16 @@ export function SkillsPage({
       {mode === 'import' && (
         <div className="skills-import">
           <p className="skills-import-hint">
-            Import SKILL.md and supporting files from the shared ~/.agents/skills directory, then bind them to any Agent.
+            {t('Import SKILL.md and supporting files from the shared ~/.agents/skills directory, then bind them to any Agent.')}
           </p>
           <div className="skill-picker">
             <div className="skill-picker-list">
               {localLoading ? (
                 <div className="skill-picker-empty">
-                  <Loader2 size={14} className="spin" /> Scanning local Skills…
+                  <Loader2 size={14} className="spin" /> {t('Scanning local Skills…')}
                 </div>
               ) : !localSkills || localSkills.length === 0 ? (
-                <div className="skill-picker-empty">No Skills found in ~/.agents/skills.</div>
+                <div className="skill-picker-empty">{t('No Skills found in ~/.agents/skills.')}</div>
               ) : (
                 localSkills.map((skill) => {
                   const already = existingNames.has(skill.name.toLowerCase());
@@ -445,11 +447,11 @@ export function SkillsPage({
                         <span className="skill-picker-name">
                           {skill.name}
                           <span className="tag">{PROVIDER_LABEL[skill.provider] ?? skill.provider}</span>
-                          {already && <span className="tag">Imported</span>}
+                          {already && <span className="tag">{t('Imported')}</span>}
                         </span>
                         <span className="skill-picker-desc">
                           {skill.description || skill.source_path}
-                          {skill.file_count > 1 ? ` · ${skill.file_count} files` : ''}
+                          {skill.file_count > 1 ? ` · ${t('{count} files', { count: skill.file_count })}` : ''}
                         </span>
                       </span>
                     </button>
