@@ -240,6 +240,20 @@ export interface AssistantMessage {
   updated_at: number;
 }
 
+export type AssistantQueueMode = 'steer' | 'queue';
+
+export interface AssistantQueueItem {
+  id: string;
+  mode: AssistantQueueMode;
+  text: string;
+  created_at: number;
+}
+
 export interface AssistantConversationDetail extends AssistantConversation {
   messages: AssistantMessage[];
+  queue?: AssistantQueueItem[];
 }
+
+export type AssistantSendResult =
+  | { userMessage: AssistantMessage; assistantMessage: AssistantMessage }
+  | { queued: true; item: AssistantQueueItem; queue: AssistantQueueItem[] };

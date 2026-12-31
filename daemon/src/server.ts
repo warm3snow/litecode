@@ -739,7 +739,15 @@ export function startServer(options: ServerOptions): ServerHandle {
       const id = decodeURIComponent(match[1]);
       if (method === 'POST') {
         const body = await readBody(req);
-        const result = await requireAssistant().sendMessage(id, String(body.content ?? ''));
+        const rawMode = body.mode;
+        if (rawMode !== undefined && rawMode !== 'steer' && rawMode !== 'queue') {
+          throw new ValidationError('mode must be "steer" or "queue"');
+        }
+        const result = await requireAssistant().sendMessage(
+          id,
+          String(body.content ?? ''),
+          rawMode as 'steer' | 'queue' | undefined,
+        );
         return json(result, 201);
       }
       return json({ error: 'method not allowed' }, 405);
@@ -753,11 +761,40 @@ export function startServer(options: ServerOptions): ServerHandle {
       }
       return json({ error: 'method not allowed' }, 405);
     }
+    match = path.match(/^\/api\/assistant\/conversations\/([^/]+)\/rewind$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        const body = await readBody(req);
+        const detail = requireAssistant().rewind(id, String(body.messageId ?? ''));
+        return json(detail);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/assistant\/conversations\/([^/]+)\/clear$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        return json(requireAssistant().clear(id));
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/assistant\/conversations\/([^/]+)\/queue\/([^/]+)$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      const itemId = decodeURIComponent(match[2]);
+      if (method === 'DELETE') {
+        const assistant = requireAssistant();
+        const removed = assistant.removeQueued(id, itemId);
+        return json({ removed, queue: assistant.queueItems(id) });
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
     match = path.match(/^\/api\/assistant\/conversations\/([^/]+)$/);
     if (match) {
       const id = decodeURIComponent(match[1]);
       if (method === 'GET') {
-        const conversation = store.getAssistantConversation(id);
+        const conversation = options.assistant ? options.assistant.getConversation(id) : store.getAssistantConversation(id);
         if (!conversation) throw new NotFoundError('Conversation not found');
         return json(conversation);
       }

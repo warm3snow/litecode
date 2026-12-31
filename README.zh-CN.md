@@ -24,7 +24,7 @@ Litecode 是一款免费桌面应用，为 AI 助手提供一个真正的工作�
 - **没有你的确认，就不会「完成」。** AI 输出会作为评论发布并停留在待验收。接受即可完成，或评论说明需要修改，任务会回到待办重新执行。只有点击「启动」或开启自动运行时才会开始运行。
 - **AI 能真正看到的反馈。** 把截图粘贴到评论中并说明要改什么。在待验收中发送评论会让任务回到待办，下一次运行会复用同一个 Agent 会话并带上评论和截图文件。Agent 工作期间发送的评论会排队并按顺序执行。
 - **需要时可以完全放手。** 为任务开启自动运行后，已分配的 Agent 会在创建任务时启动，并在待验收中发送反馈评论、重新打开或移至待办后自动再次启动。你只需要负责验收。
-- **助手与定时自动化任务。** 助手对话使用默认智能体（可在智能体中标记默认项，未标记则使用第一个智能体），支持可编辑的灵魂（Soul）与记忆（Memory），并可用自然语言创建定时或周期性的自动化任务。每次运行都会在对应项目中创建任务并自动启动智能体。
+- **助手与定时自动化任务。** 助手对话使用默认智能体（可在智能体中标记默认项，未标记则使用第一个智能体），支持可编辑的灵魂（Soul）与记忆（Memory），并可用自然语言创建定时或周期性的自动化任务。回复过程中可以继续发送消息进行插话或排队，可回退到任意一条用户消息之前，并支持 `/clear`、`/undo`、`/stop`、`/agent`、`/help` 等斜杠命令。每次运行都会在对应项目中创建任务并自动启动智能体。
 - **支持任意类型的交付物。** 把项目指向任意本地工作区文件夹——文档、图片、视频、网站或代码——或使用内置工作区。Git 是可选的：需要 diff 时开启「启用 Git」，已有 Git 仓库可继续使用。完成的文件会直接落在预期位置。
 - **使用电脑上已有的 AI。** 自动检测 Claude Code、Codex、CodeBuddy、Gemini CLI、OpenCode 以及 19 种 ACP Runtime，也支持自定义命令。缺失的运行时可在应用内安装或更新，每个 Agent 都可以选择自己的模型。无需粘贴 API Key，也不锁定模型。
 - **保存一次即可复用的工作方式。** Skills 是简短的指令集——语气风格、设计检查清单、评审流程——可绑定到任意 Agent，让每次运行都遵循它。
@@ -67,10 +67,10 @@ Claude Code、OpenAI Codex、CodeBuddy、Gemini CLI、OpenCode 以及 19 种 ACP
 
 | 平台 | 文件 |
 |---|---|
-| macOS（Apple Silicon） | `litecode-1.0.1-macos-arm64.dmg` |
-| macOS（Intel） | `litecode-1.0.1-macos-x64.dmg` |
-| Windows（x64） | `litecode-1.0.1-windows-x64-setup.exe` |
-| Linux（x64） | `litecode-1.0.1-linux-x64.deb` 或 `litecode-1.0.1-linux-x64.AppImage` |
+| macOS（Apple Silicon） | `litecode-1.1.0-macos-arm64.dmg` |
+| macOS（Intel） | `litecode-1.1.0-macos-x64.dmg` |
+| Windows（x64） | `litecode-1.1.0-windows-x64-setup.exe` |
+| Linux（x64） | `litecode-1.1.0-linux-x64.deb` 或 `litecode-1.1.0-linux-x64.AppImage` |
 
 1. 安装应用包。macOS 首次启动如果 Gatekeeper 提示，请右键应用并选择「打开」。
 2. 确保至少安装并登录了上述一个 AI 应用。

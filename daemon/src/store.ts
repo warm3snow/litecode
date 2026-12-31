@@ -2018,6 +2018,37 @@ export class Store {
     this.db.query('UPDATE assistant_conversations SET title = ? WHERE id = ?').run(clean.slice(0, 120), id);
   }
 
+  /** Remove the given user message and everything after it, and detach the provider-native session. */
+  rewindAssistantConversation(conversationId: string, messageId: string): boolean {
+    const target = this.db
+      .query('SELECT rowid AS rid, role FROM assistant_messages WHERE id = ? AND conversation_id = ?')
+      .get(messageId, conversationId) as { rid: number; role: string } | null;
+    if (!target || target.role !== 'user') return false;
+    const ts = now();
+    this.db.transaction(() => {
+      this.db
+        .query('DELETE FROM assistant_messages WHERE conversation_id = ? AND rowid >= ?')
+        .run(conversationId, target.rid);
+      this.db
+        .query('UPDATE assistant_conversations SET session_id = NULL, updated_at = ? WHERE id = ?')
+        .run(ts, conversationId);
+    })();
+    return true;
+  }
+
+  /** Clear the conversation context: drop all messages and detach the provider-native session. */
+  clearAssistantConversation(conversationId: string): boolean {
+    if (!this.db.query('SELECT id FROM assistant_conversations WHERE id = ?').get(conversationId)) return false;
+    const ts = now();
+    this.db.transaction(() => {
+      this.db.query('DELETE FROM assistant_messages WHERE conversation_id = ?').run(conversationId);
+      this.db
+        .query('UPDATE assistant_conversations SET session_id = NULL, updated_at = ? WHERE id = ?')
+        .run(ts, conversationId);
+    })();
+    return true;
+  }
+
   deleteAssistantConversation(id: string): boolean {
     const result = this.db.query('DELETE FROM assistant_conversations WHERE id = ?').run(id);
     return result.changes > 0;
@@ -2070,6 +2101,44 @@ export class Store {
       .run(ts, asString(existing.conversation_id));
     return this.assistantMessageRow(
       this.db.query('SELECT * FROM assistant_messages WHERE id = ?').get(id) as Row,
+    );
+  }
+
+  /** Mark stale streaming Assistant replies after a restart as interrupted. */
+  recoverInterruptedAssistantMessages(): number {
+    const rows = this.db
+      .query("SELECT id, content FROM assistant_messages WHERE status = 'streaming'")
+      .all() as Row[];
+    if (!rows.length) return 0;
+    const ts = now();
+    for (const row of rows) {
+      const content = asString(row.content).trim();
+      const next = content
+        ? `${content}\n\n(Interrupted when the app closed.)`
+        : 'Interrupted when the app closed.';
+      this.db
+        .query("UPDATE assistant_messages SET content = ?, status = 'error', updated_at = ? WHERE id = ?")
+        .run(next, ts, asString(row.id));
+    }
+    return rows.length;
+  }
+
+  /** Fail any streaming Assistant replies for a conversation that has no active turn in memory. */
+  failStreamingAssistantMessages(conversationId: string, content: string): AssistantMessage[] {
+    const rows = this.db
+      .query("SELECT id FROM assistant_messages WHERE conversation_id = ? AND status = 'streaming' ORDER BY created_at ASC, rowid ASC")
+      .all(conversationId) as Row[];
+    if (!rows.length) return [];
+    const ids = rows.map((row) => asString(row.id));
+    const ts = now();
+    this.db.transaction(() => {
+      this.db
+        .query("UPDATE assistant_messages SET content = ?, status = 'error', updated_at = ? WHERE conversation_id = ? AND status = 'streaming'")
+        .run(content, ts, conversationId);
+      this.db.query('UPDATE assistant_conversations SET updated_at = ? WHERE id = ?').run(ts, conversationId);
+    })();
+    return ids.map((id) =>
+      this.assistantMessageRow(this.db.query('SELECT * FROM assistant_messages WHERE id = ?').get(id) as Row),
     );
   }
 

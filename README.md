@@ -24,7 +24,7 @@ Litecode is a free desktop app that gives an AI assistant a proper place to work
 - **Nothing is "done" without you.** AI output is posted as a comment and waits in To Review. Accept it to finish, or comment with what to change and it returns to To Do for another pass. Runs start only when you press Start, or automatically when Auto-run is on.
 - **Feedback the AI can actually see.** Paste a screenshot into a comment and say what to change. Sending a comment from review returns the task to To Do, and the next run resumes the same Agent session with the comment and screenshot files. Comments sent while the Agent is working queue up and run in order.
 - **Hands-off when you want it.** Turn on Auto-run for a task and the assigned Agent starts on creation — then starts again automatically after feedback comments in review, Reopen, or moving the task to To Do. You only step in to review.
-- **Assistant and scheduled automations.** The Assistant chat uses the default Agent (mark one in Agents, or the first Agent is used), keeps an editable Soul and Memory, and can create scheduled or periodic automations from plain language. Each automation run creates a task in its project and starts the Agent automatically.
+- **Assistant and scheduled automations.** The Assistant chat uses the default Agent (mark one in Agents, or the first Agent is used), keeps an editable Soul and Memory, and can create scheduled or periodic automations from plain language. Follow up while it is working to steer or queue messages, rewind any user message, and use slash commands such as `/clear`, `/undo`, `/stop`, `/agent`, and `/help`. Each automation run creates a task in its project and starts the Agent automatically.
 - **Any kind of deliverable.** Point a project at any local Workspace folder — documents, images, videos, websites, or code — or use the built-in workspace. Git is optional: turn on Enable Git when you want diffs, and existing Git repositories keep working as-is. Finished files land right where expected.
 - **Uses the AI already on your computer.** Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes are detected automatically, and custom commands work too. Missing ones can be installed or updated from inside the app, and each Agent can pick its own model. No API keys to paste, no model lock-in.
 - **Ways of working you save once.** Skills are short instruction sets — a tone of voice, a design checklist, a review process — that can be attached to any Agent so every run follows them.
@@ -67,10 +67,10 @@ Pick the package for the system from [Releases](https://github.com/warm3snow/lit
 
 | Platform | File |
 |---|---|
-| macOS (Apple Silicon) | `litecode-1.0.1-macos-arm64.dmg` |
-| macOS (Intel) | `litecode-1.0.1-macos-x64.dmg` |
-| Windows (x64) | `litecode-1.0.1-windows-x64-setup.exe` |
-| Linux (x64) | `litecode-1.0.1-linux-x64.deb` or `litecode-1.0.1-linux-x64.AppImage` |
+| macOS (Apple Silicon) | `litecode-1.1.0-macos-arm64.dmg` |
+| macOS (Intel) | `litecode-1.1.0-macos-x64.dmg` |
+| Windows (x64) | `litecode-1.1.0-windows-x64-setup.exe` |
+| Linux (x64) | `litecode-1.1.0-linux-x64.deb` or `litecode-1.1.0-linux-x64.AppImage` |
 
 1. Install the package. On macOS, if Gatekeeper complains on first launch, right-click the app and choose Open.
 2. Make sure at least one AI app above is installed and signed in.

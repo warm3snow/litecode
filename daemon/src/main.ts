@@ -73,6 +73,10 @@ async function main(): Promise<void> {
 
   const recovered = store.recoverStaleRuns();
   if (recovered.length) log(`recovered ${recovered.length} interrupted run(s)`);
+  const recoveredAssistant = store.recoverInterruptedAssistantMessages();
+  if (recoveredAssistant) {
+    log(`recovered ${recoveredAssistant} interrupted assistant repl${recoveredAssistant === 1 ? 'y' : 'ies'}`);
+  }
 
   const bus = new EventBus<RunnerEvent>();
   const runner = new Runner({

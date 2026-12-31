@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   AlertTriangle,
   Bot,
   Brain,
   CalendarClock,
+  Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   Loader2,
   MessageSquare,
@@ -12,17 +14,28 @@ import {
   Pencil,
   Play,
   Plus,
+  RotateCcw,
   Send,
   Settings2,
   Sparkles,
   Square,
   Trash2,
+  X,
+  Zap,
 } from 'lucide-react';
+import {
+  ASSISTANT_COMMANDS,
+  matchAssistantCommands,
+  parseAssistantCommand,
+  type AssistantCommandName,
+} from '../lib/assistant-commands';
 import { useI18n } from '../lib/i18n';
 import { formatDateTime, formatSchedule, ISSUE_STATUS_META } from '../lib/format';
 import type {
   Agent,
   AssistantConversationDetail,
+  AssistantMessage,
+  AssistantQueueMode,
   AssistantSettings,
   Automation,
   Issue,
@@ -38,8 +51,11 @@ interface AssistantPageProps {
   loadingConversation: boolean;
   onNewConversation: () => void;
   onDeleteConversation: (id: string) => void;
-  onSendMessage: (content: string) => Promise<void>;
+  onSendMessage: (content: string, mode?: AssistantQueueMode) => Promise<void>;
   onCancel: () => void;
+  onRewind: (messageId: string) => Promise<void>;
+  onClearConversation: () => Promise<void>;
+  onRemoveQueued: (itemId: string) => void | Promise<void>;
   automation: Automation | null;
   issues: Issue[];
   projects: Project[];
@@ -57,6 +73,16 @@ interface AssistantPageProps {
   onSaveSettings: (patch: Partial<{ soul: string; memory: string; agent_id: string | null; model: string }>) => Promise<void>;
 }
 
+interface CommandNotice {
+  id: number;
+  kind: 'text' | 'error' | 'help';
+  text?: string;
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 function ChatPane({
   conversation,
   loadingConversation,
@@ -64,7 +90,14 @@ function ChatPane({
   onDeleteConversation,
   onSendMessage,
   onCancel,
+  onRewind,
+  onClearConversation,
+  onRemoveQueued,
+  agents,
+  defaultAgent,
   effectiveAgent,
+  settings,
+  onSaveSettings,
 }: Pick<
   AssistantPageProps,
   | 'conversation'
@@ -73,38 +106,252 @@ function ChatPane({
   | 'onDeleteConversation'
   | 'onSendMessage'
   | 'onCancel'
+  | 'onRewind'
+  | 'onClearConversation'
+  | 'onRemoveQueued'
+  | 'agents'
+  | 'defaultAgent'
   | 'effectiveAgent'
+  | 'settings'
+  | 'onSaveSettings'
 >) {
   const { t } = useI18n();
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [notices, setNotices] = useState<CommandNotice[]>([]);
+  const [menuIndex, setMenuIndex] = useState(0);
+  const [menuDismissed, setMenuDismissed] = useState(false);
+  const [rewindArmedId, setRewindArmedId] = useState<string | null>(null);
+  const [queueExpanded, setQueueExpanded] = useState(true);
+  const [agentPickerOpen, setAgentPickerOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const rewindTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noticeId = useRef(0);
   const streaming = Boolean(conversation?.messages.some((message) => message.status === 'streaming'));
+  const queue = conversation?.queue ?? [];
+  const menuItems = useMemo(() => matchAssistantCommands(draft), [draft]);
+  const menuOpen = menuItems.length > 0 && !menuDismissed;
+  const activeMenuIndex = Math.min(menuIndex, Math.max(0, menuItems.length - 1));
 
   useEffect(() => {
     const node = scrollRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [conversation?.id, conversation?.messages]);
+  }, [conversation?.id, conversation?.messages, notices, queue.length]);
 
   useEffect(() => {
     setDraft('');
     setError('');
+    setNotices([]);
+    setMenuIndex(0);
+    setMenuDismissed(false);
+    setRewindArmedId(null);
+    setQueueExpanded(true);
+    setAgentPickerOpen(false);
   }, [conversation?.id]);
 
-  const submit = async () => {
+  useEffect(
+    () => () => {
+      if (rewindTimer.current) clearTimeout(rewindTimer.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const node = inputRef.current;
+    if (!node) return;
+    node.style.height = 'auto';
+    node.style.height = `${Math.min(node.scrollHeight, 120)}px`;
+  }, [draft]);
+
+  const pushNotice = (kind: CommandNotice['kind'], text?: string) => {
+    const id = ++noticeId.current;
+    setNotices((prev) => [...prev, { id, kind, text }]);
+  };
+
+  const rewindMessage = async (message: AssistantMessage): Promise<boolean> => {
+    if (streaming) {
+      pushNotice('error', t('Stop the running task before rewinding.'));
+      return false;
+    }
+    try {
+      await onRewind(message.id);
+      setDraft(message.content);
+      pushNotice('text', t('Rewound to before this message.'));
+      return true;
+    } catch (err) {
+      pushNotice('error', errorMessage(err));
+      return false;
+    }
+  };
+
+  const handleRewindClick = (message: AssistantMessage) => {
+    if (streaming) {
+      pushNotice('error', t('Stop the running task before rewinding.'));
+      return;
+    }
+    if (rewindArmedId !== message.id) {
+      if (rewindTimer.current) clearTimeout(rewindTimer.current);
+      setRewindArmedId(message.id);
+      rewindTimer.current = setTimeout(() => setRewindArmedId(null), 3000);
+      return;
+    }
+    if (rewindTimer.current) clearTimeout(rewindTimer.current);
+    rewindTimer.current = null;
+    setRewindArmedId(null);
+    void rewindMessage(message);
+  };
+
+  const executeCommand = async (name: AssistantCommandName): Promise<void> => {
+    switch (name) {
+      case 'help': {
+        pushNotice('help');
+        return;
+      }
+      case 'agent': {
+        setAgentPickerOpen(true);
+        return;
+      }
+      case 'stop': {
+        if (!streaming) {
+          pushNotice('text', t('No task is running.'));
+          return;
+        }
+        onCancel();
+        pushNotice('text', t('Stopping current task…'));
+        return;
+      }
+      case 'undo': {
+        if (streaming) {
+          pushNotice('error', t('Stop the running task before rewinding.'));
+          return;
+        }
+        const lastUser = [...(conversation?.messages ?? [])].reverse().find((message) => message.role === 'user');
+        if (!lastUser) {
+          pushNotice('error', t('Nothing to undo.'));
+          return;
+        }
+        await rewindMessage(lastUser);
+        return;
+      }
+      case 'clear': {
+        if (streaming) {
+          pushNotice('error', t('Stop the running task before clearing.'));
+          return;
+        }
+        try {
+          await onClearConversation();
+          setNotices([]);
+          setDraft('');
+          pushNotice('text', t('Conversation context cleared.'));
+        } catch (err) {
+          pushNotice('error', errorMessage(err));
+        }
+        return;
+      }
+    }
+  };
+
+  const selectAgent = async (agent: Agent | null) => {
+    try {
+      await onSaveSettings({ agent_id: agent ? agent.id : null });
+      setAgentPickerOpen(false);
+      if (agent) {
+        pushNotice('text', t('Agent switched to {name}.', { name: agent.name }));
+      } else if (defaultAgent) {
+        pushNotice('text', t('Agent switched to {name}.', { name: defaultAgent.name }));
+      } else {
+        pushNotice('text', t('Agent reset to the default Agent.'));
+      }
+    } catch (err) {
+      pushNotice('error', errorMessage(err));
+    }
+  };
+
+  const applyCompletion = (name: string) => {
+    const command = ASSISTANT_COMMANDS.find((item) => item.name === name);
+    if (!command) return;
+    setDraft(`/${command.name}${command.acceptsArg ? ' ' : ''}`);
+    setMenuDismissed(true);
+    setMenuIndex(0);
+    inputRef.current?.focus();
+  };
+
+  const submit = async (queueMode?: AssistantQueueMode) => {
     const text = draft.trim();
-    if (!text || sending || streaming) return;
-    setDraft('');
+    if (!text || sending) return;
     setError('');
+    const command = parseAssistantCommand(text);
+    if (command) {
+      setDraft('');
+      setMenuDismissed(true);
+      setSending(true);
+      try {
+        await executeCommand(command.name);
+      } catch (err) {
+        pushNotice('error', errorMessage(err));
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+    setDraft('');
+    setMenuDismissed(true);
     setSending(true);
     try {
-      await onSendMessage(text);
+      await onSendMessage(text, streaming ? queueMode ?? 'steer' : undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
       setDraft(text);
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (menuOpen) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setMenuIndex((activeMenuIndex + 1) % menuItems.length);
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setMenuIndex((activeMenuIndex - 1 + menuItems.length) % menuItems.length);
+        return;
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        applyCompletion(menuItems[activeMenuIndex].name);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMenuDismissed(true);
+        return;
+      }
+      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+        const item = menuItems[activeMenuIndex];
+        if (item && draft.trim().toLowerCase() === `/${item.name}`) {
+          event.preventDefault();
+          setMenuDismissed(true);
+          void submit();
+        } else if (item) {
+          event.preventDefault();
+          applyCompletion(item.name);
+        }
+        return;
+      }
+    }
+    if (event.key === 'Enter' && event.altKey && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void submit('queue');
+      return;
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void submit();
     }
   };
 
@@ -185,7 +432,18 @@ function ChatPane({
             if (message.role === 'user') {
               return (
                 <div key={message.id} className="assistant-msg user">
-                  <div className="assistant-bubble">{message.content}</div>
+                  <div className="assistant-user-col">
+                    <div className="assistant-bubble">{message.content}</div>
+                    <button
+                      className={`assistant-rewind-btn${rewindArmedId === message.id ? ' confirm' : ''}`}
+                      onClick={() => handleRewindClick(message)}
+                      title={t('Rewind to before this message')}
+                      type="button"
+                    >
+                      <RotateCcw size={12} />
+                      {rewindArmedId === message.id ? t('Confirm rewind?') : t('Rewind')}
+                    </button>
+                  </div>
                 </div>
               );
             }
@@ -210,46 +468,193 @@ function ChatPane({
             );
           })
         )}
+        {notices.map((notice) => {
+          if (notice.kind === 'help') {
+            return (
+              <div key={notice.id} className="assistant-command-card">
+                <div className="assistant-command-card-label">{t('Slash commands')}</div>
+                <div className="assistant-command-rows">
+                  {ASSISTANT_COMMANDS.map((command) => (
+                    <div key={command.name} className="assistant-command-row">
+                      <code>{command.usage}</code>
+                      <span>{t(command.descKey)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="assistant-command-card-label">{t('Keyboard shortcuts')}</div>
+                <div className="assistant-command-rows">
+                  <div className="assistant-command-row">
+                    <code>⏎</code>
+                    <span>{t('Send / steer')}</span>
+                  </div>
+                  <div className="assistant-command-row">
+                    <code>⌥⏎</code>
+                    <span>{t('Queue a follow-up while running')}</span>
+                  </div>
+                  <div className="assistant-command-row">
+                    <code>⇧⏎</code>
+                    <span>{t('New line')}</span>
+                  </div>
+                  <div className="assistant-command-row">
+                    <code>/</code>
+                    <span>{t('Show slash commands')}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div key={notice.id} className={`assistant-system${notice.kind === 'error' ? ' error' : ''}`}>
+              {notice.kind === 'error' ? <AlertTriangle size={13} /> : <MessageSquare size={13} />}
+              <div>{notice.text}</div>
+            </div>
+          );
+        })}
+        {agentPickerOpen && (
+          <div className="assistant-command-card assistant-agent-picker">
+            <div className="assistant-command-card-label">
+              {t('Choose an Agent')} · {t('Current Agent: {name}', { name: effectiveAgent?.name ?? t('No Agent configured') })}
+            </div>
+            <div className="assistant-picker-list">
+              <button
+                className={`assistant-picker-item${settings.agent_id === null ? ' on' : ''}`}
+                onClick={() => void selectAgent(null)}
+                type="button"
+              >
+                <span className="assistant-picker-main">
+                  <span className="assistant-picker-name">{t('Default Agent (auto)')}</span>
+                  {defaultAgent && <span className="assistant-picker-meta">{defaultAgent.name}</span>}
+                </span>
+                {settings.agent_id === null && <Check size={14} />}
+              </button>
+              {agents.map((agent) => (
+                <button
+                  key={agent.id}
+                  className={`assistant-picker-item${settings.agent_id === agent.id ? ' on' : ''}`}
+                  onClick={() => void selectAgent(agent)}
+                  type="button"
+                >
+                  <span className="assistant-picker-main">
+                    <span className="assistant-picker-name">{agent.name}</span>
+                    <span className="assistant-picker-meta">
+                      {agent.provider}
+                      {agent.model ? ` · ${agent.model}` : ''}
+                      {agent.is_default ? ` · ${t('Default')}` : ''}
+                    </span>
+                  </span>
+                  {settings.agent_id === agent.id && <Check size={14} />}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="assistant-composer-wrap">
-        {error && (
-          <div className="form-error assistant-composer-error">
-            <AlertTriangle size={13} /> {error}
-          </div>
-        )}
-        <div className="assistant-composer">
-          <textarea
-            className="assistant-input"
-            rows={2}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault();
-                void submit();
-              }
-            }}
-            placeholder={t('Message the Assistant… (Enter to send, Shift+Enter for a new line)')}
-            disabled={streaming && !draft}
-          />
-          {streaming ? (
-            <button className="btn ghost assistant-send" onClick={onCancel} type="button" title={t('Stop')}>
-              <Square size={15} /> {t('Stop')}
-            </button>
-          ) : (
-            <button
-              className="btn primary assistant-send"
-              onClick={() => void submit()}
-              disabled={!draft.trim() || sending}
-              type="button"
-            >
-              <Send size={15} /> {t('Send')}
-            </button>
+        <div className="assistant-composer-inner">
+          {queue.length > 0 && (
+            <div className="assistant-queue">
+              <button
+                className="assistant-queue-head"
+                onClick={() => setQueueExpanded((value) => !value)}
+                title={t(queueExpanded ? 'Hide queued messages' : 'Show queued messages')}
+                type="button"
+              >
+                <span>{queueExpanded ? t('Queued messages') : t('{count} queued', { count: queue.length })}</span>
+                <ChevronDown size={14} className={queueExpanded ? 'up' : ''} />
+              </button>
+              {queueExpanded && (
+                <ul className="assistant-queue-list">
+                  {queue.map((item) => (
+                    <li key={item.id} className={`assistant-queue-item ${item.mode}`} title={item.text}>
+                      <span className="assistant-queue-icon">
+                        {item.mode === 'steer' ? <Zap size={13} /> : <Send size={13} />}
+                      </span>
+                      <span className="assistant-queue-text">{item.text}</span>
+                      <span className="assistant-queue-mode">{item.mode === 'steer' ? t('Steer') : t('Queue')}</span>
+                      <button
+                        className="assistant-queue-remove"
+                        onClick={() => void onRemoveQueued(item.id)}
+                        title={t('Remove queued message')}
+                        type="button"
+                      >
+                        <X size={13} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
-        </div>
-        <div className="assistant-composer-note">
-          {t('The Assistant can create and manage automations when you describe them in plain language.')}
+          {error && (
+            <div className="form-error assistant-composer-error">
+              <AlertTriangle size={13} /> {error}
+            </div>
+          )}
+          <div className="assistant-composer">
+            {menuOpen && (
+              <div className="assistant-command-menu" role="listbox">
+                {menuItems.map((command, index) => (
+                  <button
+                    key={command.name}
+                    className={`assistant-command-menu-item${index === activeMenuIndex ? ' on' : ''}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => applyCompletion(command.name)}
+                    role="option"
+                    aria-selected={index === activeMenuIndex}
+                    type="button"
+                  >
+                    <code>{command.usage}</code>
+                    <span>{t(command.descKey)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <textarea
+              ref={inputRef}
+              className="assistant-input"
+              rows={1}
+              value={draft}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setMenuIndex(0);
+                setMenuDismissed(false);
+              }}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                streaming
+                  ? t('Steer the task (⏎) or queue a follow-up (⌥⏎)…')
+                  : t('Message the Assistant… (Enter to send, Shift+Enter for a new line)')
+              }
+            />
+            {streaming ? (
+              <button
+                className="assistant-send stop"
+                onClick={onCancel}
+                type="button"
+                title={t('Stop')}
+                aria-label={t('Stop')}
+              >
+                <Square size={13} />
+              </button>
+            ) : (
+              <button
+                className="assistant-send"
+                onClick={() => void submit()}
+                disabled={!draft.trim() || sending}
+                type="button"
+                title={t('Send')}
+                aria-label={t('Send')}
+              >
+                <Send size={15} />
+              </button>
+            )}
+          </div>
+          <div className="assistant-composer-note">
+            <span>
+              <kbd>⏎</kbd> {t('Send / steer')} · <kbd>⌥⏎</kbd> {t('Queue')} · <kbd>⇧⏎</kbd> {t('New line')} · /help
+            </span>
+          </div>
         </div>
       </div>
     </div>
@@ -575,7 +980,14 @@ export function AssistantPage(props: AssistantPageProps) {
         onDeleteConversation={props.onDeleteConversation}
         onSendMessage={props.onSendMessage}
         onCancel={props.onCancel}
+        onRewind={props.onRewind}
+        onClearConversation={props.onClearConversation}
+        onRemoveQueued={props.onRemoveQueued}
+        agents={props.agents}
+        defaultAgent={props.defaultAgent}
         effectiveAgent={props.effectiveAgent}
+        settings={props.settings}
+        onSaveSettings={props.onSaveSettings}
       />
     );
   }, [props]);

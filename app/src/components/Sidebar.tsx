@@ -49,8 +49,8 @@ interface SidebarProps {
 
 const NAV: Array<{ id: View; label: string; icon: typeof LayoutGrid }> = [
   { id: 'projects', label: 'Projects', icon: FolderKanban },
-  { id: 'agents', label: 'Agent', icon: Bot },
   { id: 'assistant', label: 'Assistant', icon: MessageSquare },
+  { id: 'agents', label: 'Agent', icon: Bot },
 ];
 
 const VIEW_TITLE: Record<View, string> = {

@@ -286,9 +286,23 @@ export interface AssistantMessage {
   updated_at: number;
 }
 
+export type AssistantQueueMode = 'steer' | 'queue';
+
+export interface AssistantQueueItem {
+  id: string;
+  mode: AssistantQueueMode;
+  text: string;
+  created_at: number;
+}
+
 export interface AssistantConversationDetail extends AssistantConversation {
   messages: AssistantMessage[];
+  queue?: AssistantQueueItem[];
 }
+
+export type AssistantSendResult =
+  | { userMessage: AssistantMessage; assistantMessage: AssistantMessage }
+  | { queued: true; item: AssistantQueueItem; queue: AssistantQueueItem[] };
 
 export interface Bootstrap {
   version: string;
@@ -349,5 +363,6 @@ export type WSMessage =
   | { type: 'providers.updated' }
   | { type: 'automation.updated'; automationId?: string }
   | { type: 'assistant.message'; conversationId: string; message: AssistantMessage }
+  | { type: 'assistant.queue'; conversationId: string; items: AssistantQueueItem[]; max: number }
   | { type: 'assistant.updated'; conversationId: string }
   | { type: 'assistant.settings.updated' };

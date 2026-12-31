@@ -202,4 +202,87 @@ echo '\`\`\`'`,
     expect(removed.status).toBe(200);
     expect(store.getAssistantConversation(conversationId)).toBeNull();
   });
+
+  test('assistant API queues messages, removes queued items, rewinds, and clears context', async () => {
+    const script = makeScript('assistant-session.sh', 'cat > /dev/null\nsleep 0.2\necho "Done."');
+    store.createAgent({ name: 'Worker', provider: 'custom', command: script, is_default: true });
+    const conversation = await api('/api/assistant/conversations', { method: 'POST', body: '{}' });
+    const id = conversation.data.id;
+
+    const first = await api(`/api/assistant/conversations/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content: 'First' }),
+    });
+    expect(first.status).toBe(201);
+    expect(first.data.userMessage.role).toBe('user');
+
+    const queued = await api(`/api/assistant/conversations/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content: 'Queued follow-up', mode: 'queue' }),
+    });
+    expect(queued.status).toBe(201);
+    expect(queued.data.queued).toBe(true);
+    expect(queued.data.queue).toHaveLength(1);
+    const itemId = queued.data.item.id;
+
+    const detailWithQueue = await api(`/api/assistant/conversations/${id}`);
+    expect(detailWithQueue.data.queue).toHaveLength(1);
+
+    const removed = await api(`/api/assistant/conversations/${id}/queue/${itemId}`, { method: 'DELETE' });
+    expect(removed.status).toBe(200);
+    expect(removed.data.removed).toBe(true);
+    expect(removed.data.queue).toEqual([]);
+
+    const steer = await api(`/api/assistant/conversations/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content: 'Steer follow-up', mode: 'steer' }),
+    });
+    expect(steer.status).toBe(201);
+    expect(steer.data.queued).toBe(true);
+
+    await waitUntil(() => {
+      const detail = store.getAssistantConversation(id);
+      const users = detail?.messages.filter((message) => message.role === 'user') ?? [];
+      const assistants = detail?.messages.filter((message) => message.role === 'assistant') ?? [];
+      return users.length === 2 && assistants.length === 2 && assistants.every((message) => message.status === 'done');
+    });
+
+    const busy = await api(`/api/assistant/conversations/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content: 'Blocked', mode: 'invalid' }),
+    });
+    expect(busy.status).toBe(400);
+
+    const detail = await api(`/api/assistant/conversations/${id}`);
+    const steerUser = detail.data.messages.filter((message: any) => message.role === 'user')[1];
+    const rewound = await api(`/api/assistant/conversations/${id}/rewind`, {
+      method: 'POST',
+      body: JSON.stringify({ messageId: steerUser.id }),
+    });
+    expect(rewound.status).toBe(200);
+    expect(rewound.data.messages.filter((message: any) => message.role === 'user').map((message: any) => message.content)).toEqual([
+      'First',
+    ]);
+    expect(store.getAssistantConversationSession(id)).toBeNull();
+
+    const cleared = await api(`/api/assistant/conversations/${id}/clear`, { method: 'POST', body: '{}' });
+    expect(cleared.status).toBe(200);
+    expect(cleared.data.messages).toEqual([]);
+    expect(cleared.data.queue).toEqual([]);
+    expect(store.getAssistantConversationSession(id)).toBeNull();
+  });
+
+  test('cancel endpoint clears stale streaming replies', async () => {
+    const conversation = store.createAssistantConversation();
+    store.addAssistantMessage(conversation.id, { role: 'assistant', content: 'Partial', status: 'streaming' });
+    const canceled = await api(`/api/assistant/conversations/${conversation.id}/cancel`, {
+      method: 'POST',
+      body: '{}',
+    });
+    expect(canceled.status).toBe(200);
+    expect(canceled.data.canceled).toBe(true);
+    const detail = store.getAssistantConversation(conversation.id)!;
+    expect(detail.messages[0].status).toBe('error');
+    expect(detail.messages[0].content).toBe('Canceled');
+  });
 });

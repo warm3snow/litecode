@@ -5,6 +5,32 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-31
+
+### Added
+
+- **Assistant chat** — a dedicated conversation view that talks to the default Agent (or a chosen Agent from `/agent`), keeps an editable Soul and persistent Memory, and supports multiple saved conversations.
+- **Session controls** — follow up while the Assistant is working with steer/queue messages (up to 5 pending), remove queued items, rewind to before any user message, and run slash commands (`/help`, `/agent`, `/stop`, `/undo`, `/clear`) with keyboard completion. Rewind and clear detach the provider session so the next turn starts fresh from retained history.
+- **Scheduled automations** — create once, interval, or cron automations from the Automations sidebar or by asking the Assistant in natural language; each run creates a task in the project and starts its Agent automatically.
+- **Built-in Inbox project** — a default project for tasks and automations when no project is selected.
+
+### Changed
+
+- **Assistant dialog redesign** — litebuddy-inspired centered transcript, muted user bubbles, borderless Assistant answers, composer card with auto-growing input and icon send/stop button, compact pending-queue panel, and a slash-command menu anchored above the input.
+- **Navigation and onboarding** — the Assistant entry now sits before Agents in the sidebar, and the onboarding tour opens with creating an Agent.
+
+### Fixed
+
+- **Stop and interrupted replies** — cancelling always clears queued follow-ups and stops the active turn, stale `streaming` replies are marked as interrupted on restart or cancel, and the UI refreshes conversation state after Stop.
+- **Chinese localization** — Assistant, Automations, onboarding, and slash-command UI strings are translated.
+
+### Release artifacts
+
+- macOS arm64: `litecode-1.1.0-macos-arm64.dmg`
+- macOS x64: `litecode-1.1.0-macos-x64.dmg`
+- Linux x64: `litecode-1.1.0-linux-x64.deb`, `litecode-1.1.0-linux-x64.AppImage`
+- Windows x64: `litecode-1.1.0-windows-x64-setup.exe`
+
 ## [1.0.1] - 2026-12-31
 
 ### Fixed

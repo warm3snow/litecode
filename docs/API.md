@@ -108,9 +108,12 @@ Errors use JSON `{ "error": "..." }`:
 |---|---|---|
 | GET/PATCH | `/api/assistant/settings` | Soul, persistent memory, `agent_id` override, and `model` override |
 | GET/POST | `/api/assistant/conversations` | List / create conversations |
-| GET/DELETE | `/api/assistant/conversations/:id` | Conversation detail with messages / delete (cancels active response) |
-| POST | `/api/assistant/conversations/:id/messages` | Send `{ content }`; starts a streaming Assistant turn |
-| POST | `/api/assistant/conversations/:id/cancel` | Cancel the active Assistant response |
+| GET/DELETE | `/api/assistant/conversations/:id` | Conversation detail with messages and pending `queue` / delete (cancels active response and clears its queue) |
+| POST | `/api/assistant/conversations/:id/messages` | Send `{ content, mode? }`; starts a streaming Assistant turn, or queues the message when a turn is active (`mode`: `steer` or `queue`, max 5 pending) |
+| POST | `/api/assistant/conversations/:id/cancel` | Cancel the active Assistant response and clear its pending queue |
+| POST | `/api/assistant/conversations/:id/rewind` | Rewind to before a user message (`{ messageId }`); removes it and later messages and detaches the provider session |
+| POST | `/api/assistant/conversations/:id/clear` | Clear all messages and detach the provider session |
+| DELETE | `/api/assistant/conversations/:id/queue/:itemId` | Remove one pending queued message |
 
 ### Attachments and runs
 
@@ -140,6 +143,7 @@ Errors use JSON `{ "error": "..." }`:
 | `agent.updated` / `project.updated` / `providers.updated` | `{}` |
 | `automation.updated` | `{ automationId? }` |
 | `assistant.message` | `{ conversationId, message }` (streaming content updates in place) |
+| `assistant.queue` | `{ conversationId, items, max }` (pending messages, max 5) |
 | `assistant.updated` | `{ conversationId }` |
 | `assistant.settings.updated` | `{}` |
 | `run.event` | Not broadcast over WebSocket; use SSE `/api/runs/:id/events` |

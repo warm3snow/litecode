@@ -38,10 +38,11 @@ export function OnboardingTour({ onFinish }: OnboardingTourProps) {
   const steps = useMemo<TourStep[]>(
     () => [
       {
-        id: 'welcome',
-        placement: 'center',
-        title: t('Welcome to Litecode'),
-        body: t('Litecode turns your requests into tasks on a board and hands them to the AI tools already installed on this computer.'),
+        id: 'agents',
+        selector: '[data-tour="nav-agents"]',
+        placement: 'right',
+        title: t('Create your first Agent'),
+        body: t('Pick an AI CLI you are already signed in to, bind Skills if needed, and mark one as the default Agent.'),
       },
       {
         id: 'projects',
@@ -49,13 +50,6 @@ export function OnboardingTour({ onFinish }: OnboardingTourProps) {
         placement: 'bottom',
         title: t('Start with a project'),
         body: t('Each project is a local workspace folder. Click New Project to pick a folder or let Litecode create one; Git is optional.'),
-      },
-      {
-        id: 'agents',
-        selector: '[data-tour="nav-agents"]',
-        placement: 'right',
-        title: t('Create an Agent'),
-        body: t('Agents run tasks with the AI CLI you already signed in to. Choose a runtime, bind Skills if needed, and mark one as the default Agent.'),
       },
       {
         id: 'assistant',

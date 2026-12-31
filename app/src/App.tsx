@@ -23,6 +23,7 @@ import type {
   AppUpdateState,
   AssistantConversationDetail,
   AssistantMessage,
+  AssistantQueueMode,
   Attachment,
   Automation,
   AutomationScheduleType,
@@ -463,6 +464,15 @@ export default function App() {
           }
           break;
         }
+        case 'assistant.queue': {
+          if (selectedConversationIdRef.current === message.conversationId) {
+            setAssistantConversation((prev) => {
+              if (!prev || prev.id !== message.conversationId) return prev;
+              return { ...prev, queue: message.items };
+            });
+          }
+          break;
+        }
         case 'assistant.updated': {
           scheduleBootstrap();
           if (selectedConversationIdRef.current === message.conversationId) {
@@ -537,10 +547,18 @@ export default function App() {
     }
   };
 
-  const handleSendAssistantMessage = async (content: string) => {
+  const handleSendAssistantMessage = async (content: string, mode?: AssistantQueueMode) => {
     const id = selectedConversationId;
     if (!id) return;
-    const result = await requireClient().sendAssistantMessage(id, content);
+    const result = await requireClient().sendAssistantMessage(id, content, mode);
+    if ('queued' in result) {
+      if (!result.queued) return;
+      setAssistantConversation((prev) => {
+        if (!prev || prev.id !== id) return prev;
+        return { ...prev, queue: result.queue };
+      });
+      return;
+    }
     setAssistantConversation((prev) => {
       if (!prev || prev.id !== id) return prev;
       return {
@@ -556,6 +574,37 @@ export default function App() {
     if (!id) return;
     try {
       await requireClient().cancelAssistant(id);
+      await loadAssistantConversation(id);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const handleRewindAssistant = async (messageId: string) => {
+    const id = selectedConversationId;
+    if (!id) return;
+    const detail = await requireClient().rewindAssistantConversation(id, messageId);
+    if (selectedConversationIdRef.current === id) setAssistantConversation(detail);
+    await refreshBootstrap();
+  };
+
+  const handleClearAssistant = async () => {
+    const id = selectedConversationId;
+    if (!id) return;
+    const detail = await requireClient().clearAssistantConversation(id);
+    if (selectedConversationIdRef.current === id) setAssistantConversation(detail);
+    await refreshBootstrap();
+  };
+
+  const handleRemoveQueuedAssistant = async (itemId: string) => {
+    const id = selectedConversationId;
+    if (!id) return;
+    try {
+      const result = await requireClient().removeQueuedAssistantMessage(id, itemId);
+      setAssistantConversation((prev) => {
+        if (!prev || prev.id !== id) return prev;
+        return { ...prev, queue: result.queue };
+      });
     } catch (err) {
       toastError(err);
     }
@@ -624,7 +673,7 @@ export default function App() {
 
   const handleFinishTour = useCallback(() => {
     try {
-      localStorage.setItem('litecode.onboarding.v1', 'done');
+      localStorage.setItem('litecode.onboarding.v2', 'done');
     } catch {
       /* storage may be unavailable */
     }
@@ -1040,7 +1089,7 @@ export default function App() {
     tourCheckedRef.current = true;
     let done = false;
     try {
-      done = localStorage.getItem('litecode.onboarding.v1') === 'done';
+      done = localStorage.getItem('litecode.onboarding.v2') === 'done';
     } catch {
       done = false;
     }
@@ -1230,6 +1279,9 @@ export default function App() {
             onDeleteConversation={(id) => void handleDeleteConversation(id)}
             onSendMessage={handleSendAssistantMessage}
             onCancel={() => void handleCancelAssistant()}
+            onRewind={handleRewindAssistant}
+            onClearConversation={handleClearAssistant}
+            onRemoveQueued={(itemId) => void handleRemoveQueuedAssistant(itemId)}
             automation={selectedAutomation}
             issues={issues}
             projects={projects}

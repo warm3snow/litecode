@@ -6,7 +6,9 @@ import type {
   AppUpdateProgress,
   AssistantConversation,
   AssistantConversationDetail,
-  AssistantMessage,
+  AssistantQueueItem,
+  AssistantQueueMode,
+  AssistantSendResult,
   AssistantSettings,
   Attachment,
   Automation,
@@ -310,11 +312,39 @@ export class DaemonClient {
   sendAssistantMessage(
     conversationId: string,
     content: string,
-  ): Promise<{ userMessage: AssistantMessage; assistantMessage: AssistantMessage }> {
-    return this.request(`/api/assistant/conversations/${encodeURIComponent(conversationId)}/messages`, {
-      method: 'POST',
-      body: { content },
-    });
+    mode?: AssistantQueueMode,
+  ): Promise<AssistantSendResult> {
+    return this.request<AssistantSendResult>(
+      `/api/assistant/conversations/${encodeURIComponent(conversationId)}/messages`,
+      {
+        method: 'POST',
+        body: mode ? { content, mode } : { content },
+      },
+    );
+  }
+
+  rewindAssistantConversation(conversationId: string, messageId: string): Promise<AssistantConversationDetail> {
+    return this.request<AssistantConversationDetail>(
+      `/api/assistant/conversations/${encodeURIComponent(conversationId)}/rewind`,
+      { method: 'POST', body: { messageId } },
+    );
+  }
+
+  clearAssistantConversation(conversationId: string): Promise<AssistantConversationDetail> {
+    return this.request<AssistantConversationDetail>(
+      `/api/assistant/conversations/${encodeURIComponent(conversationId)}/clear`,
+      { method: 'POST', body: {} },
+    );
+  }
+
+  removeQueuedAssistantMessage(
+    conversationId: string,
+    itemId: string,
+  ): Promise<{ removed: boolean; queue: AssistantQueueItem[] }> {
+    return this.request<{ removed: boolean; queue: AssistantQueueItem[] }>(
+      `/api/assistant/conversations/${encodeURIComponent(conversationId)}/queue/${encodeURIComponent(itemId)}`,
+      { method: 'DELETE' },
+    );
   }
 
   cancelAssistant(conversationId: string): Promise<{ canceled: boolean }> {

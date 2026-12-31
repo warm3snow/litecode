@@ -14,6 +14,9 @@ import {
   type Agent,
   type AssistantConversationDetail,
   type AssistantMessage,
+  type AssistantQueueItem,
+  type AssistantQueueMode,
+  type AssistantSendResult,
   type AssistantSettings,
   type Automation,
   type Project,
@@ -56,6 +59,7 @@ export interface ParsedAssistantDirectives {
 
 const MAX_ASSISTANT_CONTENT_CHARS = 80_000;
 const STREAM_FLUSH_INTERVAL_MS = 120;
+const MAX_ASSISTANT_QUEUE = 5;
 
 function directiveBlocks(content: string): { cleaned: string; blocks: Array<{ tag: string; body: string }> } {
   const blocks: Array<{ tag: string; body: string }> = [];
@@ -288,6 +292,7 @@ export class AssistantService {
   private readonly env: Record<string, string>;
   private readonly onEvent?: (event: RunnerEvent) => void;
   private readonly active = new Map<string, ActiveTurn>();
+  private readonly queues = new Map<string, AssistantQueueItem[]>();
 
   constructor(options: AssistantServiceOptions) {
     this.store = options.store;
@@ -314,17 +319,75 @@ export class AssistantService {
     return this.active.has(conversationId);
   }
 
+  queueItems(conversationId: string): AssistantQueueItem[] {
+    return [...(this.queues.get(conversationId) ?? [])];
+  }
+
+  getConversation(conversationId: string): AssistantConversationDetail | null {
+    const detail = this.store.getAssistantConversation(conversationId);
+    if (!detail) return null;
+    return { ...detail, queue: this.queueItems(conversationId) };
+  }
+
+  private broadcastQueue(conversationId: string): void {
+    this.emit({
+      type: 'assistant.queue',
+      conversationId,
+      items: this.queueItems(conversationId),
+      max: MAX_ASSISTANT_QUEUE,
+    });
+  }
+
+  removeQueued(conversationId: string, itemId: string): boolean {
+    const queue = this.queues.get(conversationId);
+    if (!queue?.length) return false;
+    const index = queue.findIndex((item) => item.id === itemId);
+    if (index < 0) return false;
+    queue.splice(index, 1);
+    if (!queue.length) this.queues.delete(conversationId);
+    this.broadcastQueue(conversationId);
+    return true;
+  }
+
   async sendMessage(
     conversationId: string,
     content: string,
-  ): Promise<{ userMessage: AssistantMessage; assistantMessage: AssistantMessage }> {
+    mode?: AssistantQueueMode,
+  ): Promise<AssistantSendResult> {
     const conversation = this.store.getAssistantConversation(conversationId);
     if (!conversation) throw new NotFoundError('Conversation not found');
     const text = content.trim();
     if (!text) throw new ValidationError('Message cannot be empty');
     if (this.active.has(conversationId)) {
-      throw new ValidationError('The assistant is still responding; wait for it or cancel first');
+      if (!mode) throw new ValidationError('The assistant is still responding; wait for it or cancel first');
+      return this.enqueue(conversationId, text, mode);
     }
+    return this.startTurn(conversationId, text);
+  }
+
+  private enqueue(conversationId: string, text: string, mode: AssistantQueueMode): AssistantSendResult {
+    const queue = this.queues.get(conversationId) ?? [];
+    if (queue.length >= MAX_ASSISTANT_QUEUE) {
+      throw new ValidationError(`Queue is full (max ${MAX_ASSISTANT_QUEUE} pending messages)`);
+    }
+    const item: AssistantQueueItem = {
+      id: crypto.randomUUID(),
+      mode,
+      text,
+      created_at: Date.now(),
+    };
+    queue.push(item);
+    this.queues.set(conversationId, queue);
+    this.broadcastQueue(conversationId);
+    return { queued: true, item, queue: this.queueItems(conversationId) };
+  }
+
+  private startTurn(
+    conversationId: string,
+    text: string,
+  ): { userMessage: AssistantMessage; assistantMessage: AssistantMessage } {
+    const conversation = this.store.getAssistantConversation(conversationId);
+    if (!conversation) throw new NotFoundError('Conversation not found');
     const userMessage = this.store.addAssistantMessage(conversationId, {
       role: 'user',
       content: text,
@@ -350,15 +413,64 @@ export class AssistantService {
     this.active.set(conversationId, entry);
     entry.promise = this.execute(conversationId, userMessage, assistantMessage, entry).finally(() => {
       this.active.delete(conversationId);
+      this.drainNext(conversationId);
     });
     return { userMessage, assistantMessage };
   }
 
+  private drainNext(conversationId: string): void {
+    if (this.active.has(conversationId)) return;
+    const queue = this.queues.get(conversationId);
+    if (!queue?.length) return;
+    let index = queue.findIndex((item) => item.mode === 'steer');
+    if (index < 0) index = 0;
+    const [item] = queue.splice(index, 1);
+    if (!queue.length) this.queues.delete(conversationId);
+    this.broadcastQueue(conversationId);
+    if (!this.store.getAssistantConversation(conversationId)) return;
+    try {
+      this.startTurn(conversationId, item.text);
+    } catch {
+      /* conversation may have been deleted while the queue was draining */
+    }
+  }
+
+  rewind(conversationId: string, messageId: string): AssistantConversationDetail {
+    if (!this.store.getAssistantConversation(conversationId)) throw new NotFoundError('Conversation not found');
+    if (this.active.has(conversationId)) {
+      throw new ValidationError('Stop the running task before rewinding');
+    }
+    if (!messageId.trim()) throw new ValidationError('messageId is required');
+    if (!this.store.rewindAssistantConversation(conversationId, messageId.trim())) {
+      throw new NotFoundError('Message not found; nothing was rewound');
+    }
+    this.emit({ type: 'assistant.updated', conversationId });
+    return this.getConversation(conversationId)!;
+  }
+
+  clear(conversationId: string): AssistantConversationDetail {
+    if (!this.store.getAssistantConversation(conversationId)) throw new NotFoundError('Conversation not found');
+    if (this.active.has(conversationId)) {
+      throw new ValidationError('Stop the running task before clearing');
+    }
+    if (!this.store.clearAssistantConversation(conversationId)) throw new NotFoundError('Conversation not found');
+    if (this.queues.delete(conversationId)) this.broadcastQueue(conversationId);
+    this.emit({ type: 'assistant.updated', conversationId });
+    return this.getConversation(conversationId)!;
+  }
+
   cancel(conversationId: string): boolean {
     const entry = this.active.get(conversationId);
-    if (!entry) return false;
-    entry.canceled = true;
-    this.kill(entry);
+    if (this.queues.delete(conversationId)) this.broadcastQueue(conversationId);
+    if (entry) {
+      entry.canceled = true;
+      this.kill(entry);
+      return true;
+    }
+    const stale = this.store.failStreamingAssistantMessages(conversationId, 'Canceled');
+    if (!stale.length) return false;
+    for (const message of stale) this.emitMessage(conversationId, message);
+    this.emit({ type: 'assistant.updated', conversationId });
     return true;
   }
 
@@ -371,6 +483,7 @@ export class AssistantService {
       }
       this.kill(entry);
     }
+    this.queues.clear();
     return count;
   }
 

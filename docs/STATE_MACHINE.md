@@ -61,6 +61,15 @@ Allowed transitions: `queued -> running | failed | canceled`; `running -> succee
 
 Claude Code, CodeBuddy, and ACP runtimes resume the latest session for the task/agent (`--resume` / `session/load`); follow-up runs send only the new comment plus paths to its attachments. Other runtimes receive a full prompt with all comments.
 
+## Assistant sessions
+
+Assistant conversations are independent of task runs and may have one active turn at a time.
+
+- Messages sent while a turn is active are queued in memory with mode `steer` or `queue` (max 5 pending). After the active turn finishes, the first `steer` item runs next, otherwise the first queued item; queued turns reuse the conversation session when the provider supports resume.
+- Stopping (`POST /cancel`) cancels the active turn and clears its pending queue. Cancelling a conversation with no active turn marks any stale `streaming` reply as `error` (`Canceled`).
+- Rewind (`POST /rewind`) deletes the target user message and everything after it, detaches the provider session, and replays the retained transcript on the next turn. Clearing (`POST /clear`) deletes all messages and detaches the session; the next turn starts fresh.
+- On daemon startup, leftover `streaming` Assistant messages are marked `error` with an interruption note so the UI never sticks on Stop.
+
 ## Recovery
 
-On daemon startup, leftover `queued`/`running` runs are marked `failed` with an interruption event, their `in_progress` tasks return to `todo`, queued comments are cleared, and a system comment is added so the task can be rerun.
+On daemon startup, leftover `queued`/`running` runs are marked `failed` with an interruption event, their `in_progress` tasks return to `todo`, queued comments are cleared, and a system comment is added so the task can be rerun. Assistant replies left `streaming` are marked `error` with an interruption note.

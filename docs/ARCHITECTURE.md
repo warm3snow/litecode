@@ -9,7 +9,9 @@ Tauri 2 desktop shell (Rust)  ── starts sidecar, tray/window, app updates
 Bun / TypeScript daemon (compiled single binary)
   ├─ server.ts       HTTP API, SSE run streaming, WebSocket broadcasts
   ├─ store.ts        SQLite schema/migrations + CRUD
-  ├─ runner.ts       agent process lifecycle, streaming, queue, sessions
+  ├─ runner.ts       task run lifecycle, streaming, queue, sessions
+  ├─ assistant.ts    Assistant chat turns, queue, rewind/clear, directives
+  ├─ scheduler.ts    scheduled automation execution
   └─ providers/      Claude Code, Codex, CodeBuddy, Gemini, OpenCode, ACP, custom
         │
         ▼
@@ -28,7 +30,7 @@ Bun / TypeScript daemon (compiled single binary)
 ## Startup sequence
 
 1. Rust spawns/extracts the daemon and waits for its first stdout line.
-2. Daemon opens SQLite (`~/.litecode/litecode.db`), runs idempotent schema migrations, and recovers interrupted runs.
+2. Daemon opens SQLite (`~/.litecode/litecode.db`), runs idempotent schema migrations, recovers interrupted task runs and stale Assistant streaming replies, and ensures the built-in Inbox project exists.
 3. Daemon starts `Bun.serve` on a random `127.0.0.1` port and prints `LITECODE_READY`.
 4. Daemon warms Agent Runtime status in the background: asynchronous, concurrent CLI probes, then npm latest-version checks. Results update the cache and broadcast `providers.updated`.
 5. Webview calls `daemon_info`, listens for `daemon-ready`, connects WebSocket, and requests `/api/bootstrap`.
@@ -54,6 +56,14 @@ See [API.md](API.md) for routes and events.
 
 See [STATE_MACHINE.md](STATE_MACHINE.md) for transitions and queue behavior.
 
+## Assistant and automations (`daemon/src/assistant.ts`, `daemon/src/scheduler.ts`)
+
+- Assistant turns run the resolved Assistant Agent (override from settings or the default Agent) in the Assistant workspace, with Soul, Memory, project/agent/automation context, and bound Skills materialized per turn.
+- Each conversation stores messages plus the provider session id; Claude Code, CodeBuddy, and ACP sessions resume on later turns. Rewind and clear detach the session so the next turn replays retained history or starts fresh.
+- While a turn is active, new messages are queued in memory (`steer` or `queue`, max 5). Steer items drain first after the turn finishes; stopping a turn clears its queue. Slash commands are handled in the UI and call the rewind/clear/cancel/agent-settings APIs.
+- Assistant replies may contain fenced `litecode-automation` and `litecode-memory` directives; the daemon applies them after a successful turn and records the result as a system message.
+- The scheduler polls enabled automations; due runs create a task in the automation's project and start its Agent when Auto-run applies. Natural-language automation creation goes through the same store/service helpers.
+
 ## Storage (`daemon/src/store.ts`)
 
 - SQLite in WAL mode with foreign keys enabled.
@@ -68,7 +78,7 @@ See [DATABASE.md](DATABASE.md) for tables and indexes.
 - React 19 + Vite, embedded into the Tauri binary; no browser web workbench.
 - `App.tsx` owns daemon discovery, bootstrap state, WebSocket refresh, modals, and toasts.
 - `lib/daemon.ts` wraps HTTP requests with token auth and timeouts, plus SSE subscription helpers.
-- Views: project board, task page with comments/Changes/Explorer, Projects, Agents, Agent Runtime, Skills.
+- Views: project board, task page with comments/Changes/Explorer, Projects, Agents, Agent Runtime, Skills, and the Assistant (chat, automations, settings).
 
 ## Update flow (`app/src-tauri/src/main.rs`)
 
