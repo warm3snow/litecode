@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, FolderGit2, FolderOpen, LayoutGrid, List, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
+import { projectDisplayName } from '../lib/format';
 import type { Project } from '../lib/types';
 
 type ProjectViewMode = 'card' | 'list';
@@ -49,7 +50,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
               <List size={15} />
             </button>
           </div>
-          <button className="btn primary" onClick={onNew} type="button">
+          <button className="btn primary" data-tour="new-project" onClick={onNew} type="button">
             <Plus size={16} /> {t('New Project')}
           </button>
         </div>
@@ -99,7 +100,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                   </div>
                 </div>
 
-                <h2 className="project-name">{project.name}</h2>
+                <h2 className="project-name">{projectDisplayName(project, t)}</h2>
                 <p className="project-desc">{project.description || t('This project has no description yet.')}</p>
 
                 <div className="project-repo">
@@ -158,7 +159,7 @@ export function ProjectsView({ projects, onNew, onEdit, onDelete, onOpenBoard, o
                 <div className="project-row-main">
                   <div className="project-row-title">
                     <span className="project-row-key">{project.key}</span>
-                    <h2 className="project-row-name">{project.name}</h2>
+                    <h2 className="project-row-name">{projectDisplayName(project, t)}</h2>
                   </div>
                   <p className="project-row-desc">{project.description || t('This project has no description yet.')}</p>
                 </div>

@@ -1,8 +1,10 @@
 import type { ServerWebSocket } from 'bun';
+import type { AssistantService } from './assistant';
 import type { EventBus } from './bus';
 import { listWorkspaceDirectory, readWorkspaceFile, resolveWorkspaceFile, searchWorkspaceFiles } from './files';
 import { collectFileDiff, collectProjectChanges, collectTaskChanges, collectTaskFileDiff } from './git';
 import { getProviderMeta, getProvidersSnapshot, installProvider, refreshProviderLogin } from './providers';
+import type { Scheduler } from './scheduler';
 import { discoverLocalSkills, readLocalSkillBundle } from './skills';
 import type { Runner, RunnerEvent } from './runner';
 import { NotFoundError, Store, ValidationError } from './store';
@@ -16,6 +18,8 @@ export interface ServerOptions {
   token: string;
   port?: number;
   version?: string;
+  assistant?: AssistantService;
+  scheduler?: Scheduler;
 }
 
 export interface ServerHandle {
@@ -153,6 +157,15 @@ export function startServer(options: ServerOptions): ServerHandle {
   const { store, runner, bus, token } = options;
   const version = options.version ?? VERSION;
   const sockets = new Set<Socket>();
+
+  const requireAssistant = (): AssistantService => {
+    if (!options.assistant) throw new ValidationError('Assistant is not available');
+    return options.assistant;
+  };
+  const requireScheduler = (): Scheduler => {
+    if (!options.scheduler) throw new ValidationError('Scheduler is not available');
+    return options.scheduler;
+  };
 
   const broadcast = (event: Record<string, unknown>): void => {
     let data: string;
@@ -330,6 +343,9 @@ export function startServer(options: ServerOptions): ServerHandle {
         issues: store.listIssues(),
         skills: store.listSkills(),
         custom_runtimes: customRuntimes,
+        automations: store.listAutomations(),
+        assistant_settings: store.getAssistantSettings(),
+        assistant_conversations: store.listAssistantConversations(),
       });
     }
 
@@ -517,6 +533,7 @@ export function startServer(options: ServerOptions): ServerHandle {
           args: optionalArgs(body, 'args'),
           description: optionalString(body, 'description'),
           auto_approve: optionalBoolean(body, 'auto_approve'),
+          is_default: optionalBoolean(body, 'is_default'),
           skill_ids: optionalArgs(body, 'skill_ids'),
         });
         broadcast({ type: 'agent.updated' });
@@ -542,6 +559,7 @@ export function startServer(options: ServerOptions): ServerHandle {
           args: optionalArgs(body, 'args'),
           description: optionalString(body, 'description'),
           auto_approve: optionalBoolean(body, 'auto_approve'),
+          is_default: optionalBoolean(body, 'is_default'),
           skill_ids: optionalArgs(body, 'skill_ids'),
         });
         broadcast({ type: 'agent.updated' });
@@ -627,6 +645,127 @@ export function startServer(options: ServerOptions): ServerHandle {
         const filePath = url.searchParams.get('path') ?? '';
         if (!filePath.trim()) throw new ValidationError('Missing file path');
         return json(await collectFileDiff(await runner.prepareWorkspace(project.id, project.repo_path, project.git_enabled), filePath));
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+
+    /* ---------- automations ---------- */
+    if (path === '/api/automations') {
+      if (method === 'GET') return json(store.listAutomations());
+      if (method === 'POST') {
+        const body = await readBody(req);
+        const automation = store.createAutomation({
+          name: String(body.name ?? ''),
+          prompt: String(body.prompt ?? ''),
+          schedule_type: String(body.schedule_type ?? ''),
+          schedule_value: String(body.schedule_value ?? ''),
+          project_id: optionalString(body, 'project_id'),
+          agent_id: optionalNullableString(body, 'agent_id'),
+          enabled: optionalBoolean(body, 'enabled'),
+        });
+        broadcast({ type: 'automation.updated', automationId: automation.id });
+        return json(automation, 201);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/automations\/([^/]+)\/run$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        const issue = await requireScheduler().triggerNow(id);
+        broadcast({ type: 'issue.updated', issueId: issue.id });
+        return json(issue, 201);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/automations\/([^/]+)$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const automation = store.getAutomation(id);
+        if (!automation) throw new NotFoundError('Automation not found');
+        return json(automation);
+      }
+      if (method === 'PATCH') {
+        const body = await readBody(req);
+        const automation = store.updateAutomation(id, {
+          name: optionalString(body, 'name'),
+          prompt: optionalString(body, 'prompt'),
+          schedule_type: optionalString(body, 'schedule_type'),
+          schedule_value: optionalString(body, 'schedule_value'),
+          project_id: optionalString(body, 'project_id'),
+          agent_id: optionalNullableString(body, 'agent_id'),
+          enabled: optionalBoolean(body, 'enabled'),
+        });
+        broadcast({ type: 'automation.updated', automationId: automation.id });
+        return json(automation);
+      }
+      if (method === 'DELETE') {
+        if (!store.deleteAutomation(id)) throw new NotFoundError('Automation not found');
+        broadcast({ type: 'automation.updated', automationId: id });
+        return json({ ok: true });
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+
+    /* ---------- assistant ---------- */
+    if (path === '/api/assistant/settings') {
+      if (method === 'GET') return json(store.getAssistantSettings());
+      if (method === 'PATCH') {
+        const body = await readBody(req);
+        const settings = store.updateAssistantSettings({
+          soul: optionalString(body, 'soul'),
+          memory: optionalString(body, 'memory'),
+          agent_id: optionalNullableString(body, 'agent_id'),
+          model: optionalString(body, 'model'),
+        });
+        broadcast({ type: 'assistant.settings.updated' });
+        return json(settings);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    if (path === '/api/assistant/conversations') {
+      if (method === 'GET') return json(store.listAssistantConversations());
+      if (method === 'POST') {
+        const body = await readBody(req);
+        const conversation = store.createAssistantConversation(optionalString(body, 'title'));
+        broadcast({ type: 'assistant.updated', conversationId: conversation.id });
+        return json(conversation, 201);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/assistant\/conversations\/([^/]+)\/messages$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        const body = await readBody(req);
+        const result = await requireAssistant().sendMessage(id, String(body.content ?? ''));
+        return json(result, 201);
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/assistant\/conversations\/([^/]+)\/cancel$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'POST') {
+        const canceled = requireAssistant().cancel(id);
+        return json({ canceled });
+      }
+      return json({ error: 'method not allowed' }, 405);
+    }
+    match = path.match(/^\/api\/assistant\/conversations\/([^/]+)$/);
+    if (match) {
+      const id = decodeURIComponent(match[1]);
+      if (method === 'GET') {
+        const conversation = store.getAssistantConversation(id);
+        if (!conversation) throw new NotFoundError('Conversation not found');
+        return json(conversation);
+      }
+      if (method === 'DELETE') {
+        options.assistant?.cancel(id);
+        if (!store.deleteAssistantConversation(id)) throw new NotFoundError('Conversation not found');
+        broadcast({ type: 'assistant.updated', conversationId: id });
+        return json({ ok: true });
       }
       return json({ error: 'method not allowed' }, 405);
     }
@@ -740,6 +879,7 @@ export function startServer(options: ServerOptions): ServerHandle {
             project_id: url.searchParams.get('project_id') ?? undefined,
             status: url.searchParams.get('status') ?? undefined,
             assignee_agent_id: url.searchParams.get('assignee_agent_id') ?? undefined,
+            automation_id: url.searchParams.get('automation_id') ?? undefined,
           }),
         );
       }

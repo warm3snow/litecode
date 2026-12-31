@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, Loader2, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import { AgentModal } from './components/AgentModal';
 import { AgentsView } from './components/AgentsView';
+import { AssistantPage, type AssistantPane } from './components/AssistantPage';
+import { AutomationModal } from './components/AutomationModal';
 import { Board } from './components/Board';
 import { BrandMark } from './components/BrandMark';
 import { IssuePage } from './components/IssuePage';
 import { IssueModal } from './components/IssueModal';
 import { ConfirmModal } from './components/Modal';
+import { OnboardingTour } from './components/OnboardingTour';
 import { ProjectModal } from './components/ProjectModal';
 import { ProjectsView } from './components/ProjectsView';
 import { RuntimePage } from './components/RuntimePage';
@@ -14,11 +17,15 @@ import { Sidebar, type AgentFilter, type View } from './components/Sidebar';
 import { SkillsPage } from './components/SkillsPage';
 import { useI18n } from './lib/i18n';
 import { DaemonClient, checkAppUpdate, downloadAndInstallUpdate, listenAppUpdateProgress, openExternalUrl, openLocalPath, runLoginInTerminal, waitForDaemon } from './lib/daemon';
-import type { IssueCreateStatus } from './lib/format';
+import { projectDisplayName, type IssueCreateStatus } from './lib/format';
 import type {
   Agent,
   AppUpdateState,
+  AssistantConversationDetail,
+  AssistantMessage,
   Attachment,
+  Automation,
+  AutomationScheduleType,
   Bootstrap,
   DaemonInfo,
   GitFileDiff,
@@ -42,9 +49,12 @@ type ModalState =
   | { kind: 'edit-project'; project: Project }
   | { kind: 'new-agent' }
   | { kind: 'edit-agent'; agent: Agent }
+  | { kind: 'new-automation' }
+  | { kind: 'edit-automation'; automation: Automation }
   | { kind: 'confirm-delete-project'; project: Project }
   | { kind: 'confirm-delete-agent'; agent: Agent }
   | { kind: 'confirm-delete-issue'; issue: Issue }
+  | { kind: 'confirm-delete-automation'; automation: Automation }
   | null;
 
 interface Toast {
@@ -58,6 +68,13 @@ function mergeEvents(existing: RunEvent[], incoming: RunEvent[]): RunEvent[] {
   for (const event of existing) map.set(event.seq, event);
   for (const event of incoming) map.set(event.seq, event);
   return [...map.values()].sort((a, b) => a.seq - b.seq);
+}
+
+function mergeAssistantMessages(existing: AssistantMessage[], incoming: AssistantMessage[]): AssistantMessage[] {
+  const map = new Map<string, AssistantMessage>();
+  for (const message of existing) map.set(message.id, message);
+  for (const message of incoming) map.set(message.id, message);
+  return [...map.values()];
 }
 
 function errorText(err: unknown): string {
@@ -85,11 +102,19 @@ export default function App() {
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [updateState, setUpdateState] = useState<AppUpdateState>({ kind: 'idle' });
+  const [assistantPane, setAssistantPane] = useState<AssistantPane>('chat');
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [selectedAutomationId, setSelectedAutomationId] = useState<string | null>(null);
+  const [assistantConversation, setAssistantConversation] = useState<AssistantConversationDetail | null>(null);
+  const [assistantLoading, setAssistantLoading] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
 
   const clientRef = useRef<DaemonClient | null>(null);
   const openIssueIdRef = useRef<string | null>(null);
   const selectedRunIdRef = useRef<string | null>(null);
+  const selectedConversationIdRef = useRef<string | null>(null);
   const lastActiveRunIdRef = useRef<string | null>(null);
+  const tourCheckedRef = useRef(false);
   const bootstrapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const issueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastId = useRef(0);
@@ -134,15 +159,21 @@ export default function App() {
 
   /* ---------------- bootstrap ---------------- */
 
+  useEffect(() => {
+    selectedConversationIdRef.current = selectedConversationId;
+  }, [selectedConversationId]);
+
   const refreshBootstrap = useCallback(async () => {
     const client = clientRef.current;
-    if (!client) return;
+    if (!client) return null;
     try {
       const data = await client.bootstrap();
       setBootstrap(data);
       setBootError('');
+      return data;
     } catch (err) {
       setBootError(errorText(err));
+      return null;
     }
   }, []);
 
@@ -355,6 +386,54 @@ export default function App() {
     [loadRun],
   );
 
+  const loadAssistantConversation = useCallback(async (id: string) => {
+    const client = clientRef.current;
+    if (!client) return;
+    try {
+      const detail = await client.getAssistantConversation(id);
+      if (selectedConversationIdRef.current === id) setAssistantConversation(detail);
+    } catch {
+      /* conversation may have been deleted */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (view !== 'assistant' || assistantPane !== 'chat' || !selectedConversationId) {
+      setAssistantLoading(false);
+      return;
+    }
+    const id = selectedConversationId;
+    const client = clientRef.current;
+    if (!client) return;
+    let disposed = false;
+    setAssistantLoading(true);
+    setAssistantConversation((prev) => (prev?.id === id ? prev : null));
+    void client
+      .getAssistantConversation(id)
+      .then((detail) => {
+        if (disposed || selectedConversationIdRef.current !== id) return;
+        setAssistantConversation(detail);
+      })
+      .catch((err) => {
+        if (!disposed && selectedConversationIdRef.current === id) pushToast('error', errorText(err));
+      })
+      .finally(() => {
+        if (!disposed && selectedConversationIdRef.current === id) setAssistantLoading(false);
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [view, assistantPane, selectedConversationId, daemonInfo, pushToast]);
+
+  useEffect(() => {
+    if (!selectedConversationId || !bootstrap) return;
+    const match = bootstrap.assistant_conversations.find((item) => item.id === selectedConversationId);
+    if (!match) return;
+    setAssistantConversation((prev) =>
+      prev && prev.id === match.id && prev.title !== match.title ? { ...prev, title: match.title } : prev,
+    );
+  }, [bootstrap, selectedConversationId]);
+
   /* ---------------- websocket ---------------- */
 
   useEffect(() => {
@@ -375,9 +454,27 @@ export default function App() {
           }
           break;
         }
+        case 'assistant.message': {
+          if (selectedConversationIdRef.current === message.conversationId) {
+            setAssistantConversation((prev) => {
+              if (!prev || prev.id !== message.conversationId) return prev;
+              return { ...prev, messages: mergeAssistantMessages(prev.messages, [message.message]) };
+            });
+          }
+          break;
+        }
+        case 'assistant.updated': {
+          scheduleBootstrap();
+          if (selectedConversationIdRef.current === message.conversationId) {
+            void loadAssistantConversation(message.conversationId);
+          }
+          break;
+        }
         case 'agent.updated':
         case 'project.updated':
-        case 'providers.updated': {
+        case 'providers.updated':
+        case 'automation.updated':
+        case 'assistant.settings.updated': {
           scheduleBootstrap();
           break;
         }
@@ -385,7 +482,7 @@ export default function App() {
           break;
       }
     };
-  }, [loadRun, scheduleBootstrap, scheduleIssueRefresh]);
+  }, [loadAssistantConversation, loadRun, scheduleBootstrap, scheduleIssueRefresh]);
 
   useEffect(
     () => () => {
@@ -404,6 +501,145 @@ export default function App() {
   };
 
   const toastError = (err: unknown) => pushToast('error', errorText(err));
+
+  const closeAssistantOverlays = () => {
+    if (issueDetail) closeIssue();
+    setSkillsPageOpen(false);
+    setRuntimePageOpen(false);
+  };
+
+  const handleNewConversation = async () => {
+    try {
+      const conversation = await requireClient().createAssistantConversation();
+      await refreshBootstrap();
+      closeAssistantOverlays();
+      setAssistantPane('chat');
+      setSelectedConversationId(conversation.id);
+      setSelectedAutomationId(null);
+      setView('assistant');
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const handleDeleteConversation = async (id: string) => {
+    try {
+      await requireClient().deleteAssistantConversation(id);
+      const data = await refreshBootstrap();
+      if (selectedConversationId === id) {
+        setAssistantConversation(null);
+        const remaining = data?.assistant_conversations ?? [];
+        setSelectedConversationId(remaining[0]?.id ?? null);
+      }
+      pushToast('success', t('Conversation deleted'));
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const handleSendAssistantMessage = async (content: string) => {
+    const id = selectedConversationId;
+    if (!id) return;
+    const result = await requireClient().sendAssistantMessage(id, content);
+    setAssistantConversation((prev) => {
+      if (!prev || prev.id !== id) return prev;
+      return {
+        ...prev,
+        messages: mergeAssistantMessages(prev.messages, [result.userMessage, result.assistantMessage]),
+      };
+    });
+    await refreshBootstrap();
+  };
+
+  const handleCancelAssistant = async () => {
+    const id = selectedConversationId;
+    if (!id) return;
+    try {
+      await requireClient().cancelAssistant(id);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const handleCreateAutomation = async (input: {
+    name: string;
+    prompt: string;
+    schedule_type: AutomationScheduleType;
+    schedule_value: string;
+    project_id?: string;
+    agent_id: string | null;
+    enabled: boolean;
+  }) => {
+    const created = await requireClient().createAutomation(input);
+    await refreshBootstrap();
+    closeAssistantOverlays();
+    setAssistantPane('automation');
+    setSelectedAutomationId(created.id);
+    setView('assistant');
+    pushToast('success', t('Automation "{name}" created', { name: created.name }));
+  };
+
+  const handleUpdateAutomation = async (
+    automation: Automation,
+    input: {
+      name: string;
+      prompt: string;
+      schedule_type: AutomationScheduleType;
+      schedule_value: string;
+      project_id?: string;
+      agent_id: string | null;
+      enabled: boolean;
+    },
+  ) => {
+    await requireClient().updateAutomation(automation.id, input);
+    await refreshBootstrap();
+    pushToast('success', t('Automation updated'));
+  };
+
+  const handleToggleAutomation = async (automation: Automation) => {
+    try {
+      await requireClient().updateAutomation(automation.id, { enabled: !automation.enabled });
+      await refreshBootstrap();
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const handleRunAutomation = async (id: string) => {
+    try {
+      const issue = await requireClient().runAutomation(id);
+      await refreshBootstrap();
+      pushToast('success', t('Automation ran · {identifier} created', { identifier: issue.identifier }));
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const handleSaveAssistantSettings = async (
+    patch: Partial<{ soul: string; memory: string; agent_id: string | null; model: string }>,
+  ) => {
+    await requireClient().updateAssistantSettings(patch);
+    await refreshBootstrap();
+  };
+
+  const handleFinishTour = useCallback(() => {
+    try {
+      localStorage.setItem('litecode.onboarding.v1', 'done');
+    } catch {
+      /* storage may be unavailable */
+    }
+    setTourOpen(false);
+  }, []);
+
+  const handleSetDefaultAgent = async (agent: Agent) => {
+    try {
+      await requireClient().updateAgent(agent.id, { is_default: true });
+      await refreshBootstrap();
+      pushToast('success', t('{name} is now the default Agent', { name: agent.name }));
+    } catch (err) {
+      toastError(err);
+    }
+  };
 
   const handleCheckUpdate = async () => {
     if (updateRunningRef.current) return;
@@ -466,7 +702,7 @@ export default function App() {
     await refreshBootstrap();
     setSelectedProjectId(project.id);
     setView('board');
-    pushToast('success', t('Project "{name}" created', { name: project.name }));
+    pushToast('success', t('Project "{name}" created', { name: projectDisplayName(project, t) }));
   };
 
   const handleUpdateProject = async (
@@ -486,6 +722,7 @@ export default function App() {
     args: string[];
     description: string;
     auto_approve: boolean;
+    is_default: boolean;
     skill_ids: string[];
   }) => {
     await requireClient().createAgent(input);
@@ -503,6 +740,7 @@ export default function App() {
       args: string[];
       description: string;
       auto_approve: boolean;
+      is_default: boolean;
       skill_ids: string[];
     },
   ) => {
@@ -735,7 +973,7 @@ export default function App() {
           if (view === 'board') setView('projects');
         }
         if (issueDetail?.project_id === modal.project.id) closeIssue();
-        pushToast('success', t('Project "{name}" deleted', { name: modal.project.name }));
+        pushToast('success', t('Project "{name}" deleted', { name: projectDisplayName(modal.project, t) }));
       } else if (modal.kind === 'confirm-delete-agent') {
         await client.deleteAgent(modal.agent.id);
         pushToast('success', t('Agent "{name}" deleted', { name: modal.agent.name }));
@@ -745,6 +983,10 @@ export default function App() {
         await client.deleteIssue(modal.issue.id);
         if (openIssueIdRef.current === modal.issue.id) closeIssue();
         pushToast('success', t('{identifier} deleted', { identifier }));
+      } else if (modal.kind === 'confirm-delete-automation') {
+        await client.deleteAutomation(modal.automation.id);
+        if (selectedAutomationId === modal.automation.id) setSelectedAutomationId(null);
+        pushToast('success', t('Automation deleted'));
       }
       await refreshBootstrap();
       setModal(null);
@@ -776,8 +1018,36 @@ export default function App() {
   const providers = bootstrap?.providers ?? [];
   const skills = bootstrap?.skills ?? [];
   const customRuntimes = bootstrap?.custom_runtimes ?? [];
+  const automations = bootstrap?.automations ?? [];
+  const assistantConversations = bootstrap?.assistant_conversations ?? [];
+  const assistantSettings = bootstrap?.assistant_settings ?? {
+    soul: '',
+    memory: '',
+    agent_id: null,
+    model: '',
+    updated_at: 0,
+  };
+  const defaultAgent = agents.find((agent) => agent.is_default) ?? agents[0] ?? null;
+  const effectiveAssistantAgent = assistantSettings.agent_id
+    ? agents.find((agent) => agent.id === assistantSettings.agent_id) ?? defaultAgent
+    : defaultAgent;
+  const selectedAutomation = automations.find((automation) => automation.id === selectedAutomationId) ?? null;
 
   const ready = Boolean(daemonInfo && bootstrap);
+
+  useEffect(() => {
+    if (!ready || tourCheckedRef.current) return;
+    tourCheckedRef.current = true;
+    let done = false;
+    try {
+      done = localStorage.getItem('litecode.onboarding.v1') === 'done';
+    } catch {
+      done = false;
+    }
+    if (done) return;
+    const timer = setTimeout(() => setTourOpen(true), 600);
+    return () => clearTimeout(timer);
+  }, [ready]);
 
   return (
     <div className="app-shell">
@@ -787,6 +1057,14 @@ export default function App() {
           if (issueDetail) closeIssue();
           setSkillsPageOpen(false);
           setRuntimePageOpen(false);
+          if (
+            next === 'assistant' &&
+            assistantPane === 'chat' &&
+            !selectedConversationId &&
+            assistantConversations.length > 0
+          ) {
+            setSelectedConversationId(assistantConversations[0].id);
+          }
           setView(next);
         }}
         projects={projects}
@@ -822,6 +1100,32 @@ export default function App() {
           if (daemonInfo?.dataDir) void openLocalPath(daemonInfo.dataDir).catch((err) => toastError(err));
         }}
         onOpenUrl={(url) => void openExternalUrl(url).catch((err) => toastError(err))}
+        assistantConversations={assistantConversations}
+        selectedConversationId={selectedConversationId}
+        assistantPane={assistantPane}
+        onSelectConversation={(id) => {
+          closeAssistantOverlays();
+          setAssistantPane('chat');
+          setSelectedConversationId(id);
+          setSelectedAutomationId(null);
+          setView('assistant');
+        }}
+        onNewConversation={() => void handleNewConversation()}
+        automations={automations}
+        selectedAutomationId={selectedAutomationId}
+        onSelectAutomation={(id) => {
+          closeAssistantOverlays();
+          setAssistantPane('automation');
+          setSelectedAutomationId(id);
+          setView('assistant');
+        }}
+        onNewAutomation={() => setModal({ kind: 'new-automation' })}
+        onOpenAssistantSettings={() => {
+          closeAssistantOverlays();
+          setAssistantPane('settings');
+          setView('assistant');
+        }}
+        defaultAgent={defaultAgent}
       />
 
       <main className={`main ${issueDetail ? 'main-detail' : ''}`}>
@@ -917,6 +1221,34 @@ export default function App() {
               </>
             )}
           </div>
+        ) : view === 'assistant' ? (
+          <AssistantPage
+            pane={assistantPane}
+            conversation={assistantConversation}
+            loadingConversation={assistantLoading}
+            onNewConversation={() => void handleNewConversation()}
+            onDeleteConversation={(id) => void handleDeleteConversation(id)}
+            onSendMessage={handleSendAssistantMessage}
+            onCancel={() => void handleCancelAssistant()}
+            automation={selectedAutomation}
+            issues={issues}
+            projects={projects}
+            agents={agents}
+            defaultAgent={defaultAgent}
+            effectiveAgent={effectiveAssistantAgent}
+            onEditAutomation={(automation) => setModal({ kind: 'edit-automation', automation })}
+            onDeleteAutomation={(id) => {
+              const automation = automations.find((item) => item.id === id);
+              if (automation) setModal({ kind: 'confirm-delete-automation', automation });
+            }}
+            onRunAutomation={(id) => void handleRunAutomation(id)}
+            onToggleAutomation={(automation) => void handleToggleAutomation(automation)}
+            onOpenIssue={(id) => void openIssue(id)}
+            onNewAutomation={() => setModal({ kind: 'new-automation' })}
+            onBackToChat={() => setAssistantPane('chat')}
+            settings={assistantSettings}
+            onSaveSettings={handleSaveAssistantSettings}
+          />
         ) : view === 'board' && projects.length === 0 ? (
           <div className="onboarding">
             <div className="eyebrow">{t('WELCOME TO LITECODE')}</div>
@@ -1000,6 +1332,7 @@ export default function App() {
             onNew={() => setModal({ kind: 'new-agent' })}
             onEdit={(agent) => setModal({ kind: 'edit-agent', agent })}
             onDelete={(agent) => setModal({ kind: 'confirm-delete-agent', agent })}
+            onSetDefault={(agent) => void handleSetDefaultAgent(agent)}
             onOpenIssue={(id) => void openIssue(id)}
           />
         )}
@@ -1046,7 +1379,7 @@ export default function App() {
       {modal?.kind === 'confirm-delete-project' && (
         <ConfirmModal
           title={t('Delete Project')}
-          message={t('Delete project "{name}"? All of its tasks, comments, and run history will be permanently removed.', { name: modal.project.name })}
+          message={t('Delete project "{name}"? All of its tasks, comments, and run history will be permanently removed.', { name: projectDisplayName(modal.project, t) })}
           confirmLabel={t('Delete Project')}
           busy={confirmBusy}
           onCancel={() => setModal(null)}
@@ -1073,6 +1406,37 @@ export default function App() {
           onConfirm={() => void confirmDelete()}
         />
       )}
+      {modal?.kind === 'new-automation' && (
+        <AutomationModal
+          projects={projects}
+          agents={agents}
+          defaultAgent={defaultAgent}
+          onClose={() => setModal(null)}
+          onSubmit={handleCreateAutomation}
+        />
+      )}
+      {modal?.kind === 'edit-automation' && (
+        <AutomationModal
+          automation={modal.automation}
+          projects={projects}
+          agents={agents}
+          defaultAgent={defaultAgent}
+          onClose={() => setModal(null)}
+          onSubmit={(input) => handleUpdateAutomation(modal.automation, input)}
+        />
+      )}
+      {modal?.kind === 'confirm-delete-automation' && (
+        <ConfirmModal
+          title={t('Delete automation')}
+          message={t('Delete automation "{name}"? Tasks it already created will be kept.', { name: modal.automation.name })}
+          confirmLabel={t('Delete automation')}
+          busy={confirmBusy}
+          onCancel={() => setModal(null)}
+          onConfirm={() => void confirmDelete()}
+        />
+      )}
+
+      {tourOpen && <OnboardingTour onFinish={handleFinishTour} />}
 
       <div className="toast-stack" aria-live="polite">
         {toasts.map((toast) => (

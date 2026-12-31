@@ -1,5 +1,5 @@
 import type { Locale } from './locales';
-import type { IssuePriority, IssueStatus, RunStatus } from './types';
+import type { IssuePriority, IssueStatus, Project, RunStatus } from './types';
 
 export const ISSUE_STATUS_ORDER: IssueStatus[] = ['todo', 'in_progress', 'in_review', 'done'];
 
@@ -143,6 +143,35 @@ export function truncateMiddle(text: string, max = 48): string {
 
 export function plural(count: number, unit: string): string {
   return `${count} ${unit}`;
+}
+
+export const INBOX_PROJECT_ID = 'inbox';
+
+export function projectDisplayName(
+  project: Pick<Project, 'id' | 'name'>,
+  t: (source: string) => string,
+): string {
+  return project.id === INBOX_PROJECT_ID ? t('Inbox') : project.name;
+}
+
+export function formatSchedule(
+  type: string,
+  value: string,
+  t: (source: string, params?: Record<string, string | number>) => string,
+): string {
+  if (type === 'cron') return t('Cron: {expr}', { expr: value });
+  if (type === 'once') {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? value
+      : t('Once at {time}', { time: formatDateTime(date.getTime()) });
+  }
+  const ms = Number(value);
+  if (!Number.isFinite(ms) || ms <= 0) return value;
+  if (ms % 86_400_000 === 0) return t('Every {count} day(s)', { count: ms / 86_400_000 });
+  if (ms % 3_600_000 === 0) return t('Every {count} hour(s)', { count: ms / 3_600_000 });
+  if (ms % 60_000 === 0) return t('Every {count} minute(s)', { count: ms / 60_000 });
+  return `${ms}ms`;
 }
 
 export function formatBytes(bytes: number): string {

@@ -31,6 +31,7 @@ export interface Agent {
   args: string[];
   description: string;
   auto_approve: boolean;
+  is_default: boolean;
   created_at: number;
   updated_at: number;
   status: 'idle' | 'working';
@@ -75,6 +76,7 @@ export interface Issue {
   priority: IssuePriority;
   assignee_agent_id: string | null;
   auto_run: boolean;
+  automation_id: string | null;
   canceled_at: number | null;
   created_at: number;
   updated_at: number;
@@ -240,6 +242,54 @@ export interface CustomRuntime {
   updated_at: number;
 }
 
+export type AutomationScheduleType = 'once' | 'interval' | 'cron';
+
+export interface Automation {
+  id: string;
+  name: string;
+  prompt: string;
+  schedule_type: AutomationScheduleType;
+  schedule_value: string;
+  enabled: boolean;
+  project_id: string;
+  agent_id: string | null;
+  next_run_at: number | null;
+  last_run_at: number | null;
+  created_at: number;
+  updated_at: number;
+  project?: Project | null;
+  agent?: Agent | null;
+}
+
+export interface AssistantSettings {
+  soul: string;
+  memory: string;
+  agent_id: string | null;
+  model: string;
+  updated_at: number;
+}
+
+export interface AssistantConversation {
+  id: string;
+  title: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AssistantMessage {
+  id: string;
+  conversation_id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  status: 'streaming' | 'done' | 'error';
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AssistantConversationDetail extends AssistantConversation {
+  messages: AssistantMessage[];
+}
+
 export interface Bootstrap {
   version: string;
   providers: ProviderDetection[];
@@ -248,6 +298,9 @@ export interface Bootstrap {
   issues: Issue[];
   skills: Skill[];
   custom_runtimes: CustomRuntime[];
+  automations: Automation[];
+  assistant_settings: AssistantSettings;
+  assistant_conversations: AssistantConversation[];
 }
 
 export interface AppUpdateInfo {
@@ -293,4 +346,8 @@ export type WSMessage =
   | { type: 'run.event'; runId: string; issueId: string; event: RunEvent }
   | { type: 'agent.updated' }
   | { type: 'project.updated' }
-  | { type: 'providers.updated' };
+  | { type: 'providers.updated' }
+  | { type: 'automation.updated'; automationId?: string }
+  | { type: 'assistant.message'; conversationId: string; message: AssistantMessage }
+  | { type: 'assistant.updated'; conversationId: string }
+  | { type: 'assistant.settings.updated' };

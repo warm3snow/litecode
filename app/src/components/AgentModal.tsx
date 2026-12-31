@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Cpu, Save, Settings2, ShieldAlert, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, Cpu, Save, Settings2, ShieldAlert, Sparkles, Star } from 'lucide-react';
 import { parseLines, PROVIDER_LABEL, truncateMiddle } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import type { Agent, ProviderDetection, Skill } from '../lib/types';
@@ -19,6 +19,7 @@ interface AgentModalProps {
     args: string[];
     description: string;
     auto_approve: boolean;
+    is_default: boolean;
     skill_ids: string[];
   }) => Promise<void>;
   onManageSkills: () => void;
@@ -49,6 +50,7 @@ export function AgentModal({
   const [argsText, setArgsText] = useState((agent?.args ?? []).join('\n'));
   const [description, setDescription] = useState(agent?.description ?? '');
   const [autoApprove, setAutoApprove] = useState(agent?.auto_approve ?? false);
+  const [isDefault, setIsDefault] = useState(agent?.is_default ?? false);
   const [selectedSkillIds, setSelectedSkillIds] = useState<Set<string>>(
     () => new Set((agent?.skills ?? []).map((skill) => skill.id)),
   );
@@ -86,6 +88,7 @@ export function AgentModal({
         args: parseLines(argsText),
         description: description.trim(),
         auto_approve: autoApprove,
+        is_default: isDefault,
         skill_ids: [...selectedSkillIds],
       });
       onClose();
@@ -355,6 +358,17 @@ export function AgentModal({
             onChange={(event) => setDescription(event.target.value)}
             placeholder={t('What is it good at? e.g. Implements features and summarizes changes.')}
           />
+        </label>
+
+        <label className="check-row">
+          <input type="checkbox" checked={isDefault} onChange={(event) => setIsDefault(event.target.checked)} />
+          <span className="check-box" />
+          <span>
+            <Star size={13} /> {t('Default Agent')}
+            <small>
+              {t('The Assistant and automations use the default Agent. If none is marked, the first Agent is used.')}
+            </small>
+          </span>
         </label>
 
         <label className={`check-row ${autoApprove ? 'warn' : ''}`}>

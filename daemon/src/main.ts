@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { AssistantService } from './assistant';
 import { EventBus } from './bus';
 import { dataDir, dbFile, workspaceRoot } from './paths';
 import { applyLatestVersionsToDetectionCache, detectAllProvidersAsync, prefetchLatestVersions } from './providers';
 import { Runner, type RunnerEvent } from './runner';
+import { Scheduler } from './scheduler';
 import { startServer, type ServerHandle } from './server';
 import { Store } from './store';
 import { VERSION } from './version';
@@ -66,6 +69,7 @@ async function main(): Promise<void> {
 
   mkdirSync(dataDir(), { recursive: true, mode: 0o700 });
   const store = new Store(dbFile());
+  store.ensureInboxProject();
 
   const recovered = store.recoverStaleRuns();
   if (recovered.length) log(`recovered ${recovered.length} interrupted run(s)`);
@@ -77,7 +81,18 @@ async function main(): Promise<void> {
     timeoutMs,
     onEvent: (event) => bus.emit(event),
   });
-  const server = startServer({ store, runner, bus, token, port, version: VERSION });
+  const assistant = new AssistantService({
+    store,
+    workspaceRoot: join(dataDir(), 'assistant'),
+    timeoutMs,
+    onEvent: (event) => bus.emit(event),
+  });
+  const scheduler = new Scheduler({
+    store,
+    runner,
+    onEvent: (event) => bus.emit(event),
+  });
+  const server = startServer({ store, runner, bus, token, port, version: VERSION, assistant, scheduler });
 
   const ready = {
     type: 'ready',
@@ -90,6 +105,7 @@ async function main(): Promise<void> {
   };
   process.stdout.write(`LITECODE_READY=${JSON.stringify(ready)}\n`);
   log(`listening on ${server.url} (data: ${dataDir()})`);
+  scheduler.start();
   warmProviders(server, store);
 
   let shuttingDown = false;
@@ -97,9 +113,11 @@ async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     log(`received ${signal}, shutting down`);
+    scheduler.stop();
     runner.cancelAll();
+    assistant.cancelAll();
     await Promise.race([
-      runner.waitForIdle(),
+      Promise.all([runner.waitForIdle(), assistant.waitForIdle()]),
       new Promise<void>((resolve) => setTimeout(resolve, 1500)),
     ]);
     server.stop();

@@ -20,6 +20,23 @@ describe('projects', () => {
     expect(store.listProjects().map((p) => p.key).sort()).toEqual(['LITE', 'LITE2']);
   });
 
+  test('ensures a single built-in inbox project', () => {
+    const first = store.ensureInboxProject();
+    expect(first.id).toBe('inbox');
+    expect(first.key).toBe('INBOX');
+    expect(first.repo_path).toBe('');
+    expect(store.ensureInboxProject().id).toBe('inbox');
+    expect(store.listProjects().filter((p) => p.id === 'inbox')).toHaveLength(1);
+
+    const other = new Store(':memory:');
+    other.createProject({ name: 'Mine', key: 'INBOX' });
+    const inbox = other.ensureInboxProject();
+    expect(inbox.id).toBe('inbox');
+    expect(inbox.key).not.toBe('INBOX');
+    expect(other.listProjects()[0].id).toBe('inbox');
+    other.close();
+  });
+
   test('updates and deletes a project', () => {
     const project = store.createProject({ name: 'Alpha', key: 'ALP' });
     const updated = store.updateProject(project.id, { name: 'Alpha Two', repo_path: '/tmp/alpha' });

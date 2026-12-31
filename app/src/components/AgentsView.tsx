@@ -1,4 +1,4 @@
-import { Activity, Bot, Check, Pencil, Plus, ShieldAlert, Sparkles, Trash2, Zap } from 'lucide-react';
+import { Activity, Bot, Check, Pencil, Plus, ShieldAlert, Sparkles, Star, Trash2, Zap } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { initials, PROVIDER_LABEL, truncateMiddle } from '../lib/format';
 import type { Agent, Issue, ProviderDetection } from '../lib/types';
@@ -13,6 +13,7 @@ interface AgentsViewProps {
   onNew: () => void;
   onEdit: (agent: Agent) => void;
   onDelete: (agent: Agent) => void;
+  onSetDefault: (agent: Agent) => void;
   onOpenIssue: (id: string) => void;
 }
 
@@ -25,9 +26,11 @@ export function AgentsView({
   onNew,
   onEdit,
   onDelete,
+  onSetDefault,
   onOpenIssue,
 }: AgentsViewProps) {
   const { t } = useI18n();
+  const defaultAgentId = agents.find((agent) => agent.is_default)?.id ?? agents[0]?.id ?? null;
   const autoProviders = providers.filter((p) => !p.manual && p.id !== 'custom');
   const installedCount = autoProviders.filter((p) => p.installed).length;
   const readyProviders = providers.filter((p) => p.installed && p.id !== 'custom');
@@ -144,6 +147,11 @@ export function AgentsView({
                 )}
 
                 <div className="agent-tags">
+                  {agent.id === defaultAgentId && (
+                    <span className="tag default-tag">
+                      <Star size={12} /> {t('Default Agent')}
+                    </span>
+                  )}
                   {agent.auto_approve ? (
                     <span className="tag warn">
                       <ShieldAlert size={12} /> {t('Auto-approve tool calls')}
@@ -161,12 +169,19 @@ export function AgentsView({
                 </div>
 
                 <footer className="agent-card-foot">
-                  <button className="text-btn" onClick={() => onEdit(agent)} type="button">
-                    <Pencil size={13} /> {t('Edit')}
-                  </button>
-                  <button className="text-btn danger-hover" onClick={() => onDelete(agent)} type="button">
-                    <Trash2 size={13} /> {t('Delete')}
-                  </button>
+                  <div className="agent-card-actions">
+                    <button className="text-btn" onClick={() => onEdit(agent)} type="button">
+                      <Pencil size={13} /> {t('Edit')}
+                    </button>
+                    {!agent.is_default && (
+                      <button className="text-btn" onClick={() => onSetDefault(agent)} type="button">
+                        <Star size={13} /> {t('Set as default')}
+                      </button>
+                    )}
+                    <button className="text-btn danger-hover" onClick={() => onDelete(agent)} type="button">
+                      <Trash2 size={13} /> {t('Delete')}
+                    </button>
+                  </div>
                 </footer>
               </article>
             );

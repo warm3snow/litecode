@@ -32,6 +32,7 @@ import {
   isActiveRunStatus,
   manualIssueTargets,
   PRIORITY_META,
+  projectDisplayName,
   PROVIDER_LABEL,
   RUN_STATUS_META,
   timeAgo,
@@ -1128,7 +1129,7 @@ export function IssuePage({
                 >
                   {projects.map((project) => (
                     <option key={project.id} value={project.id}>
-                      {project.key} · {project.name}
+                      {project.key} · {projectDisplayName(project, t)}
                     </option>
                   ))}
                 </select>

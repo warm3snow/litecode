@@ -19,7 +19,7 @@ import {
 import { useI18n } from '../lib/i18n';
 import { ISSUE_STATUS_META, ISSUE_STATUS_ORDER, canCreateIssueInStatus, manualIssueTargets } from '../lib/format';
 import type { Issue, IssueStatus, Project } from '../lib/types';
-import { initials, isActiveRunStatus, PRIORITY_META, timeAgo } from '../lib/format';
+import { initials, isActiveRunStatus, PRIORITY_META, projectDisplayName, timeAgo } from '../lib/format';
 
 interface BoardProps {
   projects: Project[];
@@ -115,7 +115,7 @@ export function Board({
             <ChevronLeft size={15} /> {t('Projects')}
           </button>
           <div className="eyebrow">{project ? t('Project · {key}', { key: project.key }) : t('All Projects')}</div>
-          <h1>{project ? project.name : t('All Tasks')}</h1>
+          <h1>{project ? projectDisplayName(project, t) : t('All Tasks')}</h1>
           <p className="page-sub">
             {project
               ? project.description || t('Capture an idea, assign it to an Agent, and watch it get done.')
@@ -283,7 +283,7 @@ export function Board({
                         <h3 className="card-title">{issue.title}</h3>
                         {issue.project && (!project || issue.project.id !== project.id) && (
                           <span className="card-project">
-                            <FolderKanban size={12} /> {issue.project.name}
+                            <FolderKanban size={12} /> {projectDisplayName(issue.project, t)}
                           </span>
                         )}
                         <footer className="card-foot">

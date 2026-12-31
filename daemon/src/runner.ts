@@ -10,14 +10,18 @@ import type { AgentEvent } from './providers/types';
 import { NotFoundError, Store, ValidationError } from './store';
 import { materializeSkills } from './skills';
 import { assertRunStartable } from './state-machine';
-import type { Agent, Comment, IssueDetail, Run, RunEvent, RunStatus, SkillDetail } from './types';
+import type { Agent, AssistantMessage, Comment, IssueDetail, Run, RunEvent, RunStatus, SkillDetail } from './types';
 
 export type RunnerEvent =
   | { type: 'run.updated'; runId: string; issueId: string; run: Run }
   | { type: 'run.event'; runId: string; issueId: string; event: RunEvent }
   | { type: 'issue.updated'; issueId: string }
   | { type: 'agent.updated' }
-  | { type: 'project.updated' };
+  | { type: 'project.updated' }
+  | { type: 'automation.updated'; automationId?: string }
+  | { type: 'assistant.message'; conversationId: string; message: AssistantMessage }
+  | { type: 'assistant.updated'; conversationId: string }
+  | { type: 'assistant.settings.updated' };
 
 export interface RunnerOptions {
   store: Store;

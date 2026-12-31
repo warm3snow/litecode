@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { advanceNextRun, initialNextRun, normalizeSchedule } from './automation-schedule';
 import { NotFoundError, ValidationError } from './errors';
 import {
   assertInitialIssueStatus,
@@ -11,12 +12,19 @@ import {
 } from './state-machine';
 import {
   ACTIVE_RUN_STATUSES,
+  DEFAULT_ASSISTANT_SOUL,
   ISSUE_PRIORITIES,
   ISSUE_STATUSES,
   PROVIDER_IDS,
   RUN_STATUSES,
   type Agent,
+  type AssistantConversation,
+  type AssistantConversationDetail,
+  type AssistantMessage,
+  type AssistantSettings,
   type Attachment,
+  type Automation,
+  type AutomationScheduleType,
   type Comment,
   type CustomRuntime,
   type Issue,
@@ -99,6 +107,7 @@ export interface CreateAgentInput {
   args?: string[];
   description?: string;
   auto_approve?: boolean;
+  is_default?: boolean;
   skill_ids?: string[];
 }
 
@@ -110,6 +119,7 @@ export interface UpdateAgentInput {
   args?: string[];
   description?: string;
   auto_approve?: boolean;
+  is_default?: boolean;
   skill_ids?: string[];
 }
 
@@ -148,6 +158,7 @@ export interface CreateIssueInput {
   priority?: string;
   assignee_agent_id?: string | null;
   auto_run?: boolean;
+  automation_id?: string | null;
 }
 
 export interface UpdateIssueInput {
@@ -164,6 +175,34 @@ export interface IssueFilter {
   project_id?: string;
   status?: string;
   assignee_agent_id?: string;
+  automation_id?: string;
+}
+
+export interface CreateAutomationInput {
+  name: string;
+  prompt: string;
+  schedule_type: string;
+  schedule_value: string;
+  project_id?: string;
+  agent_id?: string | null;
+  enabled?: boolean;
+}
+
+export interface UpdateAutomationInput {
+  name?: string;
+  prompt?: string;
+  schedule_type?: string;
+  schedule_value?: string;
+  project_id?: string;
+  agent_id?: string | null;
+  enabled?: boolean;
+}
+
+export interface UpdateAssistantSettingsInput {
+  soul?: string;
+  memory?: string;
+  agent_id?: string | null;
+  model?: string;
 }
 
 export interface AddCommentInput {
@@ -174,6 +213,8 @@ export interface AddCommentInput {
   attachment_ids?: string[];
   run_id?: string | null;
 }
+
+export const INBOX_PROJECT_ID = 'inbox';
 
 const ISSUE_SELECT = `
   SELECT i.*, p.key AS project_key, p.name AS project_name
@@ -220,6 +261,7 @@ export class Store {
         args TEXT NOT NULL DEFAULT '[]',
         description TEXT NOT NULL DEFAULT '',
         auto_approve INTEGER NOT NULL DEFAULT 0,
+        is_default INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -263,6 +305,7 @@ export class Store {
         priority TEXT NOT NULL DEFAULT 'medium',
         assignee_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
         auto_run INTEGER NOT NULL DEFAULT 0,
+        automation_id TEXT,
         canceled_at INTEGER,
         base_commit TEXT,
         base_untracked TEXT,
@@ -316,6 +359,44 @@ export class Store {
         content TEXT NOT NULL,
         created_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS automations (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        prompt TEXT NOT NULL DEFAULT '',
+        schedule_type TEXT NOT NULL,
+        schedule_value TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
+        next_run_at INTEGER,
+        last_run_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS assistant_settings (
+        id TEXT PRIMARY KEY,
+        soul TEXT NOT NULL DEFAULT '',
+        memory TEXT NOT NULL DEFAULT '',
+        agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
+        model TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS assistant_conversations (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL DEFAULT 'New chat',
+        session_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS assistant_messages (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES assistant_conversations(id) ON DELETE CASCADE,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'done',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
       CREATE INDEX IF NOT EXISTS idx_agent_skills_agent ON agent_skills(agent_id);
       CREATE INDEX IF NOT EXISTS idx_agent_skills_skill ON agent_skills(skill_id);
       CREATE INDEX IF NOT EXISTS idx_issues_project ON issues(project_id);
@@ -325,6 +406,8 @@ export class Store {
       CREATE INDEX IF NOT EXISTS idx_comment_attachments_attachment ON comment_attachments(attachment_id);
       CREATE INDEX IF NOT EXISTS idx_runs_issue ON runs(issue_id);
       CREATE INDEX IF NOT EXISTS idx_run_events_run ON run_events(run_id, seq);
+      CREATE INDEX IF NOT EXISTS idx_automations_next ON automations(enabled, next_run_at);
+      CREATE INDEX IF NOT EXISTS idx_assistant_messages_conversation ON assistant_messages(conversation_id, created_at);
     `);
     const issueColumns = this.db.query('PRAGMA table_info(issues)').all() as Row[];
     if (!issueColumns.some((column) => column.name === 'base_commit')) {
@@ -338,6 +421,13 @@ export class Store {
     }
     if (!issueColumns.some((column) => column.name === 'canceled_at')) {
       this.db.exec('ALTER TABLE issues ADD COLUMN canceled_at INTEGER');
+    }
+    if (!issueColumns.some((column) => column.name === 'automation_id')) {
+      this.db.exec('ALTER TABLE issues ADD COLUMN automation_id TEXT');
+    }
+    const agentColumns = this.db.query('PRAGMA table_info(agents)').all() as Row[];
+    if (!agentColumns.some((column) => column.name === 'is_default')) {
+      this.db.exec('ALTER TABLE agents ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0');
     }
     const projectColumns = this.db.query('PRAGMA table_info(projects)').all() as Row[];
     if (!projectColumns.some((column) => column.name === 'git_enabled')) {
@@ -465,7 +555,9 @@ export class Store {
   }
 
   listProjects(): Project[] {
-    const rows = this.db.query(`${this.projectSelect()} ORDER BY p.created_at ASC, p.rowid ASC`).all() as Row[];
+    const rows = this.db
+      .query(`${this.projectSelect()} ORDER BY CASE WHEN p.id = ? THEN 0 ELSE 1 END, p.created_at ASC, p.rowid ASC`)
+      .all(INBOX_PROJECT_ID) as Row[];
     return rows.map((row) => this.projectRow(row));
   }
 
@@ -485,6 +577,18 @@ export class Store {
       .query('INSERT INTO projects (id, name, key, description, repo_path, git_enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, name, key, (input.description ?? '').trim(), (input.repo_path ?? '').trim(), input.git_enabled ? 1 : 0, ts, ts);
     return this.getProject(id)!;
+  }
+
+  /** Ensure the built-in Inbox project exists for quick, one-off tasks. */
+  ensureInboxProject(): Project {
+    const existing = this.getProject(INBOX_PROJECT_ID);
+    if (existing) return existing;
+    const key = this.keyTaken('INBOX') ? this.uniqueKey('Inbox') : 'INBOX';
+    const ts = now();
+    this.db
+      .query('INSERT INTO projects (id, name, key, description, repo_path, git_enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(INBOX_PROJECT_ID, 'Inbox', key, 'Quick tasks and one-off requests.', '', 0, ts, ts);
+    return this.getProject(INBOX_PROJECT_ID)!;
   }
 
   updateProject(id: string, patch: UpdateProjectInput): Project {
@@ -545,6 +649,7 @@ export class Store {
       args: parseArgs(row.args),
       description: asString(row.description),
       auto_approve: asNumber(row.auto_approve) === 1,
+      is_default: asNumber(row.is_default) === 1,
       created_at: asNumber(row.created_at),
       updated_at: asNumber(row.updated_at),
       status: currentIssue ? 'working' : 'idle',
@@ -643,10 +748,11 @@ export class Store {
     const skillIds = input.skill_ids !== undefined ? this.validateSkillIds(input.skill_ids) : [];
     const id = crypto.randomUUID();
     const ts = now();
+    if (input.is_default) this.db.query('UPDATE agents SET is_default = 0').run();
     this.db
       .query(
-        `INSERT INTO agents (id, name, provider, model, command, args, description, auto_approve, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO agents (id, name, provider, model, command, args, description, auto_approve, is_default, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -657,11 +763,26 @@ export class Store {
         JSON.stringify(input.args ?? []),
         (input.description ?? '').trim(),
         input.auto_approve ? 1 : 0,
+        input.is_default ? 1 : 0,
         ts,
         ts,
       );
     if (skillIds.length > 0) this.replaceAgentSkills(id, skillIds);
     return this.getAgent(id)!;
+  }
+
+  getDefaultAgent(): Agent | null {
+    const marked = this.db
+      .query('SELECT id FROM agents WHERE is_default = 1 ORDER BY created_at ASC, rowid ASC LIMIT 1')
+      .get() as Row | null;
+    if (marked) {
+      const agent = this.getAgent(asString(marked.id));
+      if (agent) return agent;
+    }
+    const first = this.db
+      .query('SELECT id FROM agents ORDER BY created_at ASC, rowid ASC LIMIT 1')
+      .get() as Row | null;
+    return first ? this.getAgent(asString(first.id)) : null;
   }
 
   updateAgent(id: string, patch: UpdateAgentInput): Agent {
@@ -698,6 +819,11 @@ export class Store {
     if (patch.auto_approve !== undefined) {
       sets.push('auto_approve = ?');
       values.push(patch.auto_approve ? 1 : 0);
+    }
+    if (patch.is_default !== undefined) {
+      if (patch.is_default) this.db.query('UPDATE agents SET is_default = 0 WHERE id != ?').run(id);
+      sets.push('is_default = ?');
+      values.push(patch.is_default ? 1 : 0);
     }
     const nextProvider = (patch.provider ?? existing.provider) as ProviderId;
     const nextCommand = (patch.command ?? existing.command).trim();
@@ -973,6 +1099,7 @@ export class Store {
       priority: asString(row.priority, 'medium') as IssuePriority,
       assignee_agent_id: assigneeId,
       auto_run: asNumber(row.auto_run) === 1,
+      automation_id: asNullableString(row.automation_id),
       canceled_at:
         row.canceled_at === null || row.canceled_at === undefined ? null : asNumber(row.canceled_at),
       created_at: asNumber(row.created_at),
@@ -997,6 +1124,10 @@ export class Store {
     if (filter.assignee_agent_id) {
       where.push('i.assignee_agent_id = ?');
       params.push(filter.assignee_agent_id);
+    }
+    if (filter.automation_id) {
+      where.push('i.automation_id = ?');
+      params.push(filter.automation_id);
     }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = this.db.query(`${ISSUE_SELECT} ${clause} ORDER BY i.updated_at DESC, i.rowid DESC`).all(...params) as Row[];
@@ -1071,8 +1202,8 @@ export class Store {
     const number = this.nextIssueNumber(project.id);
     this.db
       .query(
-        `INSERT INTO issues (id, project_id, number, title, description, status, priority, assignee_agent_id, auto_run, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO issues (id, project_id, number, title, description, status, priority, assignee_agent_id, auto_run, automation_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -1084,6 +1215,7 @@ export class Store {
         priority,
         assigneeId,
         input.auto_run ? 1 : 0,
+        input.automation_id ?? null,
         ts,
         ts,
       );
@@ -1582,6 +1714,363 @@ export class Store {
       .query('INSERT INTO run_events (run_id, seq, type, content, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(runId, next.next, type, content, ts);
     return this.eventRow(this.db.query('SELECT * FROM run_events WHERE id = ?').get(result.lastInsertRowid) as Row);
+  }
+
+  /* ---------------- automations ---------------- */
+
+  private automationRow(row: Row): Automation {
+    const projectId = asString(row.project_id);
+    const agentId = asNullableString(row.agent_id);
+    return {
+      id: asString(row.id),
+      name: asString(row.name),
+      prompt: asString(row.prompt),
+      schedule_type: asString(row.schedule_type, 'cron') as AutomationScheduleType,
+      schedule_value: asString(row.schedule_value),
+      enabled: asNumber(row.enabled) === 1,
+      project_id: projectId,
+      agent_id: agentId,
+      next_run_at: asNullableNumber(row.next_run_at),
+      last_run_at: asNullableNumber(row.last_run_at),
+      created_at: asNumber(row.created_at),
+      updated_at: asNumber(row.updated_at),
+      project: this.getProject(projectId),
+      agent: agentId ? this.getAgent(agentId) : null,
+    };
+  }
+
+  private validateAutomationTarget(projectId: string, agentId: string | null): void {
+    if (!this.getProject(projectId)) throw new ValidationError('Project not found');
+    if (agentId && !this.getAgent(agentId)) throw new ValidationError('Agent not found');
+  }
+
+  listAutomations(): Automation[] {
+    const rows = this.db
+      .query('SELECT * FROM automations ORDER BY created_at ASC, rowid ASC')
+      .all() as Row[];
+    return rows.map((row) => this.automationRow(row));
+  }
+
+  getAutomation(id: string): Automation | null {
+    const row = this.db.query('SELECT * FROM automations WHERE id = ?').get(id) as Row | null;
+    return row ? this.automationRow(row) : null;
+  }
+
+  createAutomation(input: CreateAutomationInput): Automation {
+    const name = (input.name ?? '').trim();
+    if (!name) throw new ValidationError('Automation name cannot be empty');
+    const prompt = (input.prompt ?? '').trim();
+    if (!prompt) throw new ValidationError('Automation prompt cannot be empty');
+    const schedule = normalizeSchedule(input.schedule_type ?? '', input.schedule_value ?? '');
+    const projectId = (input.project_id ?? '').trim() || this.ensureInboxProject().id;
+    const agentId = input.agent_id ?? null;
+    this.validateAutomationTarget(projectId, agentId);
+    const enabled = input.enabled !== false;
+    const ts = now();
+    const nextRunAt = enabled ? initialNextRun(schedule.type, schedule.value, ts) : null;
+    const id = crypto.randomUUID();
+    this.db
+      .query(
+        `INSERT INTO automations (id, name, prompt, schedule_type, schedule_value, enabled, project_id, agent_id, next_run_at, last_run_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, name, prompt, schedule.type, schedule.value, enabled ? 1 : 0, projectId, agentId, nextRunAt, null, ts, ts);
+    return this.getAutomation(id)!;
+  }
+
+  updateAutomation(id: string, patch: UpdateAutomationInput): Automation {
+    const existing = this.getAutomation(id);
+    if (!existing) throw new NotFoundError('Automation not found');
+    const sets: string[] = [];
+    const values: (string | number | null)[] = [];
+    if (patch.name !== undefined) {
+      const name = patch.name.trim();
+      if (!name) throw new ValidationError('Automation name cannot be empty');
+      sets.push('name = ?');
+      values.push(name);
+    }
+    if (patch.prompt !== undefined) {
+      const prompt = patch.prompt.trim();
+      if (!prompt) throw new ValidationError('Automation prompt cannot be empty');
+      sets.push('prompt = ?');
+      values.push(prompt);
+    }
+    if (patch.project_id !== undefined) {
+      const projectId = patch.project_id.trim();
+      if (!this.getProject(projectId)) throw new ValidationError('Project not found');
+      sets.push('project_id = ?');
+      values.push(projectId);
+    }
+    if (patch.agent_id !== undefined) {
+      if (patch.agent_id && !this.getAgent(patch.agent_id)) throw new ValidationError('Agent not found');
+      sets.push('agent_id = ?');
+      values.push(patch.agent_id);
+    }
+    let nextType = existing.schedule_type;
+    let nextValue = existing.schedule_value;
+    let scheduleChanged = false;
+    if (patch.schedule_type !== undefined || patch.schedule_value !== undefined) {
+      const schedule = normalizeSchedule(
+        patch.schedule_type ?? existing.schedule_type,
+        patch.schedule_value ?? existing.schedule_value,
+      );
+      nextType = schedule.type;
+      nextValue = schedule.value;
+      scheduleChanged = nextType !== existing.schedule_type || nextValue !== existing.schedule_value;
+      sets.push('schedule_type = ?', 'schedule_value = ?');
+      values.push(nextType, nextValue);
+    }
+    let nextEnabled = existing.enabled;
+    if (patch.enabled !== undefined) {
+      nextEnabled = patch.enabled;
+      sets.push('enabled = ?');
+      values.push(nextEnabled ? 1 : 0);
+    }
+    const ts = now();
+    if (!nextEnabled) {
+      sets.push('next_run_at = ?');
+      values.push(null);
+    } else if (scheduleChanged || !existing.enabled || existing.next_run_at === null) {
+      const next = initialNextRun(nextType, nextValue, ts);
+      sets.push('next_run_at = ?');
+      values.push(next);
+    }
+    if (!sets.length) return existing;
+    sets.push('updated_at = ?');
+    values.push(ts, id);
+    this.db.query(`UPDATE automations SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+    return this.getAutomation(id)!;
+  }
+
+  deleteAutomation(id: string): boolean {
+    return this.db.transaction(() => {
+      this.db.query('UPDATE issues SET automation_id = NULL WHERE automation_id = ?').run(id);
+      const result = this.db.query('DELETE FROM automations WHERE id = ?').run(id);
+      return result.changes > 0;
+    })();
+  }
+
+  listDueAutomations(nowMs: number): Automation[] {
+    const rows = this.db
+      .query('SELECT * FROM automations WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at ASC')
+      .all(nowMs) as Row[];
+    return rows.map((row) => this.automationRow(row));
+  }
+
+  recordAutomationRun(
+    id: string,
+    patch: { last_run_at?: number; next_run_at?: number | null; enabled?: boolean },
+  ): Automation {
+    const existing = this.getAutomation(id);
+    if (!existing) throw new NotFoundError('Automation not found');
+    const sets: string[] = [];
+    const values: (string | number | null)[] = [];
+    if (patch.last_run_at !== undefined) {
+      sets.push('last_run_at = ?');
+      values.push(patch.last_run_at);
+    }
+    if (patch.next_run_at !== undefined) {
+      sets.push('next_run_at = ?');
+      values.push(patch.next_run_at);
+    }
+    if (patch.enabled !== undefined) {
+      sets.push('enabled = ?');
+      values.push(patch.enabled ? 1 : 0);
+    }
+    if (!sets.length) return existing;
+    sets.push('updated_at = ?');
+    values.push(now(), id);
+    this.db.query(`UPDATE automations SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+    return this.getAutomation(id)!;
+  }
+
+  advanceAutomationAfterRun(automation: Automation, nowMs: number): Automation {
+    const nextRunAt = advanceNextRun(automation.schedule_type, automation.schedule_value, nowMs);
+    return this.recordAutomationRun(automation.id, {
+      last_run_at: nowMs,
+      next_run_at: nextRunAt,
+      enabled: automation.schedule_type === 'once' ? false : automation.enabled,
+    });
+  }
+
+  /* ---------------- assistant ---------------- */
+
+  getAssistantSettings(): AssistantSettings {
+    const row = this.db.query("SELECT * FROM assistant_settings WHERE id = 'default'").get() as Row | null;
+    if (!row) {
+      const ts = now();
+      this.db
+        .query("INSERT INTO assistant_settings (id, soul, memory, agent_id, model, updated_at) VALUES ('default', ?, '', NULL, '', ?)")
+        .run(DEFAULT_ASSISTANT_SOUL, ts);
+      return { soul: DEFAULT_ASSISTANT_SOUL, memory: '', agent_id: null, model: '', updated_at: ts };
+    }
+    return {
+      soul: asString(row.soul),
+      memory: asString(row.memory),
+      agent_id: asNullableString(row.agent_id),
+      model: asString(row.model),
+      updated_at: asNumber(row.updated_at),
+    };
+  }
+
+  updateAssistantSettings(patch: UpdateAssistantSettingsInput): AssistantSettings {
+    const existing = this.getAssistantSettings();
+    const sets: string[] = [];
+    const values: (string | number | null)[] = [];
+    if (patch.soul !== undefined) {
+      sets.push('soul = ?');
+      values.push(patch.soul);
+    }
+    if (patch.memory !== undefined) {
+      sets.push('memory = ?');
+      values.push(patch.memory);
+    }
+    if (patch.agent_id !== undefined) {
+      if (patch.agent_id && !this.getAgent(patch.agent_id)) throw new ValidationError('Agent not found');
+      sets.push('agent_id = ?');
+      values.push(patch.agent_id);
+    }
+    if (patch.model !== undefined) {
+      sets.push('model = ?');
+      values.push(patch.model.trim());
+    }
+    if (!sets.length) return existing;
+    sets.push('updated_at = ?');
+    values.push(now());
+    this.db.query(`UPDATE assistant_settings SET ${sets.join(', ')} WHERE id = 'default'`).run(...values);
+    return this.getAssistantSettings();
+  }
+
+  resolveAssistantAgent(): Agent | null {
+    const settings = this.getAssistantSettings();
+    if (settings.agent_id) {
+      const agent = this.getAgent(settings.agent_id);
+      if (agent) return agent;
+    }
+    return this.getDefaultAgent();
+  }
+
+  private conversationRow(row: Row): AssistantConversation {
+    return {
+      id: asString(row.id),
+      title: asString(row.title, 'New chat'),
+      created_at: asNumber(row.created_at),
+      updated_at: asNumber(row.updated_at),
+    };
+  }
+
+  private assistantMessageRow(row: Row): AssistantMessage {
+    return {
+      id: asString(row.id),
+      conversation_id: asString(row.conversation_id),
+      role: asString(row.role, 'assistant') as AssistantMessage['role'],
+      content: asString(row.content),
+      status: asString(row.status, 'done') as AssistantMessage['status'],
+      created_at: asNumber(row.created_at),
+      updated_at: asNumber(row.updated_at),
+    };
+  }
+
+  listAssistantConversations(): AssistantConversation[] {
+    const rows = this.db
+      .query('SELECT * FROM assistant_conversations ORDER BY updated_at DESC, rowid DESC')
+      .all() as Row[];
+    return rows.map((row) => this.conversationRow(row));
+  }
+
+  createAssistantConversation(title = 'New chat'): AssistantConversation {
+    const id = crypto.randomUUID();
+    const ts = now();
+    const clean = title.trim() || 'New chat';
+    this.db
+      .query('INSERT INTO assistant_conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run(id, clean, ts, ts);
+    return this.conversationRow(
+      this.db.query('SELECT * FROM assistant_conversations WHERE id = ?').get(id) as Row,
+    );
+  }
+
+  getAssistantConversation(id: string): AssistantConversationDetail | null {
+    const row = this.db.query('SELECT * FROM assistant_conversations WHERE id = ?').get(id) as Row | null;
+    if (!row) return null;
+    const messages = this.db
+      .query('SELECT * FROM assistant_messages WHERE conversation_id = ? ORDER BY created_at ASC, rowid ASC')
+      .all(id) as Row[];
+    return {
+      ...this.conversationRow(row),
+      messages: messages.map((message) => this.assistantMessageRow(message)),
+    };
+  }
+
+  getAssistantConversationSession(id: string): string | null {
+    const row = this.db.query('SELECT session_id FROM assistant_conversations WHERE id = ?').get(id) as Row | null;
+    return row ? asNullableString(row.session_id) : null;
+  }
+
+  setAssistantConversationSession(id: string, sessionId: string): void {
+    if (!sessionId.trim()) return;
+    this.db.query('UPDATE assistant_conversations SET session_id = ? WHERE id = ?').run(sessionId.trim(), id);
+  }
+
+  updateAssistantConversationTitle(id: string, title: string): void {
+    const clean = title.trim();
+    if (!clean) return;
+    this.db.query('UPDATE assistant_conversations SET title = ? WHERE id = ?').run(clean.slice(0, 120), id);
+  }
+
+  deleteAssistantConversation(id: string): boolean {
+    const result = this.db.query('DELETE FROM assistant_conversations WHERE id = ?').run(id);
+    return result.changes > 0;
+  }
+
+  addAssistantMessage(
+    conversationId: string,
+    input: { role: AssistantMessage['role']; content?: string; status?: AssistantMessage['status'] },
+  ): AssistantMessage {
+    if (!this.db.query('SELECT id FROM assistant_conversations WHERE id = ?').get(conversationId)) {
+      throw new NotFoundError('Conversation not found');
+    }
+    const id = crypto.randomUUID();
+    const ts = now();
+    const status = input.status ?? 'done';
+    this.db
+      .query(
+        'INSERT INTO assistant_messages (id, conversation_id, role, content, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(id, conversationId, input.role, input.content ?? '', status, ts, ts);
+    this.db.query('UPDATE assistant_conversations SET updated_at = ? WHERE id = ?').run(ts, conversationId);
+    return this.assistantMessageRow(
+      this.db.query('SELECT * FROM assistant_messages WHERE id = ?').get(id) as Row,
+    );
+  }
+
+  updateAssistantMessage(
+    id: string,
+    patch: { content?: string; status?: AssistantMessage['status'] },
+  ): AssistantMessage {
+    const existing = this.db.query('SELECT * FROM assistant_messages WHERE id = ?').get(id) as Row | null;
+    if (!existing) throw new NotFoundError('Message not found');
+    const sets: string[] = [];
+    const values: (string | number)[] = [];
+    if (patch.content !== undefined) {
+      sets.push('content = ?');
+      values.push(patch.content);
+    }
+    if (patch.status !== undefined) {
+      sets.push('status = ?');
+      values.push(patch.status);
+    }
+    if (!sets.length) return this.assistantMessageRow(existing);
+    sets.push('updated_at = ?');
+    const ts = now();
+    values.push(ts, id);
+    this.db.query(`UPDATE assistant_messages SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+    this.db
+      .query('UPDATE assistant_conversations SET updated_at = ? WHERE id = ?')
+      .run(ts, asString(existing.conversation_id));
+    return this.assistantMessageRow(
+      this.db.query('SELECT * FROM assistant_messages WHERE id = ?').get(id) as Row,
+    );
   }
 
   /* ---------------- recovery ---------------- */

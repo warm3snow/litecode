@@ -35,7 +35,7 @@ Errors use JSON `{ "error": "..." }`:
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/health` | Public `{ status: "ok", version }` |
-| GET | `/api/bootstrap` | Returns `{ version, providers, projects, agents, issues, skills, custom_runtimes }`; providers may be a fast snapshot until background detection completes |
+| GET | `/api/bootstrap` | Returns `{ version, providers, projects, agents, issues, skills, custom_runtimes, automations, assistant_settings, assistant_conversations }`; providers may be a fast snapshot until background detection completes |
 | GET | `/api/providers` | Current provider snapshot |
 
 ### Providers and custom runtimes
@@ -65,8 +65,8 @@ Errors use JSON `{ "error": "..." }`:
 
 | Method | Path | Notes |
 |---|---|---|
-| GET/POST | `/api/agents` | List / create `{ name, provider, model?, command?, args?, description?, auto_approve?, skill_ids? }` |
-| GET/PATCH/DELETE | `/api/agents/:id` | Manage one agent |
+| GET/POST | `/api/agents` | List / create `{ name, provider, model?, command?, args?, description?, auto_approve?, is_default?, skill_ids? }` |
+| GET/PATCH/DELETE | `/api/agents/:id` | Manage one agent (`is_default` marks the default Assistant Agent) |
 | GET/POST | `/api/skills` | List / create skills |
 | GET/PATCH/DELETE | `/api/skills/:id` | Manage one skill (including files) |
 | GET | `/api/skills/local` | Discover local skills under `~/.agents/skills` |
@@ -94,6 +94,24 @@ Errors use JSON `{ "error": "..." }`:
 | POST | `/api/issues/:id/accept` | `in_review -> done` |
 | POST | `/api/issues/:id/reject` | `in_review -> todo`, optional `{ comment?, attachment_ids? }` |
 
+### Automations
+
+| Method | Path | Notes |
+|---|---|---|
+| GET/POST | `/api/automations` | List / create `{ name, prompt, schedule_type, schedule_value, project_id?, agent_id?, enabled? }`; `schedule_type` is `once`, `interval` (ms or `30m`/`2h`/`1d`), or `cron` (5 fields, local time) |
+| GET/PATCH/DELETE | `/api/automations/:id` | Manage one automation; due automations create a task in the project and auto-run the chosen or default Agent |
+| POST | `/api/automations/:id/run` | Run now: create a task and start its Agent without consuming the schedule |
+
+### Assistant
+
+| Method | Path | Notes |
+|---|---|---|
+| GET/PATCH | `/api/assistant/settings` | Soul, persistent memory, `agent_id` override, and `model` override |
+| GET/POST | `/api/assistant/conversations` | List / create conversations |
+| GET/DELETE | `/api/assistant/conversations/:id` | Conversation detail with messages / delete (cancels active response) |
+| POST | `/api/assistant/conversations/:id/messages` | Send `{ content }`; starts a streaming Assistant turn |
+| POST | `/api/assistant/conversations/:id/cancel` | Cancel the active Assistant response |
+
 ### Attachments and runs
 
 | Method | Path | Notes |
@@ -120,6 +138,10 @@ Errors use JSON `{ "error": "..." }`:
 | `issue.updated` | `{ issueId }` |
 | `run.updated` | `{ runId, issueId, run }` |
 | `agent.updated` / `project.updated` / `providers.updated` | `{}` |
+| `automation.updated` | `{ automationId? }` |
+| `assistant.message` | `{ conversationId, message }` (streaming content updates in place) |
+| `assistant.updated` | `{ conversationId }` |
+| `assistant.settings.updated` | `{}` |
 | `run.event` | Not broadcast over WebSocket; use SSE `/api/runs/:id/events` |
 
 Client may send `ping` (or `{"type":"ping"}`) and receives `{ "type": "pong" }`.

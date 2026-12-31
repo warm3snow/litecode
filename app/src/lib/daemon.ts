@@ -4,12 +4,18 @@ import type {
   Agent,
   AppUpdateInfo,
   AppUpdateProgress,
+  AssistantConversation,
+  AssistantConversationDetail,
+  AssistantMessage,
+  AssistantSettings,
   Attachment,
+  Automation,
   Bootstrap,
   Comment,
   CustomRuntime,
   DaemonInfo,
   GitFileDiff,
+  Issue,
   IssueDetail,
   LocalSkill,
   Project,
@@ -214,6 +220,7 @@ export class DaemonClient {
     args?: string[];
     description?: string;
     auto_approve?: boolean;
+    is_default?: boolean;
     skill_ids?: string[];
   }): Promise<Agent> {
     return this.request<Agent>('/api/agents', { method: 'POST', body: input });
@@ -229,6 +236,7 @@ export class DaemonClient {
       args: string[];
       description: string;
       auto_approve: boolean;
+      is_default: boolean;
       skill_ids: string[];
     }>,
   ): Promise<Agent> {
@@ -237,6 +245,83 @@ export class DaemonClient {
 
   deleteAgent(id: string): Promise<{ ok: boolean }> {
     return this.request(`/api/agents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  createAutomation(input: {
+    name: string;
+    prompt: string;
+    schedule_type: string;
+    schedule_value: string;
+    project_id?: string;
+    agent_id?: string | null;
+    enabled?: boolean;
+  }): Promise<Automation> {
+    return this.request<Automation>('/api/automations', { method: 'POST', body: input });
+  }
+
+  updateAutomation(
+    id: string,
+    input: Partial<{
+      name: string;
+      prompt: string;
+      schedule_type: string;
+      schedule_value: string;
+      project_id: string;
+      agent_id: string | null;
+      enabled: boolean;
+    }>,
+  ): Promise<Automation> {
+    return this.request<Automation>(`/api/automations/${encodeURIComponent(id)}`, { method: 'PATCH', body: input });
+  }
+
+  deleteAutomation(id: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/automations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  runAutomation(id: string): Promise<Issue> {
+    return this.request<Issue>(`/api/automations/${encodeURIComponent(id)}/run`, { method: 'POST', body: {} });
+  }
+
+  getAssistantSettings(): Promise<AssistantSettings> {
+    return this.request<AssistantSettings>('/api/assistant/settings');
+  }
+
+  updateAssistantSettings(
+    input: Partial<{ soul: string; memory: string; agent_id: string | null; model: string }>,
+  ): Promise<AssistantSettings> {
+    return this.request<AssistantSettings>('/api/assistant/settings', { method: 'PATCH', body: input });
+  }
+
+  createAssistantConversation(title?: string): Promise<AssistantConversation> {
+    return this.request<AssistantConversation>('/api/assistant/conversations', {
+      method: 'POST',
+      body: title ? { title } : {},
+    });
+  }
+
+  getAssistantConversation(id: string): Promise<AssistantConversationDetail> {
+    return this.request<AssistantConversationDetail>(`/api/assistant/conversations/${encodeURIComponent(id)}`);
+  }
+
+  deleteAssistantConversation(id: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/assistant/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  sendAssistantMessage(
+    conversationId: string,
+    content: string,
+  ): Promise<{ userMessage: AssistantMessage; assistantMessage: AssistantMessage }> {
+    return this.request(`/api/assistant/conversations/${encodeURIComponent(conversationId)}/messages`, {
+      method: 'POST',
+      body: { content },
+    });
+  }
+
+  cancelAssistant(conversationId: string): Promise<{ canceled: boolean }> {
+    return this.request(`/api/assistant/conversations/${encodeURIComponent(conversationId)}/cancel`, {
+      method: 'POST',
+      body: {},
+    });
   }
 
   installProvider(id: string): Promise<ProviderDetection> {

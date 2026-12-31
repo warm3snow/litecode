@@ -24,6 +24,7 @@ Litecode is a free desktop app that gives an AI assistant a proper place to work
 - **Nothing is "done" without you.** AI output is posted as a comment and waits in To Review. Accept it to finish, or comment with what to change and it returns to To Do for another pass. Runs start only when you press Start, or automatically when Auto-run is on.
 - **Feedback the AI can actually see.** Paste a screenshot into a comment and say what to change. Sending a comment from review returns the task to To Do, and the next run resumes the same Agent session with the comment and screenshot files. Comments sent while the Agent is working queue up and run in order.
 - **Hands-off when you want it.** Turn on Auto-run for a task and the assigned Agent starts on creation — then starts again automatically after feedback comments in review, Reopen, or moving the task to To Do. You only step in to review.
+- **Assistant and scheduled automations.** The Assistant chat uses the default Agent (mark one in Agents, or the first Agent is used), keeps an editable Soul and Memory, and can create scheduled or periodic automations from plain language. Each automation run creates a task in its project and starts the Agent automatically.
 - **Any kind of deliverable.** Point a project at any local Workspace folder — documents, images, videos, websites, or code — or use the built-in workspace. Git is optional: turn on Enable Git when you want diffs, and existing Git repositories keep working as-is. Finished files land right where expected.
 - **Uses the AI already on your computer.** Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes are detected automatically, and custom commands work too. Missing ones can be installed or updated from inside the app, and each Agent can pick its own model. No API keys to paste, no model lock-in.
 - **Ways of working you save once.** Skills are short instruction sets — a tone of voice, a design checklist, a review process — that can be attached to any Agent so every run follows them.
@@ -55,10 +56,10 @@ Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes 
 | Work types | Documents, images, videos, websites, and code — any local folder | Focused on coding agents, issues, and diffs |
 | AI tools | Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, 19 ACP runtimes, custom commands | 31 coding agent CLIs such as Claude Code, Codex, Cursor, Copilot, OpenCode, CodeBuddy |
 | Review flow | Explicit Start (or optional Auto-run), To Review gate, screenshot feedback with queued session-reusing runs, task-scoped Git diff and workspace Explorer with previews | Agents pick up assigned issues, post results in comments, and review diffs together |
-| Team & automation | None by design — single-user and local | Workspaces, roles, squads, shared agent pools, scheduled and webhook runs, Slack / Feishu / DingTalk / Telegram integrations, mobile apps |
+| Team & automation | Single-user and local; scheduled automations run locally without a server | Workspaces, roles, squads, shared agent pools, scheduled and webhook runs, Slack / Feishu / DingTalk / Telegram integrations, mobile apps |
 | License | MIT | Multica License (Apache 2.0 plus additional conditions) |
 
-Both support a task board, multiple agent CLIs, Skills, run history, and human review. Choose Multica when several people share agents and need permissions, scheduling, or chat triggers. Choose Litecode when you want a small, fast, local tool that handles documents and media as well as code, with nothing to host or sign up for.
+Both support a task board, multiple agent CLIs, Skills, run history, and human review. Choose Multica when several people share agents and need shared permissions, team scheduling, or chat triggers. Choose Litecode when you want a small, fast, local tool that handles documents and media as well as code, with nothing to host or sign up for.
 
 ## Install
 

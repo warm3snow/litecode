@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Bot, Play, Sparkles } from 'lucide-react';
 import {
+  INBOX_PROJECT_ID,
   ISSUE_PRIORITIES,
   ISSUE_STATUS_META,
   PRIORITY_META,
+  projectDisplayName,
   type IssueCreateStatus,
 } from '../lib/format';
 import { useI18n } from '../lib/i18n';
@@ -35,7 +37,8 @@ export function IssueModal({
   onSubmit,
 }: IssueModalProps) {
   const { t } = useI18n();
-  const [projectId, setProjectId] = useState(defaultProjectId || projects[0]?.id || '');
+  const inboxProject = projects.find((project) => project.id === INBOX_PROJECT_ID);
+  const [projectId, setProjectId] = useState(defaultProjectId || inboxProject?.id || projects[0]?.id || '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const status: IssueCreateStatus = 'todo';
@@ -130,7 +133,7 @@ export function IssueModal({
             <select className="select" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>
-                  {project.key} · {project.name}
+                  {project.key} · {projectDisplayName(project, t)}
                 </option>
               ))}
             </select>

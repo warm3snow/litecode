@@ -76,6 +76,7 @@ export interface Agent {
   args: string[];
   description: string;
   auto_approve: boolean;
+  is_default: boolean;
   created_at: number;
   updated_at: number;
   status: 'idle' | 'working';
@@ -124,6 +125,7 @@ export interface Issue {
   priority: IssuePriority;
   assignee_agent_id: string | null;
   auto_run: boolean;
+  automation_id: string | null;
   canceled_at: number | null;
   created_at: number;
   updated_at: number;
@@ -188,4 +190,56 @@ export interface RunDetail {
   events: RunEvent[];
   issue: Issue | null;
   agent: Agent | null;
+}
+
+export const AUTOMATION_SCHEDULE_TYPES = ['once', 'interval', 'cron'] as const;
+export type AutomationScheduleType = (typeof AUTOMATION_SCHEDULE_TYPES)[number];
+
+export interface Automation {
+  id: string;
+  name: string;
+  prompt: string;
+  schedule_type: AutomationScheduleType;
+  schedule_value: string;
+  enabled: boolean;
+  project_id: string;
+  agent_id: string | null;
+  next_run_at: number | null;
+  last_run_at: number | null;
+  created_at: number;
+  updated_at: number;
+  project?: Project | null;
+  agent?: Agent | null;
+}
+
+export const DEFAULT_ASSISTANT_SOUL =
+  'You are the Litecode Assistant, a concise, practical helper for a local-first personal workbench. Help the user plan work, manage projects and tasks, and manage scheduled automations. Be direct, ask only when truly necessary, and prefer taking action through the available controls.';
+
+export interface AssistantSettings {
+  soul: string;
+  memory: string;
+  agent_id: string | null;
+  model: string;
+  updated_at: number;
+}
+
+export interface AssistantConversation {
+  id: string;
+  title: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AssistantMessage {
+  id: string;
+  conversation_id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  status: 'streaming' | 'done' | 'error';
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AssistantConversationDetail extends AssistantConversation {
+  messages: AssistantMessage[];
 }

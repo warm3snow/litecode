@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Bot, Circle, Cpu, Folder, FolderKanban, Layers, LayoutGrid, Loader2, PanelLeftClose, PanelLeftOpen, Plus, Radio, RefreshCw, Sparkles, Zap } from 'lucide-react';
+import { Bot, CalendarClock, Circle, Cpu, Folder, FolderKanban, Layers, LayoutGrid, Loader2, MessageSquare, PanelLeftClose, PanelLeftOpen, Plus, Radio, RefreshCw, Settings2, Sparkles, Zap } from 'lucide-react';
 import { isLocale, useI18n } from '../lib/i18n';
+import { projectDisplayName, timeAgo } from '../lib/format';
 import { LOCALES } from '../lib/locales';
-import type { Agent, AppUpdateState, Project, ProviderDetection, Skill } from '../lib/types';
+import type { Agent, AppUpdateState, AssistantConversation, Automation, Project, ProviderDetection, Skill } from '../lib/types';
 import { BrandMark } from './BrandMark';
+import type { AssistantPane } from './AssistantPage';
 
-export type View = 'board' | 'projects' | 'agents';
+export type View = 'board' | 'projects' | 'agents' | 'assistant';
 export type AgentFilter = 'all' | 'working' | 'idle';
 
 interface SidebarProps {
@@ -32,23 +34,37 @@ interface SidebarProps {
   onCheckUpdate: () => void;
   onOpenDataDir: () => void;
   onOpenUrl: (url: string) => void;
+  assistantConversations: AssistantConversation[];
+  selectedConversationId: string | null;
+  assistantPane: AssistantPane;
+  onSelectConversation: (id: string) => void;
+  onNewConversation: () => void;
+  automations: Automation[];
+  selectedAutomationId: string | null;
+  onSelectAutomation: (id: string) => void;
+  onNewAutomation: () => void;
+  onOpenAssistantSettings: () => void;
+  defaultAgent: Agent | null;
 }
 
 const NAV: Array<{ id: View; label: string; icon: typeof LayoutGrid }> = [
   { id: 'projects', label: 'Projects', icon: FolderKanban },
   { id: 'agents', label: 'Agent', icon: Bot },
+  { id: 'assistant', label: 'Assistant', icon: MessageSquare },
 ];
 
 const VIEW_TITLE: Record<View, string> = {
   board: 'Projects',
   projects: 'Projects',
   agents: 'Agent',
+  assistant: 'Assistant',
 };
 
 const VIEW_SUB: Record<View, string> = {
   board: 'Projects and their tasks',
   projects: 'Manage workspaces',
   agents: 'Agent Runtimes and execution status',
+  assistant: 'Chats, automations, and settings',
 };
 
 function updateTitle(state: AppUpdateState, t: (source: string, params?: Record<string, string | number>) => string): string {
@@ -90,6 +106,17 @@ export function Sidebar({
   onCheckUpdate,
   onOpenDataDir,
   onOpenUrl,
+  assistantConversations,
+  selectedConversationId,
+  assistantPane,
+  onSelectConversation,
+  onNewConversation,
+  automations,
+  selectedAutomationId,
+  onSelectAutomation,
+  onNewAutomation,
+  onOpenAssistantSettings,
+  defaultAgent,
 }: SidebarProps) {
   const { locale, setLocale, t } = useI18n();
   const [collapsed, setCollapsed] = useState(() => {
@@ -133,6 +160,7 @@ export function Sidebar({
               <button
                 key={item.id}
                 className={`rail-item ${active ? 'active' : ''}`}
+                data-tour={`nav-${item.id}`}
                 onClick={() => onView(item.id)}
                 title={t(item.label)}
                 type="button"
@@ -219,7 +247,7 @@ export function Sidebar({
                   type="button"
                 >
                   <Folder size={15} strokeWidth={1.8} className="project-icon" />
-                  <span className="project-link-name">{project.name}</span>
+                  <span className="project-link-name">{projectDisplayName(project, t)}</span>
                   <span className="project-count">{project.open_count}</span>
                 </button>
               ))}
@@ -279,6 +307,83 @@ export function Sidebar({
                 <span className="project-link-name">{t('Skills Library')}</span>
                 <span className="project-count">{skills.length}</span>
               </button>
+            </div>
+          </>
+        )}
+
+        {view === 'assistant' && (
+          <>
+            <div className="side-section assistant-conversations-section">
+              <div className="side-label-row">
+                <span className="side-label">{t('Conversations')}</span>
+                <button className="mini-btn" onClick={onNewConversation} title={t('New conversation')} type="button">
+                  <Plus size={14} />
+                </button>
+              </div>
+              {assistantConversations.length === 0 ? (
+                <div className="side-empty">{t('No conversations yet.')}</div>
+              ) : (
+                assistantConversations.map((conversation) => (
+                  <button
+                    key={conversation.id}
+                    className={`project-link assistant-conversation-link ${assistantPane === 'chat' && selectedConversationId === conversation.id ? 'active' : ''}`}
+                    onClick={() => onSelectConversation(conversation.id)}
+                    title={conversation.title}
+                    type="button"
+                  >
+                    <MessageSquare size={15} strokeWidth={1.8} className="project-icon" />
+                    <span className="project-link-name">{conversation.title}</span>
+                    <span className="project-count">{timeAgo(conversation.updated_at, locale)}</span>
+                  </button>
+                ))
+              )}
+            </div>
+
+            <div className="side-section side-grow">
+              <div className="side-label-row">
+                <span className="side-label">{t('Automations')}</span>
+                <button className="mini-btn" onClick={onNewAutomation} title={t('New automation')} type="button">
+                  <Plus size={14} />
+                </button>
+              </div>
+              {automations.length === 0 ? (
+                <div className="side-empty">
+                  {t('No automations yet. Create one here or ask the Assistant in chat.')}
+                </div>
+              ) : (
+                automations.map((automation) => (
+                  <button
+                    key={automation.id}
+                    className={`project-link ${assistantPane === 'automation' && selectedAutomationId === automation.id ? 'active' : ''}`}
+                    onClick={() => onSelectAutomation(automation.id)}
+                    title={automation.name}
+                    type="button"
+                  >
+                    <CalendarClock size={15} strokeWidth={1.8} className="project-icon" />
+                    <span className="project-link-name">{automation.name}</span>
+                    <span className={`automation-side-dot ${automation.enabled ? 'on' : 'off'}`} />
+                  </button>
+                ))
+              )}
+            </div>
+
+            <div className="side-section side-deps-section">
+              <div className="side-label-row">
+                <span className="side-label">{t('Settings')}</span>
+              </div>
+              <button
+                className={`project-link ${assistantPane === 'settings' ? 'active' : ''}`}
+                onClick={onOpenAssistantSettings}
+                type="button"
+              >
+                <Settings2 size={15} strokeWidth={1.8} className="project-icon" />
+                <span className="project-link-name">{t('Assistant settings')}</span>
+              </button>
+              <div className="side-empty assistant-default-note">
+                {defaultAgent
+                  ? t('Default Agent: {name}', { name: defaultAgent.name })
+                  : t('No default Agent yet')}
+              </div>
             </div>
           </>
         )}
