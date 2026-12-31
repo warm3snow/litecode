@@ -5,6 +5,19 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.9] - 2026-12-30
+
+### Fixed
+
+- **Slow startup and brief daemon unavailability** — the daemon now starts its HTTP server and reports ready immediately, then performs Agent Runtime detection and npm version checks in the background. Runtime version and login probes run asynchronously and concurrently instead of blocking the event loop, bootstrap requests return a fast local snapshot, and the UI refreshes automatically when detection completes.
+
+### Release artifacts
+
+- macOS arm64: `litecode-0.1.9-macos-arm64.dmg`
+- macOS x64: `litecode-0.1.9-macos-x64.dmg`
+- Linux x64: `litecode-0.1.9-linux-x64.deb`, `litecode-0.1.9-linux-x64.AppImage`
+- Windows x64: `litecode-0.1.9-windows-x64-setup.exe`
+
 ## [0.1.8] - 2026-12-30
 
 ### Fixed

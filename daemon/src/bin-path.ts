@@ -75,6 +75,16 @@ export function findExecutable(
   return null;
 }
 
+function parseVersionOutput(raw: string): string | undefined {
+  const match = raw.match(/\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?/);
+  if (match) return match[0];
+  const first = raw
+    .split('\n')
+    .map((line) => line.replace(/\x1b\[[0-9;]*m/g, '').trim())
+    .find(Boolean);
+  return first?.slice(0, 80);
+}
+
 export function readVersion(bin: string, timeoutMs = 3000): string | undefined {
   try {
     const proc = Bun.spawnSync({
@@ -84,14 +94,38 @@ export function readVersion(bin: string, timeoutMs = 3000): string | undefined {
       timeout: timeoutMs,
       env: augmentedEnv(),
     });
-    const raw = `${proc.stdout.toString()}\n${proc.stderr.toString()}`;
-    const match = raw.match(/\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?/);
-    if (match) return match[0];
-    const first = raw
-      .split('\n')
-      .map((line) => line.replace(/\x1b\[[0-9;]*m/g, '').trim())
-      .find(Boolean);
-    return first?.slice(0, 80);
+    return parseVersionOutput(`${proc.stdout.toString()}\n${proc.stderr.toString()}`);
+  } catch {
+    return undefined;
+  }
+}
+
+export async function readVersionAsync(bin: string, timeoutMs = 3000): Promise<string | undefined> {
+  try {
+    const proc = Bun.spawn({
+      cmd: [bin, '--version'],
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: augmentedEnv(),
+    });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        proc.kill();
+      } catch {
+        /* already exited */
+      }
+    }, timeoutMs);
+    const [stdout, stderr] = await Promise.all([
+      new Response(proc.stdout as ReadableStream<Uint8Array>).text().catch(() => ''),
+      new Response(proc.stderr as ReadableStream<Uint8Array>).text().catch(() => ''),
+      proc.exited.catch(() => 0),
+    ]);
+    clearTimeout(timer);
+    if (timedOut) return undefined;
+    return parseVersionOutput(`${stdout}\n${stderr}`);
   } catch {
     return undefined;
   }

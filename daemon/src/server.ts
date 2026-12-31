@@ -2,7 +2,7 @@ import type { ServerWebSocket } from 'bun';
 import type { EventBus } from './bus';
 import { listWorkspaceDirectory, readWorkspaceFile, resolveWorkspaceFile, searchWorkspaceFiles } from './files';
 import { collectFileDiff, collectProjectChanges, collectTaskChanges, collectTaskFileDiff } from './git';
-import { detectAllProviders, getProviderMeta, installProvider, refreshProviderLogin } from './providers';
+import { getProviderMeta, getProvidersSnapshot, installProvider, refreshProviderLogin } from './providers';
 import { discoverLocalSkills, readLocalSkillBundle } from './skills';
 import type { Runner, RunnerEvent } from './runner';
 import { NotFoundError, Store, ValidationError } from './store';
@@ -294,7 +294,7 @@ export function startServer(options: ServerOptions): ServerHandle {
       const customRuntimes = store.listCustomRuntimes();
       return json({
         version,
-        providers: detectAllProviders(customRuntimes),
+        providers: getProvidersSnapshot(customRuntimes),
         projects: store.listProjects(),
         agents: store.listAgents(),
         issues: store.listIssues(),
@@ -304,14 +304,14 @@ export function startServer(options: ServerOptions): ServerHandle {
     }
 
     if (method === 'GET' && path === '/api/providers') {
-      return json(detectAllProviders(store.listCustomRuntimes()));
+      return json(getProvidersSnapshot(store.listCustomRuntimes()));
     }
 
     match = path.match(/^\/api\/providers\/([^/]+)\/refresh-login$/);
     if (match) {
       const id = decodeURIComponent(match[1]);
       if (method === 'POST') {
-        const provider = refreshProviderLogin(id);
+        const provider = await refreshProviderLogin(id);
         if (!provider) throw new NotFoundError('Agent Runtime not found');
         broadcast({ type: 'providers.updated' });
         return json(provider);

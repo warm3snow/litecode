@@ -2,9 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { EventBus } from './bus';
 import { dataDir, dbFile, workspaceRoot } from './paths';
-import { prefetchLatestVersions, detectProviders } from './providers';
+import { applyLatestVersionsToDetectionCache, detectAllProvidersAsync, prefetchLatestVersions } from './providers';
 import { Runner, type RunnerEvent } from './runner';
-import { startServer } from './server';
+import { startServer, type ServerHandle } from './server';
 import { Store } from './store';
 import { VERSION } from './version';
 
@@ -16,6 +16,26 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
 
 function log(message: string): void {
   process.stderr.write(`[litecode-daemon] ${message}\n`);
+}
+
+/** Warm provider status in the background after the HTTP server is already accepting requests. */
+function warmProviders(server: ServerHandle, store: Store): void {
+  void (async () => {
+    try {
+      await detectAllProvidersAsync(store.listCustomRuntimes(), true);
+      server.broadcast({ type: 'providers.updated' });
+    } catch (err) {
+      log(`provider detection failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    try {
+      await prefetchLatestVersions();
+      if (applyLatestVersionsToDetectionCache()) {
+        server.broadcast({ type: 'providers.updated' });
+      }
+    } catch (err) {
+      log(`provider version check failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  })();
 }
 
 async function main(): Promise<void> {
@@ -47,10 +67,6 @@ async function main(): Promise<void> {
   mkdirSync(dataDir(), { recursive: true, mode: 0o700 });
   const store = new Store(dbFile());
 
-  // Agent Runtime detection and latest-version checks happen once at startup and stay cached.
-  await prefetchLatestVersions();
-  detectProviders();
-
   const recovered = store.recoverStaleRuns();
   if (recovered.length) log(`recovered ${recovered.length} interrupted run(s)`);
 
@@ -74,6 +90,7 @@ async function main(): Promise<void> {
   };
   process.stdout.write(`LITECODE_READY=${JSON.stringify(ready)}\n`);
   log(`listening on ${server.url} (data: ${dataDir()})`);
+  warmProviders(server, store);
 
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {

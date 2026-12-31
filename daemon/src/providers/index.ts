@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { augmentedEnv, findExecutable, readVersion } from '../bin-path';
+import { augmentedEnv, findExecutable, readVersion, readVersionAsync } from '../bin-path';
 import type { Agent, Comment, CustomRuntime, Issue, Project, ProviderId } from '../types';
 import { runAcpTurn } from './acp';
 import { ACP_AGENT_SPECS, type AcpAgentSpec } from './acp-specs';
@@ -274,10 +274,45 @@ export async function prefetchLatestVersions(): Promise<void> {
       if (latest) latestVersionCache.set(pkg, latest);
     }),
   );
-  detectionCache = null;
 }
 
 let detectionCache: ProviderDetection[] | null = null;
+let detectionPromise: Promise<ProviderDetection[]> | null = null;
+
+/** Apply fetched npm versions to an existing detection cache without re-probing local CLIs. */
+export function applyLatestVersionsToDetectionCache(): boolean {
+  if (!detectionCache) return false;
+  let changed = false;
+  detectionCache = detectionCache.map((provider) => {
+    if (provider.id === 'custom' || provider.manual) return provider;
+    const meta = getProviderMeta(provider.id);
+    if (!meta) return provider;
+    const latest = meta.npmPackage ? latestVersionCache.get(meta.npmPackage) : undefined;
+    const updateAvailable = Boolean(
+      provider.installed && latest && provider.version && compareVersions(latest, provider.version) > 0,
+    );
+    const plan = resolveInstallCommand(meta, {
+      ...provider,
+      latest_version: latest,
+      update_available: updateAvailable,
+    });
+    const next: ProviderDetection = {
+      ...provider,
+      ...(latest ? { latest_version: latest } : {}),
+      update_available: updateAvailable,
+      can_update: Boolean(updateAvailable && plan),
+    };
+    if (
+      next.latest_version !== provider.latest_version ||
+      next.update_available !== provider.update_available ||
+      next.can_update !== provider.can_update
+    ) {
+      changed = true;
+    }
+    return next;
+  });
+  return changed;
+}
 
 function resolveInstallCommand(meta: ProviderMeta, detection: ProviderDetection): string[] | null {
   if (meta.kind === 'manual' || meta.id === 'custom') return null;
@@ -343,6 +378,22 @@ function hasAuthFile(file: string): boolean {
   }
 }
 
+function parseLoginProbe(meta: ProviderMeta, output: string | null): boolean | undefined {
+  if (!output) return undefined;
+  if (meta.id === 'claude') {
+    try {
+      const parsed = JSON.parse(output.trim()) as { loggedIn?: unknown };
+      if (typeof parsed.loggedIn === 'boolean') return parsed.loggedIn;
+    } catch {
+      /* fall through to text parsing */
+    }
+  }
+  const lower = output.toLowerCase();
+  if (/not logged in|logged out|login required/.test(lower)) return false;
+  if (/logged in|authenticated/.test(lower)) return true;
+  return undefined;
+}
+
 function probeLoginCommand(bin: string, args: string[], timeoutMs = 1800): string | null {
   try {
     const proc = Bun.spawnSync({
@@ -358,32 +409,43 @@ function probeLoginCommand(bin: string, args: string[], timeoutMs = 1800): strin
   }
 }
 
-function loginStatus(meta: ProviderMeta, bin?: string): boolean | undefined {
-  const home = homedir();
-  if (meta.id === 'claude' && bin) {
-    const output = probeLoginCommand(bin, ['auth', 'status']);
-    if (output) {
+async function probeLoginCommandAsync(
+  bin: string,
+  args: string[],
+  timeoutMs = 1800,
+): Promise<string | null> {
+  try {
+    const proc = Bun.spawn({
+      cmd: [bin, ...args],
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: augmentedEnv(),
+    });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
       try {
-        const parsed = JSON.parse(output.trim()) as { loggedIn?: unknown };
-        if (typeof parsed.loggedIn === 'boolean') return parsed.loggedIn;
+        proc.kill();
       } catch {
-        /* fall through to text parsing */
+        /* already exited */
       }
-      const lower = output.toLowerCase();
-      if (/not logged in|logged out|login required/.test(lower)) return false;
-      if (/logged in|authenticated/.test(lower)) return true;
-    }
-    return hasAuthFile(join(home, '.claude', '.credentials.json'));
+    }, timeoutMs);
+    const [stdout, stderr] = await Promise.all([
+      new Response(proc.stdout as ReadableStream<Uint8Array>).text().catch(() => ''),
+      new Response(proc.stderr as ReadableStream<Uint8Array>).text().catch(() => ''),
+      proc.exited.catch(() => 0),
+    ]);
+    clearTimeout(timer);
+    if (timedOut) return null;
+    return `${stdout}\n${stderr}`;
+  } catch {
+    return null;
   }
-  if (meta.id === 'codex' && bin) {
-    const output = probeLoginCommand(bin, ['login', 'status'], 1500);
-    if (output) {
-      const lower = output.toLowerCase();
-      if (/not logged in|logged out|login required/.test(lower)) return false;
-      if (/logged in|authenticated/.test(lower)) return true;
-    }
-    return hasAuthFile(join(home, '.codex', 'auth.json'));
-  }
+}
+
+function fileBasedLoginStatus(meta: ProviderMeta): boolean | undefined {
+  const home = homedir();
   if (meta.id === 'qoder') {
     // Official qodercli login stores the session under ~/.qoder/.auth/user (or user.<env>).
     const authDir = join(home, '.qoder', '.auth');
@@ -413,53 +475,159 @@ function loginStatus(meta: ProviderMeta, bin?: string): boolean | undefined {
   return dirs.some((dir) => existsSync(join(home, dir)));
 }
 
+function loginStatus(meta: ProviderMeta, bin?: string): boolean | undefined {
+  const home = homedir();
+  if (meta.id === 'claude' && bin) {
+    const parsed = parseLoginProbe(meta, probeLoginCommand(bin, ['auth', 'status']));
+    if (parsed !== undefined) return parsed;
+    return hasAuthFile(join(home, '.claude', '.credentials.json'));
+  }
+  if (meta.id === 'codex' && bin) {
+    const parsed = parseLoginProbe(meta, probeLoginCommand(bin, ['login', 'status'], 1500));
+    if (parsed !== undefined) return parsed;
+    return hasAuthFile(join(home, '.codex', 'auth.json'));
+  }
+  return fileBasedLoginStatus(meta);
+}
+
+async function loginStatusAsync(meta: ProviderMeta, bin?: string): Promise<boolean | undefined> {
+  const home = homedir();
+  if (meta.id === 'claude' && bin) {
+    const parsed = parseLoginProbe(meta, await probeLoginCommandAsync(bin, ['auth', 'status']));
+    if (parsed !== undefined) return parsed;
+    return hasAuthFile(join(home, '.claude', '.credentials.json'));
+  }
+  if (meta.id === 'codex' && bin) {
+    const parsed = parseLoginProbe(meta, await probeLoginCommandAsync(bin, ['login', 'status'], 1500));
+    if (parsed !== undefined) return parsed;
+    return hasAuthFile(join(home, '.codex', 'auth.json'));
+  }
+  return fileBasedLoginStatus(meta);
+}
+
+function buildDetection(
+  meta: ProviderMeta,
+  bin: string | null,
+  installed: boolean,
+  rawVersion: string | undefined,
+  loggedIn: boolean | undefined,
+): ProviderDetection {
+  const version = rawVersion && /\d+\.\d+/.test(rawVersion) ? rawVersion.slice(0, 40) : undefined;
+  const latest = meta.npmPackage ? latestVersionCache.get(meta.npmPackage) : undefined;
+  const updateAvailable = Boolean(installed && latest && version && compareVersions(latest, version) > 0);
+  const detection: ProviderDetection = {
+    ...meta,
+    installed,
+    ...(bin ? { path: bin } : {}),
+    ...(version ? { version } : {}),
+    ...(latest ? { latest_version: latest } : {}),
+    update_available: updateAvailable,
+  };
+  const plan = resolveInstallCommand(meta, detection);
+  detection.can_update = Boolean(updateAvailable && plan);
+  detection.can_download = Boolean(!installed && plan);
+  const loginRequired = meta.login_required !== false;
+  detection.login_required = loginRequired;
+  if (installed && loginRequired) detection.logged_in = loggedIn;
+  return detection;
+}
+
 /** Detect local CLIs once at startup; results stay cached until an explicit install/update refresh. */
 export function detectProviders(fresh = false): ProviderDetection[] {
   if (!fresh && detectionCache) return detectionCache;
   const data = PROVIDERS.map((meta) => {
-    const base: ProviderDetection = { ...meta, installed: false };
     if (meta.id === 'custom') {
-      return { ...base, installed: true, manual: true };
+      return { ...meta, installed: true, manual: true };
     }
     const override = process.env[`LITECODE_${String(meta.id).toUpperCase()}_PATH`]?.trim();
     const bin = (override && findExecutable(override)) || findExecutable(meta.commands);
     const installed = Boolean(bin);
     const rawVersion = bin ? versionFromPath(bin) ?? readVersion(bin, 1200) : undefined;
-    const version = rawVersion && /\d+\.\d+/.test(rawVersion) ? rawVersion.slice(0, 40) : undefined;
-    const latest = meta.npmPackage ? latestVersionCache.get(meta.npmPackage) : undefined;
-    const updateAvailable = Boolean(installed && latest && version && compareVersions(latest, version) > 0);
-    const detection: ProviderDetection = {
-      ...base,
-      installed,
-      ...(bin ? { path: bin } : {}),
-      ...(version ? { version } : {}),
-      ...(latest ? { latest_version: latest } : {}),
-      update_available: updateAvailable,
-    };
-    const plan = resolveInstallCommand(meta, detection);
-    detection.can_update = Boolean(updateAvailable && plan);
-    detection.can_download = Boolean(!installed && plan);
     const loginRequired = meta.login_required !== false;
-    detection.login_required = loginRequired;
-    if (installed && loginRequired) detection.logged_in = loginStatus(meta, bin ?? undefined);
-    return detection;
+    const loggedIn = installed && loginRequired ? loginStatus(meta, bin ?? undefined) : undefined;
+    return buildDetection(meta, bin, installed, rawVersion, loggedIn);
   });
   detectionCache = data;
   return data;
 }
 
+/** Non-blocking detection for daemon startup so HTTP requests are served immediately. */
+export async function detectProvidersAsync(fresh = false): Promise<ProviderDetection[]> {
+  if (!fresh && detectionCache) return detectionCache;
+  if (detectionPromise) return detectionPromise;
+  const run = (async () => {
+    const data = await Promise.all(
+      PROVIDERS.map(async (meta) => {
+        if (meta.id === 'custom') {
+          return { ...meta, installed: true, manual: true };
+        }
+        const override = process.env[`LITECODE_${String(meta.id).toUpperCase()}_PATH`]?.trim();
+        const bin = (override && findExecutable(override)) || findExecutable(meta.commands);
+        const installed = Boolean(bin);
+        const loginRequired = meta.login_required !== false;
+        const [rawVersion, loggedIn] = await Promise.all([
+          bin
+            ? Promise.resolve(versionFromPath(bin)).then((cached) => cached ?? readVersionAsync(bin, 1200))
+            : Promise.resolve(undefined),
+          installed && loginRequired ? loginStatusAsync(meta, bin ?? undefined) : Promise.resolve(undefined),
+        ]);
+        return buildDetection(meta, bin, installed, rawVersion, loggedIn);
+      }),
+    );
+    detectionCache = data;
+    return data;
+  })();
+  detectionPromise = run;
+  try {
+    return await run;
+  } finally {
+    if (detectionPromise === run) detectionPromise = null;
+  }
+}
+
+/** Fast metadata snapshot used before background detection finishes (no subprocesses). */
+function buildFallbackBuiltinProviders(): ProviderDetection[] {
+  return PROVIDERS.map((meta) => {
+    if (meta.id === 'custom') {
+      return { ...meta, installed: true, manual: true };
+    }
+    const override = process.env[`LITECODE_${String(meta.id).toUpperCase()}_PATH`]?.trim();
+    const bin = (override && findExecutable(override)) || findExecutable(meta.commands);
+    const installed = Boolean(bin);
+    const rawVersion = bin ? versionFromPath(bin) : undefined;
+    const version = rawVersion && /\d+\.\d+/.test(rawVersion) ? rawVersion.slice(0, 40) : undefined;
+    return {
+      ...meta,
+      installed,
+      ...(bin ? { path: bin } : {}),
+      ...(version ? { version } : {}),
+      update_available: false,
+      can_update: false,
+      can_download: false,
+      login_required: meta.login_required !== false,
+    };
+  });
+}
+
 const customDetectionCache = new Map<string, { key: string; detection: ProviderDetection }>();
 
-function customRuntimeDetection(runtime: CustomRuntime, fresh = false): ProviderDetection {
-  const cacheKey = `${runtime.updated_at}:${runtime.name}:${runtime.command}:${runtime.args.join('\u0000')}`;
-  const cached = customDetectionCache.get(runtime.id);
-  if (!fresh && cached && cached.key === cacheKey) return cached.detection;
+function customRuntimeCacheKey(runtime: CustomRuntime): string {
+  return `${runtime.updated_at}:${runtime.name}:${runtime.command}:${runtime.args.join('\u0000')}`;
+}
+
+function customRuntimeBin(runtime: CustomRuntime): string | null {
   const command = runtime.command.trim();
   const candidate = command.includes('/') && !isAbsolute(command) ? join(process.cwd(), command) : command;
-  const bin = command ? findExecutable(candidate) : null;
-  const rawVersion = bin ? readVersion(bin) : undefined;
+  return command ? findExecutable(candidate) : null;
+}
+
+function buildCustomRuntimeDetection(
+  runtime: CustomRuntime,
+  bin: string | null,
+  rawVersion?: string,
+): ProviderDetection {
   const version = rawVersion && /\d+\.\d+/.test(rawVersion) ? rawVersion.slice(0, 40) : undefined;
-  const detection: ProviderDetection = {
+  return {
     id: `custom:${runtime.id}` as ProviderId,
     kind: 'manual',
     displayName: runtime.name,
@@ -476,29 +644,62 @@ function customRuntimeDetection(runtime: CustomRuntime, fresh = false): Provider
     can_update: false,
     can_download: false,
   };
+}
+
+async function customRuntimeDetectionAsync(runtime: CustomRuntime, fresh = false): Promise<ProviderDetection> {
+  const cacheKey = customRuntimeCacheKey(runtime);
+  const cached = customDetectionCache.get(runtime.id);
+  if (!fresh && cached && cached.key === cacheKey) return cached.detection;
+  const bin = customRuntimeBin(runtime);
+  const rawVersion = bin ? await readVersionAsync(bin, 1500) : undefined;
+  const detection = buildCustomRuntimeDetection(runtime, bin, rawVersion);
   customDetectionCache.set(runtime.id, { key: cacheKey, detection });
   return detection;
 }
 
-export function detectAllProviders(customRuntimes: CustomRuntime[] = [], fresh = false): ProviderDetection[] {
-  const builtins = detectProviders(fresh);
-  const customDetections = customRuntimes.map((runtime) => customRuntimeDetection(runtime, fresh));
+function customRuntimeSnapshot(runtime: CustomRuntime): ProviderDetection {
+  const cacheKey = customRuntimeCacheKey(runtime);
+  const cached = customDetectionCache.get(runtime.id);
+  if (cached && cached.key === cacheKey) return cached.detection;
+  const bin = customRuntimeBin(runtime);
+  const rawVersion = bin ? versionFromPath(bin) : undefined;
+  return buildCustomRuntimeDetection(runtime, bin, rawVersion);
+}
+
+/** Non-blocking provider snapshot for API responses; falls back to fast metadata until detection finishes. */
+export function getProvidersSnapshot(customRuntimes: CustomRuntime[] = []): ProviderDetection[] {
+  const builtins = detectionCache ?? buildFallbackBuiltinProviders();
+  const customDetections = customRuntimes.map(customRuntimeSnapshot);
   const withoutTemplate = builtins.filter((provider) => provider.id !== 'custom');
   const template = builtins.find((provider) => provider.id === 'custom');
   return template ? [...withoutTemplate, ...customDetections, template] : [...withoutTemplate, ...customDetections];
 }
 
-export function refreshProviderLogin(id: string): ProviderDetection | null {
+export async function detectAllProvidersAsync(
+  customRuntimes: CustomRuntime[] = [],
+  fresh = false,
+): Promise<ProviderDetection[]> {
+  const [builtins, customDetections] = await Promise.all([
+    detectProvidersAsync(fresh),
+    Promise.all(customRuntimes.map((runtime) => customRuntimeDetectionAsync(runtime, fresh))),
+  ]);
+  const withoutTemplate = builtins.filter((provider) => provider.id !== 'custom');
+  const template = builtins.find((provider) => provider.id === 'custom');
+  return template ? [...withoutTemplate, ...customDetections, template] : [...withoutTemplate, ...customDetections];
+}
+
+export async function refreshProviderLogin(id: string): Promise<ProviderDetection | null> {
   const meta = getProviderMeta(id);
   if (!meta || meta.kind === 'manual') return null;
-  const list = detectProviders();
+  const list = await detectProvidersAsync();
   const current = list.find((provider) => provider.id === id);
   if (!current) return null;
   const loginRequired = meta.login_required !== false;
   const updated: ProviderDetection = {
     ...current,
     login_required: loginRequired,
-    logged_in: current.installed && loginRequired ? loginStatus(meta, current.path) : undefined,
+    logged_in:
+      current.installed && loginRequired ? await loginStatusAsync(meta, current.path) : undefined,
   };
   if (detectionCache) {
     detectionCache = detectionCache.map((provider) => (provider.id === id ? updated : provider));
@@ -509,7 +710,7 @@ export function refreshProviderLogin(id: string): ProviderDetection | null {
 export async function installProvider(id: string): Promise<ProviderDetection> {
   const meta = getProviderMeta(id);
   if (!meta) throw new Error(`Unknown Agent Runtime: ${id}`);
-  const current = detectProviders(true).find((provider) => provider.id === id);
+  const current = (await detectProvidersAsync(true)).find((provider) => provider.id === id);
   if (!current) throw new Error(`Unknown Agent Runtime: ${id}`);
   const cmd = resolveInstallCommand(meta, current);
   if (!cmd) throw new Error('No automatic install or update method is available for this runtime');
@@ -542,7 +743,7 @@ export async function installProvider(id: string): Promise<ProviderDetection> {
     const latest = await fetchLatestNpmVersion(meta.npmPackage);
     if (latest) latestVersionCache.set(meta.npmPackage, latest);
   }
-  const fresh = detectProviders(true);
+  const fresh = await detectProvidersAsync(true);
   return fresh.find((provider) => provider.id === id)!;
 }
 

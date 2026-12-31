@@ -15,13 +15,13 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - **Review model:** an Agent's result is posted as a comment and waits in To Review. Accept it to close the task, or send a comment with screenshots: the task returns to To Do and, with Auto-run enabled, starts the assigned Agent again in the same session. Comments sent while a run is in progress are queued and run in order. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
 - **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, built-in workspace under `~/.litecode/workspaces/`.
 - **Runtime management:** the Agent Runtime page shows signed-in/sign-in-required status for installed runtimes, marks configuration-only runtimes (OpenCode, Cline, Goose, Kilo Code, OMP) as no sign-in required, opens each runtime's own official CLI login command in the system terminal (no unified Litecode login or stored credentials), shows an update/download arrow when a newer version or missing runtime is detected at startup, and lets you add custom runtimes.
-- **Current version:** 0.1.8.
+- **Current version:** 0.1.9.
 - **License:** MIT.
 
-## What's new in 0.1.8
+## What's new in 0.1.9
 
-- Sidebar footer layout fix: shortened daemon status labels, prevented the title, version, and update icon from overlapping, and fixed progress bar spacing.
-- Kept the compact refresh icon beside the version number for in-app updates.
+- Faster startup: the daemon starts listening immediately, while Agent Runtime detection and latest-version checks run in the background without blocking the UI or API.
+- Runtime probes now run asynchronously and concurrently; bootstrap responses return a fast local snapshot and refresh automatically when detection finishes.
 
 ## Primary links
 
