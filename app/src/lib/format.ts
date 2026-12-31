@@ -1,3 +1,4 @@
+import type { Locale } from './locales';
 import type { IssuePriority, IssueStatus, RunStatus } from './types';
 
 export const ISSUE_STATUS_ORDER: IssueStatus[] = ['todo', 'in_progress', 'in_review', 'done'];
@@ -85,7 +86,7 @@ export function initials(name: string): string {
   return [...clean].slice(0, 2).join('').toUpperCase();
 }
 
-export function timeAgo(ts: number, locale: 'en' | 'zh' = 'en'): string {
+export function timeAgo(ts: number, locale: Locale = 'en'): string {
   const diff = Date.now() - ts;
   if (locale === 'zh') {
     if (diff < 60_000) return '刚刚';

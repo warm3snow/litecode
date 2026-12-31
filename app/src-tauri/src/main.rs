@@ -16,6 +16,12 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
 const UPDATE_ENDPOINT_DEFAULT: &str =
     "https://api.github.com/repos/warm3snow/litecode/releases/latest";
+const UPDATE_LATEST_URL: &str = "https://github.com/warm3snow/litecode/releases/latest";
+const UPDATE_TAG_URL_PREFIX: &str = "https://github.com/warm3snow/litecode/releases/tag/";
+const UPDATE_EXPANDED_ASSETS_URL_PREFIX: &str =
+    "https://github.com/warm3snow/litecode/releases/expanded_assets/";
+const UPDATE_ASSET_PATH_PREFIX: &str = "/warm3snow/litecode/releases/download/";
+const UPDATE_CACHE_TTL: Duration = Duration::from_secs(10 * 60);
 const UPDATE_PROGRESS_EVENT: &str = "app-update-progress";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -321,8 +327,6 @@ fn curl_get_text(url: &str, max_time_secs: u64) -> Result<String, String> {
             "--max-time",
             &max_time_secs.to_string(),
             "-H",
-            "Accept: application/vnd.github+json",
-            "-H",
             "User-Agent: Litecode",
         ])
         .arg(url)
@@ -338,6 +342,95 @@ fn curl_get_text(url: &str, max_time_secs: u64) -> Result<String, String> {
         });
     }
     String::from_utf8(output.stdout).map_err(|e| format!("Invalid update response: {e}"))
+}
+
+struct CurlResponse {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+impl CurlResponse {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+fn parse_curl_headers(raw: &str, body: String) -> Result<CurlResponse, String> {
+    let normalized = raw.replace("\r\n", "\n");
+    let head = normalized
+        .split("\n\n")
+        .map(str::trim)
+        .filter(|block| !block.is_empty())
+        .last()
+        .ok_or_else(|| "Invalid update response".to_string())?;
+    let mut lines = head.lines();
+    let status = lines
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|value| value.parse::<u16>().ok())
+        .ok_or_else(|| "Invalid update response".to_string())?;
+    let headers = lines
+        .filter_map(|line| line.split_once(':'))
+        .map(|(key, value)| (key.trim().to_string(), value.trim().to_string()))
+        .collect();
+    Ok(CurlResponse {
+        status,
+        headers,
+        body,
+    })
+}
+
+fn curl_get_response(url: &str, max_time_secs: u64) -> Result<CurlResponse, String> {
+    let body_path = std::env::temp_dir().join(format!(
+        "litecode-update-{}-{}.tmp",
+        std::process::id(),
+        random_token()
+    ));
+    let output = Command::new(curl_program())
+        .args([
+            "-sS",
+            "--max-time",
+            &max_time_secs.to_string(),
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            "User-Agent: Litecode",
+            "-D",
+            "-",
+            "-o",
+        ])
+        .arg(&body_path)
+        .arg(url)
+        .output()
+        .map_err(|e| format!("Unable to check for updates: {e}"))?;
+    let result = (|| -> Result<CurlResponse, String> {
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let detail = stderr.trim();
+            return Err(if detail.is_empty() {
+                format!("Update check failed (curl exited with {})", output.status)
+            } else {
+                format!("Update check failed: {detail}")
+            });
+        }
+        let headers = String::from_utf8_lossy(&output.stdout);
+        let body =
+            fs::read_to_string(&body_path).map_err(|e| format!("Invalid update response: {e}"))?;
+        parse_curl_headers(&headers, body)
+    })();
+    let _ = fs::remove_file(&body_path);
+    result
+}
+
+fn now_unix_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
 }
 
 fn version_parts(version: &str) -> Vec<u64> {
@@ -381,24 +474,196 @@ fn platform_asset_suffixes() -> Vec<&'static str> {
     }
 }
 
-fn check_for_update_blocking() -> Result<UpdateCheck, String> {
-    let endpoint = if cfg!(debug_assertions) {
-        std::env::var("LITECODE_UPDATE_ENDPOINT")
-            .ok()
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
+#[derive(Clone, Debug)]
+struct ReleaseAsset {
+    name: String,
+    url: String,
+    size: Option<u64>,
+    sha256: Option<String>,
+}
+
+struct CachedUpdateCheck {
+    key: String,
+    fetched_at: Instant,
+    check: UpdateCheck,
+}
+
+static UPDATE_CACHE: Mutex<Option<CachedUpdateCheck>> = Mutex::new(None);
+
+fn cached_update_check(key: &str) -> Option<UpdateCheck> {
+    let guard = UPDATE_CACHE.lock().ok()?;
+    let cached = guard.as_ref()?;
+    if cached.key == key && cached.fetched_at.elapsed() < UPDATE_CACHE_TTL {
+        Some(cached.check.clone())
     } else {
         None
     }
-    .unwrap_or_else(|| UPDATE_ENDPOINT_DEFAULT.to_string());
-    let body = curl_get_text(&endpoint, 20)?;
+}
+
+fn cache_update_check(key: &str, check: &UpdateCheck) {
+    if let Ok(mut guard) = UPDATE_CACHE.lock() {
+        *guard = Some(CachedUpdateCheck {
+            key: key.to_string(),
+            fetched_at: Instant::now(),
+            check: check.clone(),
+        });
+    }
+}
+
+fn normalize_version(tag: &str) -> String {
+    tag.trim().trim_start_matches('v').to_string()
+}
+
+fn parse_tag_from_release_url(url: &str) -> Option<String> {
+    let marker = "/releases/tag/";
+    let start = url.find(marker)? + marker.len();
+    let tag = url[start..].split(['?', '#', '/']).next()?.trim();
+    if tag.is_empty() {
+        None
+    } else {
+        Some(tag.to_string())
+    }
+}
+
+fn fetch_latest_tag_via_redirect() -> Result<String, String> {
+    let null_output = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    let output = Command::new(curl_program())
+        .args([
+            "-sS",
+            "-I",
+            "-L",
+            "--max-time",
+            "15",
+            "-H",
+            "User-Agent: Litecode",
+            "-o",
+            null_output,
+            "-w",
+            "%{url_effective}",
+            UPDATE_LATEST_URL,
+        ])
+        .output()
+        .map_err(|e| format!("Unable to check for updates: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "Update check failed (curl exited with {})",
+            output.status
+        ));
+    }
+    let effective = String::from_utf8_lossy(&output.stdout);
+    parse_tag_from_release_url(effective.trim())
+        .ok_or_else(|| "Unable to resolve the latest release tag".to_string())
+}
+
+fn extract_attr_value<'a>(html: &'a str, attr: &str) -> Option<&'a str> {
+    let needle = format!("{attr}=\"");
+    let start = html.find(&needle)? + needle.len();
+    let rest = &html[start..];
+    let end = rest.find('"')?;
+    Some(&rest[..end])
+}
+
+fn parse_sha256(chunk: &str) -> Option<String> {
+    let mut search = chunk;
+    while let Some(index) = search.find("sha256:") {
+        let rest = &search[index + "sha256:".len()..];
+        let hex: String = rest
+            .chars()
+            .take_while(|ch| ch.is_ascii_hexdigit())
+            .take(64)
+            .collect();
+        if hex.len() == 64 {
+            return Some(hex.to_ascii_lowercase());
+        }
+        search = rest;
+    }
+    None
+}
+
+fn parse_asset_size(chunk: &str) -> Option<u64> {
+    for (unit, multiplier) in [
+        (" GB", 1024u64 * 1024 * 1024),
+        (" MB", 1024 * 1024),
+        (" KB", 1024),
+        (" Bytes", 1),
+    ] {
+        let needle = format!("{unit}</span>");
+        let Some(index) = chunk.find(&needle) else {
+            continue;
+        };
+        let number: String = chunk[..index]
+            .chars()
+            .rev()
+            .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
+        if let Ok(value) = number.parse::<f64>() {
+            return Some((value * multiplier as f64).round() as u64);
+        }
+    }
+    None
+}
+
+fn parse_release_page_assets(html: &str) -> Vec<ReleaseAsset> {
+    let mut assets = Vec::new();
+    for chunk in html.split("<li ").skip(1) {
+        let Some(href) = extract_attr_value(chunk, "href") else {
+            continue;
+        };
+        let path = href.split(['?', '#']).next().unwrap_or(href);
+        let relative = path.strip_prefix(UPDATE_ASSET_PATH_PREFIX).or_else(|| {
+            path.strip_prefix("https://github.com")
+                .and_then(|rest| rest.strip_prefix(UPDATE_ASSET_PATH_PREFIX))
+        });
+        let Some(relative) = relative else {
+            continue;
+        };
+        let Some(name) = relative.rsplit('/').next().filter(|name| !name.is_empty()) else {
+            continue;
+        };
+        let url = if path.starts_with("https://") {
+            path.to_string()
+        } else {
+            format!("https://github.com{path}")
+        };
+        assets.push(ReleaseAsset {
+            name: name.to_string(),
+            url,
+            size: parse_asset_size(chunk),
+            sha256: parse_sha256(chunk),
+        });
+    }
+    assets
+}
+
+fn pick_platform_asset(
+    assets: &[ReleaseAsset],
+) -> (Option<String>, Option<u64>, Option<String>, Option<String>) {
+    for suffix in platform_asset_suffixes() {
+        for asset in assets {
+            if asset.name.ends_with(suffix) && !asset.url.is_empty() {
+                return (
+                    Some(asset.url.clone()),
+                    asset.size,
+                    asset.sha256.clone(),
+                    Some(asset.name.clone()),
+                );
+            }
+        }
+    }
+    (None, None, None, None)
+}
+
+fn release_from_json(body: &str) -> Result<UpdateCheck, String> {
     let release: serde_json::Value =
-        serde_json::from_str(&body).map_err(|e| format!("Invalid update response: {e}"))?;
+        serde_json::from_str(body).map_err(|e| format!("Invalid update response: {e}"))?;
     let tag = release
         .get("tag_name")
         .and_then(|value| value.as_str())
         .ok_or_else(|| "Update response is missing a release tag".to_string())?;
-    let latest_version = tag.trim().trim_start_matches('v').to_string();
+    let latest_version = normalize_version(tag);
     let current_version = env!("CARGO_PKG_VERSION").to_string();
     let has_update = version_is_newer(&latest_version, &current_version);
     let release_url = release
@@ -406,41 +671,38 @@ fn check_for_update_blocking() -> Result<UpdateCheck, String> {
         .and_then(|value| value.as_str())
         .unwrap_or("https://github.com/warm3snow/litecode/releases/latest")
         .to_string();
-
-    let mut download_url = None;
-    let mut download_size = None;
-    let mut download_sha256 = None;
-    let mut asset_name = None;
-    if let Some(assets) = release.get("assets").and_then(|value| value.as_array()) {
-        'outer: for suffix in platform_asset_suffixes() {
-            for asset in assets {
-                let name = asset
-                    .get("name")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or("");
-                if !name.ends_with(suffix) {
-                    continue;
-                }
-                let url = asset
-                    .get("browser_download_url")
-                    .and_then(|value| value.as_str())
-                    .unwrap_or("");
-                if url.is_empty() {
-                    continue;
-                }
-                download_url = Some(url.to_string());
-                download_size = asset.get("size").and_then(|value| value.as_u64());
-                download_sha256 = asset
-                    .get("digest")
-                    .and_then(|value| value.as_str())
-                    .and_then(|value| value.strip_prefix("sha256:"))
-                    .map(|value| value.trim().to_ascii_lowercase())
-                    .filter(|value| !value.is_empty());
-                asset_name = Some(name.to_string());
-                break 'outer;
-            }
-        }
-    }
+    let assets: Vec<ReleaseAsset> = release
+        .get("assets")
+        .and_then(|value| value.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|asset| {
+                    let name = asset.get("name").and_then(|value| value.as_str())?;
+                    let url = asset
+                        .get("browser_download_url")
+                        .and_then(|value| value.as_str())?;
+                    if url.is_empty() {
+                        return None;
+                    }
+                    let size = asset.get("size").and_then(|value| value.as_u64());
+                    let sha256 = asset
+                        .get("digest")
+                        .and_then(|value| value.as_str())
+                        .and_then(|value| value.strip_prefix("sha256:"))
+                        .map(|value| value.trim().to_ascii_lowercase())
+                        .filter(|value| !value.is_empty());
+                    Some(ReleaseAsset {
+                        name: name.to_string(),
+                        url: url.to_string(),
+                        size,
+                        sha256,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let (download_url, download_size, download_sha256, asset_name) = pick_platform_asset(&assets);
 
     Ok(UpdateCheck {
         current_version,
@@ -452,6 +714,122 @@ fn check_for_update_blocking() -> Result<UpdateCheck, String> {
         download_sha256,
         asset_name,
     })
+}
+
+fn api_rate_limit_retry_at(response: &CurlResponse) -> Option<u64> {
+    if response.status != 403 && response.status != 429 {
+        return None;
+    }
+    let body_lower = response.body.to_ascii_lowercase();
+    let remaining = response.header("x-ratelimit-remaining").map(str::trim);
+    let rate_limited = response.status == 429
+        || remaining == Some("0")
+        || body_lower.contains("rate limit")
+        || response.header("retry-after").is_some();
+    if !rate_limited {
+        return None;
+    }
+    let now = now_unix_secs();
+    if let Some(reset) = response
+        .header("x-ratelimit-reset")
+        .and_then(|value| value.trim().parse::<u64>().ok())
+    {
+        return Some(reset.max(now + 1));
+    }
+    if let Some(retry_after) = response
+        .header("retry-after")
+        .and_then(|value| value.trim().parse::<u64>().ok())
+    {
+        return Some(now + retry_after.max(1));
+    }
+    Some(now + 60)
+}
+
+fn fetch_release_from_api(endpoint: &str) -> Result<UpdateCheck, String> {
+    if endpoint.starts_with("file://") {
+        let body = curl_get_text(endpoint, 20)?;
+        return release_from_json(&body);
+    }
+    let response = curl_get_response(endpoint, 20)?;
+    if let Some(retry_at) = api_rate_limit_retry_at(&response) {
+        return Err(format!("RATE_LIMIT:{retry_at}"));
+    }
+    if !(200..300).contains(&response.status) {
+        let detail: String = response.body.trim().chars().take(200).collect();
+        return Err(if detail.is_empty() {
+            format!("Update check failed (HTTP {})", response.status)
+        } else {
+            format!("Update check failed (HTTP {}): {detail}", response.status)
+        });
+    }
+    release_from_json(&response.body)
+}
+
+fn check_for_update_default() -> Result<UpdateCheck, String> {
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let tag = match fetch_latest_tag_via_redirect() {
+        Ok(tag) => tag,
+        Err(_) => return fetch_release_from_api(UPDATE_ENDPOINT_DEFAULT),
+    };
+    let latest_version = normalize_version(&tag);
+    let has_update = version_is_newer(&latest_version, &current_version);
+    let release_url = format!("{UPDATE_TAG_URL_PREFIX}{tag}");
+    if !has_update {
+        return Ok(UpdateCheck {
+            current_version,
+            latest_version,
+            has_update,
+            release_url,
+            download_url: None,
+            download_size: None,
+            download_sha256: None,
+            asset_name: None,
+        });
+    }
+    let assets_url = format!("{UPDATE_EXPANDED_ASSETS_URL_PREFIX}{tag}");
+    if let Ok(html) = curl_get_text(&assets_url, 20) {
+        let assets = parse_release_page_assets(&html);
+        if !assets.is_empty() {
+            let (download_url, download_size, download_sha256, asset_name) =
+                pick_platform_asset(&assets);
+            if download_url.is_none() || download_sha256.is_some() {
+                return Ok(UpdateCheck {
+                    current_version,
+                    latest_version,
+                    has_update,
+                    release_url,
+                    download_url,
+                    download_size,
+                    download_sha256,
+                    asset_name,
+                });
+            }
+        }
+    }
+    fetch_release_from_api(UPDATE_ENDPOINT_DEFAULT)
+}
+
+fn check_for_update_blocking() -> Result<UpdateCheck, String> {
+    let override_endpoint = if cfg!(debug_assertions) {
+        std::env::var("LITECODE_UPDATE_ENDPOINT")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    } else {
+        None
+    };
+    let cache_key = override_endpoint
+        .clone()
+        .unwrap_or_else(|| UPDATE_LATEST_URL.to_string());
+    if let Some(check) = cached_update_check(&cache_key) {
+        return Ok(check);
+    }
+    let check = match override_endpoint.as_deref() {
+        Some(endpoint) => fetch_release_from_api(endpoint)?,
+        None => check_for_update_default()?,
+    };
+    cache_update_check(&cache_key, &check);
+    Ok(check)
 }
 
 #[tauri::command]
@@ -996,4 +1374,93 @@ fn main() {
             }
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_tag_from_latest_redirect() {
+        assert_eq!(
+            parse_tag_from_release_url("https://github.com/warm3snow/litecode/releases/tag/v1.2.3"),
+            Some("v1.2.3".to_string())
+        );
+        assert_eq!(
+            parse_tag_from_release_url("https://github.com/warm3snow/litecode/releases/latest"),
+            None
+        );
+    }
+
+    #[test]
+    fn parses_assets_from_release_page_html() {
+        let html = r#"<ul data-view-component="true">
+<li data-view-component="true" class="Box-row">
+  <a href="/warm3snow/litecode/releases/download/v1.0.0/litecode-1.0.0-macos-x64.dmg" rel="nofollow">litecode-1.0.0-macos-x64.dmg</a>
+  <span>sha256:7a6436bfde8cd93fcaa2ed03d6d48da25eb9285c15ad5d4d31caed28e10d620a</span>
+  <span>72.9 MB</span>
+</li>
+</ul>"#;
+        let assets = parse_release_page_assets(html);
+        assert_eq!(assets.len(), 1);
+        assert_eq!(assets[0].name, "litecode-1.0.0-macos-x64.dmg");
+        assert_eq!(
+            assets[0].url,
+            "https://github.com/warm3snow/litecode/releases/download/v1.0.0/litecode-1.0.0-macos-x64.dmg"
+        );
+        assert_eq!(
+            assets[0].sha256.as_deref(),
+            Some("7a6436bfde8cd93fcaa2ed03d6d48da25eb9285c15ad5d4d31caed28e10d620a")
+        );
+        assert_eq!(assets[0].size, Some(76_441_190));
+    }
+
+    #[test]
+    fn picks_current_platform_asset() {
+        let suffix = platform_asset_suffixes()[0];
+        let assets = vec![ReleaseAsset {
+            name: format!("litecode-1.0.0{suffix}"),
+            url: "https://example.com/asset".to_string(),
+            size: Some(42),
+            sha256: Some("abc".to_string()),
+        }];
+        let (url, size, sha256, name) = pick_platform_asset(&assets);
+        assert_eq!(url.as_deref(), Some("https://example.com/asset"));
+        assert_eq!(size, Some(42));
+        assert_eq!(sha256.as_deref(), Some("abc"));
+        assert_eq!(
+            name.as_deref(),
+            Some(format!("litecode-1.0.0{suffix}").as_str())
+        );
+    }
+
+    #[test]
+    fn parses_final_curl_header_block() {
+        let raw = "HTTP/1.1 200 Connection established\r\n\r\nHTTP/2 403 \r\nx-ratelimit-remaining: 0\r\nx-ratelimit-reset: 123\r\n\r\n";
+        let response = parse_curl_headers(raw, "{}".to_string()).unwrap();
+        assert_eq!(response.status, 403);
+        assert_eq!(response.header("X-RateLimit-Reset"), Some("123"));
+    }
+
+    #[test]
+    fn detects_api_rate_limit_retry_time() {
+        let reset = now_unix_secs() + 300;
+        let response = CurlResponse {
+            status: 403,
+            headers: vec![
+                ("x-ratelimit-remaining".to_string(), "0".to_string()),
+                ("x-ratelimit-reset".to_string(), reset.to_string()),
+            ],
+            body: r#"{"message":"API rate limit exceeded"}"#.to_string(),
+        };
+        assert_eq!(api_rate_limit_retry_at(&response), Some(reset));
+        assert_eq!(
+            api_rate_limit_retry_at(&CurlResponse {
+                status: 404,
+                headers: Vec::new(),
+                body: "{}".to_string(),
+            }),
+            None
+        );
+    }
 }

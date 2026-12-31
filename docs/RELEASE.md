@@ -64,8 +64,8 @@ For release builds, run the platform build (for example `bun run build:mac-x64`)
 
 ## Update trust model
 
-- The in-app updater queries GitHub Releases `latest`, matches the platform asset, and downloads over HTTPS.
-- For HTTP(S) downloads, the updater requires the asset `digest` (`sha256:...`) reported by the GitHub API and verifies the downloaded file's SHA-256 before installing; a missing or mismatched digest aborts the update.
+- The in-app updater resolves the latest version from the GitHub `releases/latest` redirect, matches the platform asset from the release asset listing (cached for 10 minutes), and downloads over HTTPS. The GitHub Releases API is used only as a fallback; a rate-limited API response reports when the check can be retried.
+- For HTTP(S) downloads, the updater requires the GitHub-reported asset `digest` (`sha256:...`, from the release API or the release asset listing) and verifies the downloaded file's SHA-256 before installing; a missing or mismatched digest aborts the update.
 - `LITECODE_UPDATE_ENDPOINT` overrides the release endpoint only in debug builds for local testing.
 - Builds are currently ad-hoc signed on macOS (no Developer ID notarization); Gatekeeper may require right-click → Open on first launch. Add signing/notarization secrets to CI before distributing to non-technical users.
 - Updating an app installed in a non-writable location requires manual installation; the updater reports a permission error instead of escalating.

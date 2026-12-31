@@ -1,6 +1,12 @@
 import zh from './zh';
 
-export type Locale = 'en' | 'zh';
+/** English is the source language: message keys are the English templates. */
+export const MESSAGES = {
+  en: {} as Record<string, string>,
+  zh,
+};
+
+export type Locale = keyof typeof MESSAGES;
 
 export interface LocaleMeta {
   id: Locale;
@@ -12,11 +18,5 @@ export const LOCALES: LocaleMeta[] = [
   { id: 'en', label: 'English', htmlLang: 'en' },
   { id: 'zh', label: '中文', htmlLang: 'zh-CN' },
 ];
-
-/** English is the source language: message keys are the English templates. */
-export const MESSAGES: Record<Locale, Record<string, string>> = {
-  en: {},
-  zh,
-};
 
 export const DEFAULT_LOCALE: Locale = 'en';

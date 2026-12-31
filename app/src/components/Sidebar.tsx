@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bot, Circle, Cpu, Folder, FolderKanban, Layers, LayoutGrid, Loader2, PanelLeftClose, PanelLeftOpen, Plus, Radio, RefreshCw, Sparkles, Zap } from 'lucide-react';
-import { useI18n } from '../lib/i18n';
+import { isLocale, useI18n } from '../lib/i18n';
+import { LOCALES } from '../lib/locales';
 import type { Agent, AppUpdateState, Project, ProviderDetection, Skill } from '../lib/types';
 import { BrandMark } from './BrandMark';
 
@@ -333,15 +334,21 @@ export function Sidebar({
           </div>
           <div className="sidebar-social-row">
             <span className="sidebar-social-note">{t('MIT licensed')}</span>
-            <button
-              className="lang-toggle"
-              onClick={() => setLocale(locale === 'en' ? 'zh' : 'en')}
-              title={t('Switch language')}
-              aria-label={t('Switch language')}
-              type="button"
+            <select
+              className="lang-select"
+              value={locale}
+              onChange={(event) => {
+                if (isLocale(event.target.value)) setLocale(event.target.value);
+              }}
+              title={t('Language')}
+              aria-label={t('Language')}
             >
-              {locale === 'en' ? '中文' : 'EN'}
-            </button>
+              {LOCALES.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
             <div className="social-links">
               <button
                 className="social-link"

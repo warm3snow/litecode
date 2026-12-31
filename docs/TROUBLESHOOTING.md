@@ -20,7 +20,8 @@ A newly extracted sidecar binary may take a couple of seconds on first launch wh
 
 ## App update fails
 
-- Update checks require network access to `api.github.com` and the GitHub release asset host.
+- Update checks require network access to `github.com` and the GitHub release asset host; the API fallback additionally needs `api.github.com`.
+- If the API fallback is rate limited, the error shows the retry time; wait until then or click the update icon again later. Successful checks are cached for 10 minutes.
 - HTTP(S) update packages must include a SHA-256 digest from GitHub; a missing or mismatched checksum aborts installation.
 - On macOS, if Litecode.app is in a read-only location, move it to a writable location (for example `/Applications` owned by your user) before updating.
 - Linux `.deb` updates are downloaded but must be installed with your package manager; AppImage installs replace the running AppImage.

@@ -5,6 +5,24 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-31
+
+### Fixed
+
+- **Update checks no longer hit GitHub API rate limits** — the updater resolves the latest version from the `releases/latest` redirect and reads platform asset names, sizes, and SHA-256 digests from the release asset page; the GitHub API is only a fallback, successful checks are cached for 10 minutes, and a rate-limited fallback reports the retry time (`HH:mm`).
+- **Chinese “智能体” terminology** — the Simplified Chinese UI now translates Agent as “智能体” throughout (for example Agent Runtime → 智能体 Runtime, All Agents → 全部智能体).
+
+### Changed
+
+- **Extensible language selector** — the sidebar language switcher is now a dropdown driven by the locale registry, so adding a language only requires a dictionary and a registry entry.
+
+### Release artifacts
+
+- macOS arm64: `litecode-1.0.1-macos-arm64.dmg`
+- macOS x64: `litecode-1.0.1-macos-x64.dmg`
+- Linux x64: `litecode-1.0.1-linux-x64.deb`, `litecode-1.0.1-linux-x64.AppImage`
+- Windows x64: `litecode-1.0.1-windows-x64-setup.exe`
+
 ## [1.0.0] - 2026-12-31
 
 ### Added

@@ -17,7 +17,7 @@ Local boundaries:
 
 Update integrity:
 
-- The updater downloads release packages from GitHub Releases over HTTPS and requires the GitHub-reported SHA-256 digest for HTTP(S) packages before installing. A missing or mismatched digest aborts the update.
+- The updater downloads release packages from GitHub Releases over HTTPS and requires the GitHub-reported SHA-256 digest (release API or release asset listing) for HTTP(S) packages before installing. A missing or mismatched digest aborts the update.
 - The release endpoint override is available only in debug builds.
 
 Known limitations:

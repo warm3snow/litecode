@@ -66,10 +66,10 @@ Claude Code、OpenAI Codex、CodeBuddy、Gemini CLI、OpenCode 以及 19 种 ACP
 
 | 平台 | 文件 |
 |---|---|
-| macOS（Apple Silicon） | `litecode-1.0.0-macos-arm64.dmg` |
-| macOS（Intel） | `litecode-1.0.0-macos-x64.dmg` |
-| Windows（x64） | `litecode-1.0.0-windows-x64-setup.exe` |
-| Linux（x64） | `litecode-1.0.0-linux-x64.deb` 或 `litecode-1.0.0-linux-x64.AppImage` |
+| macOS（Apple Silicon） | `litecode-1.0.1-macos-arm64.dmg` |
+| macOS（Intel） | `litecode-1.0.1-macos-x64.dmg` |
+| Windows（x64） | `litecode-1.0.1-windows-x64-setup.exe` |
+| Linux（x64） | `litecode-1.0.1-linux-x64.deb` 或 `litecode-1.0.1-linux-x64.AppImage` |
 
 1. 安装应用包。macOS 首次启动如果 Gatekeeper 提示，请右键应用并选择「打开」。
 2. 确保至少安装并登录了上述一个 AI 应用。
@@ -95,7 +95,7 @@ Bun / TypeScript daemon（单二进制）
 Litecode 是本地优先的，没有账号、遥测、分析或云后端。桌面应用自身只会发起两类外部请求：
 
 - **npm registry** — daemon 启动时，Litecode 会检查 Agent Runtime 包的最新版本，用于在 Agent Runtime 页面显示更新提示。设置 `LITECODE_VERSION_CHECK=0` 可关闭此检查；设置 `LITECODE_NPM_REGISTRY` 可指向镜像。
-- **GitHub Releases** — 仅当你点击侧栏版本号旁的更新图标时，Litecode 会查询最新版本；如果版本更新，则下载并安装对应平台安装包（提供 SHA-256 digest 时会进行校验）。
+- **GitHub Releases** — 仅当你点击侧栏版本号旁的更新图标时，Litecode 会通过 GitHub Release 重定向和资产列表检查最新版本（结果缓存 10 分钟，API 仅作兜底）；如果版本更新，则下载并安装对应平台安装包（并校验 SHA-256 digest）。
 
 其他所有操作都在你的机器上运行；Claude Code、Codex、CodeBuddy、Gemini CLI、OpenCode、ACP Runtime 或自定义 Runtime 发起的网络请求由这些工具及你的登录状态控制。
 

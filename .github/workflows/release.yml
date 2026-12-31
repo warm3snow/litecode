@@ -17,11 +17,11 @@ jobs:
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             bun_target: bun-darwin-x64
-            asset: litecode-1.0.0-macos-x64.dmg
+            asset: litecode-1.0.1-macos-x64.dmg
           - runner: macos-latest
             target: aarch64-apple-darwin
             bun_target: bun-darwin-arm64
-            asset: litecode-1.0.0-macos-arm64.dmg
+            asset: litecode-1.0.1-macos-arm64.dmg
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -94,8 +94,8 @@ jobs:
       - name: Collect artifacts
         run: |
           mkdir -p release
-          cp "$(find app/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | head -1)" release/litecode-1.0.0-linux-x64.deb
-          cp "$(find app/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | head -1)" release/litecode-1.0.0-linux-x64.AppImage
+          cp "$(find app/src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | head -1)" release/litecode-1.0.1-linux-x64.deb
+          cp "$(find app/src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | head -1)" release/litecode-1.0.1-linux-x64.AppImage
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:
@@ -125,7 +125,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p release
-          cp "$(find app/src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' | head -1)" release/litecode-1.0.0-windows-x64-setup.exe
+          cp "$(find app/src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' | head -1)" release/litecode-1.0.1-windows-x64-setup.exe
           ls -lh release
       - uses: actions/upload-artifact@v4
         with:

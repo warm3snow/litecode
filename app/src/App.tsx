@@ -434,7 +434,18 @@ export default function App() {
     } catch (err) {
       setUpdateState({ kind: 'idle' });
       updateRunningRef.current = false;
-      pushToast('error', t('Update failed: {error}', { error: errorText(err) }));
+      const rawError = errorText(err);
+      const rateLimit = rawError.match(/RATE_LIMIT:(\d+)/);
+      const message = rateLimit
+        ? t('GitHub API rate limit exceeded; retry after {time}', {
+            time: new Date(Number(rateLimit[1]) * 1000).toLocaleTimeString('en-GB', {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            }),
+          })
+        : rawError;
+      pushToast('error', t('Update failed: {error}', { error: message }));
     }
   };
 

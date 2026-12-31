@@ -72,8 +72,8 @@ See [DATABASE.md](DATABASE.md) for tables and indexes.
 
 ## Update flow (`app/src-tauri/src/main.rs`)
 
-1. User clicks the refresh icon beside the version in the sidebar.
-2. Shell calls GitHub Releases `latest` API (endpoint override is debug-build only), compares SemVer, and returns current/latest versions plus the platform asset, size, and SHA-256 digest.
+1. User clicks the refresh icon beside the version in the sidebar. Results are cached for 10 minutes to avoid repeat requests.
+2. Shell reads the latest release tag from the `github.com/.../releases/latest` redirect (no API quota), compares SemVer, and only fetches the platform asset list when an update exists. Asset names, sizes, and SHA-256 digests come from the release asset listing page; the GitHub Releases API is only a fallback, and a rate-limited API response surfaces a retry time instead of a raw error. `LITECODE_UPDATE_ENDPOINT` (debug-build only) bypasses this flow for local testing.
 3. If newer, the frontend starts the download automatically; the shell streams to the app cache, emits `app-update-progress` events, and verifies the SHA-256 digest for HTTP(S) packages.
 4. macOS mounts the DMG (or unzips `.app.zip`), stages a copy, swaps the current `.app`, detaches, and relaunches after stopping the daemon. Windows runs the NSIS installer silently and relaunches; Linux replaces the AppImage.
 

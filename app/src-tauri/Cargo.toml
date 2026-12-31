@@ -1,6 +1,6 @@
 [package]
 name = "litecode"
-version = "1.0.0"
+version = "1.0.1"
 description = "Litecode local personal code workbench"
 authors = ["Litecode"]
 edition = "2021"

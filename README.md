@@ -66,10 +66,10 @@ Pick the package for the system from [Releases](https://github.com/warm3snow/lit
 
 | Platform | File |
 |---|---|
-| macOS (Apple Silicon) | `litecode-1.0.0-macos-arm64.dmg` |
-| macOS (Intel) | `litecode-1.0.0-macos-x64.dmg` |
-| Windows (x64) | `litecode-1.0.0-windows-x64-setup.exe` |
-| Linux (x64) | `litecode-1.0.0-linux-x64.deb` or `litecode-1.0.0-linux-x64.AppImage` |
+| macOS (Apple Silicon) | `litecode-1.0.1-macos-arm64.dmg` |
+| macOS (Intel) | `litecode-1.0.1-macos-x64.dmg` |
+| Windows (x64) | `litecode-1.0.1-windows-x64-setup.exe` |
+| Linux (x64) | `litecode-1.0.1-linux-x64.deb` or `litecode-1.0.1-linux-x64.AppImage` |
 
 1. Install the package. On macOS, if Gatekeeper complains on first launch, right-click the app and choose Open.
 2. Make sure at least one AI app above is installed and signed in.
@@ -95,7 +95,7 @@ Bun / TypeScript daemon (single binary)
 Litecode is local-first and has no account, telemetry, analytics, or cloud backend. The desktop app itself only initiates two kinds of outbound requests:
 
 - **npm registry** — at daemon startup, Litecode checks the latest published versions of Agent Runtime packages so the Agent Runtime page can show update hints. Set `LITECODE_VERSION_CHECK=0` to disable this check; set `LITECODE_NPM_REGISTRY` to point at a mirror.
-- **GitHub Releases** — only when you click the update icon beside the version in the sidebar, Litecode queries the latest release and, if newer, downloads and installs the platform package (verifying its SHA-256 digest when provided).
+- **GitHub Releases** — only when you click the update icon beside the version in the sidebar, Litecode checks the latest release via GitHub release redirects and asset listings (cached for 10 minutes; the API is only a fallback) and, if newer, downloads and installs the platform package (verifying its SHA-256 digest).
 
 Everything else runs on your machine; network requests made by Claude Code, Codex, CodeBuddy, Gemini CLI, OpenCode, ACP runtimes, or custom runtimes are controlled by those tools and your sign-in.
 

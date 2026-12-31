@@ -15,14 +15,13 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - **Review model:** an Agent's result is posted as a comment and waits in To Review. Accept it to close the task, or send a comment with screenshots: the task returns to To Do and, with Auto-run enabled, starts the assigned Agent again in the same session. Comments sent while a run is in progress are queued and run in order. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
 - **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, built-in workspace under `~/.litecode/workspaces/`.
 - **Runtime management:** the Agent Runtime page shows signed-in/sign-in-required status for installed runtimes, marks configuration-only runtimes (OpenCode, Cline, Goose, Kilo Code, OMP) as no sign-in required, opens each runtime's own official CLI login command in the system terminal (no unified Litecode login or stored credentials), shows an update/download arrow when a newer version or missing runtime is detected at startup, and lets you add custom runtimes.
-- **Current version:** 1.0.0.
+- **Current version:** 1.0.1.
 - **License:** MIT.
 
-## What's new in 1.0.0
+## What's new in 1.0.1
 
-- English / Simplified Chinese UI with a persisted language switcher in the sidebar; generic locale dictionaries keyed by English source strings.
-- Bilingual README (`README.md` English default, `README.zh-CN.md` Chinese) and an internationalized static website with a language selector and translated meta tags.
-- Storage/runner performance and HTTP hardening, desktop shell security (update SHA-256 verification, CSP, single-instance, daemon parent watchdog), new CI workflow, version scripts, and expanded documentation.
+- Update checks avoid anonymous GitHub API rate limits by resolving the latest release from redirects and reading assets from the release asset page, with a 10-minute cache and an API fallback that reports the retry time.
+- The Simplified Chinese UI translates Agent as “智能体”, and the sidebar language selector is now a dropdown driven by the locale registry so new languages appear automatically.
 
 ## Primary links
 
