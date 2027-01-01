@@ -13,8 +13,8 @@ A newly extracted sidecar binary may take a couple of seconds on first launch wh
 
 ## Agent Runtime shows "Not installed" or missing login status
 
-- Detection runs in the background at startup; the UI refreshes automatically when detection completes. Wait a moment or reopen the Agent Runtime page.
-- GUI apps inherit a minimal `PATH`; Litecode augments common install locations (`/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `~/.codebuddy/bin`, etc.). You can also set `LITECODE_<RUNTIME>_PATH` (for example `LITECODE_CLAUDE_PATH`) to point at an executable.
+- Detection runs in the background at startup; the UI refreshes automatically when detection completes. Wait a moment, or click **Re-detect** on the Agent Runtime page (equivalent to `POST /api/providers/refresh`) after installing a new CLI or changing `PATH`.
+- GUI apps inherit a minimal `PATH`; Litecode augments common install locations (`/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `~/.codebuddy/bin`, nvm/fnm/mise/asdf/pnpm directories, etc.). You can also set `LITECODE_<RUNTIME>_PATH` (for example `LITECODE_CLAUDE_PATH`) to point at an executable.
 - Use **Recheck** after signing in from a terminal.
 - Disable network version checks with `LITECODE_VERSION_CHECK=0` if offline; runtime install/update arrows will not appear.
 

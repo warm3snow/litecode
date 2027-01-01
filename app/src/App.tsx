@@ -820,6 +820,16 @@ export default function App() {
     else pushToast('info', t('{name} is not signed in yet', { name: provider.displayName }));
   };
 
+  const handleRefreshProviders = async () => {
+    const list = await requireClient().refreshProviders();
+    await refreshBootstrap();
+    const ready = list.filter((item) => item.installed && !item.manual && item.id !== 'custom').length;
+    pushToast(
+      'success',
+      ready === 1 ? t('{count} Agent Runtime detected', { count: ready }) : t('{count} Agent Runtimes detected', { count: ready }),
+    );
+  };
+
   const handleCreateCustomRuntime = async (input: {
     name: string;
     command: string;
@@ -1217,6 +1227,7 @@ export default function App() {
             providers={providers}
             customRuntimes={customRuntimes}
             onBack={() => setRuntimePageOpen(false)}
+            onRefresh={handleRefreshProviders}
             onInstall={handleInstallProvider}
             onLogin={handleLoginProvider}
             onRefreshLogin={handleRefreshProviderLogin}

@@ -8,8 +8,8 @@ authors:
 repository-code: "https://github.com/warm3snow/litecode"
 url: "https://warm3snow.github.io/litecode/"
 license: MIT
-version: 1.1.0
-date-released: 2026-12-31
+version: 1.1.1
+date-released: 2027-01-01
 keywords:
   - local-first
   - ai-agent

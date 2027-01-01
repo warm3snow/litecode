@@ -5,6 +5,23 @@ All notable changes to Litecode are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2027-01-01
+
+### Fixed
+
+- **Agent Runtime auto-detection on fresh installs** — local CLI lookup now covers nvm, fnm, mise, asdf, pnpm, cargo, and `~/bin` install locations in addition to the standard system and home directories, and PATH handling uses the platform delimiter. Runtimes installed outside `/usr/local/bin` and `~/.local/bin` are detected instead of only Claude Code showing as installed.
+
+### Added
+
+- **Manual Agent Runtime re-detect** — the Agent Runtime page has a **Re-detect** button backed by `POST /api/providers/refresh`, which re-runs runtime discovery, version checks, and login status without restarting Litecode.
+
+### Release artifacts
+
+- macOS arm64: `litecode-1.1.1-macos-arm64.dmg`
+- macOS x64: `litecode-1.1.1-macos-x64.dmg`
+- Linux x64: `litecode-1.1.1-linux-x64.deb`, `litecode-1.1.1-linux-x64.AppImage`
+- Windows x64: `litecode-1.1.1-windows-x64-setup.exe`
+
 ## [1.1.0] - 2026-12-31
 
 ### Added

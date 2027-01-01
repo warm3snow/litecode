@@ -20,6 +20,7 @@ export interface RuntimePageProps {
   providers: ProviderDetection[];
   customRuntimes: CustomRuntime[];
   onBack: () => void;
+  onRefresh: () => Promise<void>;
   onInstall: (providerId: string) => Promise<void>;
   onLogin: (provider: ProviderDetection) => Promise<void>;
   onRefreshLogin: (providerId: string) => Promise<void>;
@@ -45,6 +46,7 @@ export function RuntimePage({
   providers,
   customRuntimes,
   onBack,
+  onRefresh,
   onInstall,
   onLogin,
   onRefreshLogin,
@@ -59,12 +61,25 @@ export function RuntimePage({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [loginOpened, setLoginOpened] = useState<Set<string>>(new Set());
   const [loginBusyId, setLoginBusyId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const autoProviders = providers
     .filter((provider) => !provider.manual && provider.id !== 'custom')
     .sort((a, b) => Number(b.installed) - Number(a.installed));
   const manualProviders = providers.filter((provider) => provider.id.startsWith('custom:'));
   const installedCount = autoProviders.filter((provider) => provider.installed).length;
+
+  const redetect = async () => {
+    setRefreshing(true);
+    setError('');
+    try {
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const install = async (providerId: string) => {
     setBusyId(providerId);
@@ -148,10 +163,13 @@ export function RuntimePage({
           <div className="eyebrow">{t('AGENT RUNTIME / LOCAL EXECUTION ENVIRONMENTS')}</div>
           <h1>{t('Agent Runtime')}</h1>
           <p className="page-sub">
-            {t('{installed} of {total} auto-detected Agent Runtimes installed on this machine. Detection, version checks, and login status run once when Litecode starts. Sign-in uses each runtime official CLI in your terminal — Litecode does not handle credentials or provide a unified login.', { installed: installedCount, total: autoProviders.length })}
+            {t('{installed} of {total} auto-detected Agent Runtimes installed on this machine. Detection, version checks, and login status run at startup and when you re-detect. Sign-in uses each runtime official CLI in your terminal — Litecode does not handle credentials or provide a unified login.', { installed: installedCount, total: autoProviders.length })}
           </p>
         </div>
         <div className="page-head-side">
+          <button className="btn ghost" onClick={() => void redetect()} disabled={refreshing} type="button">
+            {refreshing ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />} {t('Re-detect')}
+          </button>
           <button className="btn ghost" onClick={onBack} type="button">
             <ChevronLeft size={15} /> {t('Back to Agents')}
           </button>

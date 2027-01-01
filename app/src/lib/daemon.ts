@@ -361,6 +361,13 @@ export class DaemonClient {
     });
   }
 
+  refreshProviders(): Promise<ProviderDetection[]> {
+    return this.request<ProviderDetection[]>('/api/providers/refresh', {
+      method: 'POST',
+      body: {},
+    });
+  }
+
   refreshProviderLogin(id: string): Promise<ProviderDetection> {
     return this.request<ProviderDetection>(`/api/providers/${encodeURIComponent(id)}/refresh-login`, {
       method: 'POST',

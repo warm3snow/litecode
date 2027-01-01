@@ -67,10 +67,10 @@ Pick the package for the system from [Releases](https://github.com/warm3snow/lit
 
 | Platform | File |
 |---|---|
-| macOS (Apple Silicon) | `litecode-1.1.0-macos-arm64.dmg` |
-| macOS (Intel) | `litecode-1.1.0-macos-x64.dmg` |
-| Windows (x64) | `litecode-1.1.0-windows-x64-setup.exe` |
-| Linux (x64) | `litecode-1.1.0-linux-x64.deb` or `litecode-1.1.0-linux-x64.AppImage` |
+| macOS (Apple Silicon) | `litecode-1.1.1-macos-arm64.dmg` |
+| macOS (Intel) | `litecode-1.1.1-macos-x64.dmg` |
+| Windows (x64) | `litecode-1.1.1-windows-x64-setup.exe` |
+| Linux (x64) | `litecode-1.1.1-linux-x64.deb` or `litecode-1.1.1-linux-x64.AppImage` |
 
 1. Install the package. On macOS, if Gatekeeper complains on first launch, right-click the app and choose Open.
 2. Make sure at least one AI app above is installed and signed in.

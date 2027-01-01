@@ -1,6 +1,16 @@
-import { statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
+
+function versionedBinDirs(root: string, suffix: string[]): string[] {
+  try {
+    return readdirSync(root)
+      .filter((name) => !name.startsWith('.'))
+      .map((name) => join(root, name, ...suffix));
+  } catch {
+    return [];
+  }
+}
 
 /** GUI apps on macOS inherit a minimal PATH, so add the common CLI install locations. */
 export function commonBinDirs(home: string = homedir()): string[] {
@@ -14,21 +24,32 @@ export function commonBinDirs(home: string = homedir()): string[] {
     join(home, '.codebuddy', 'bin'),
     join(home, '.opencode', 'bin'),
     join(home, '.npm-global', 'bin'),
+    join(home, 'Library', 'pnpm'),
     join(home, '.yarn', 'bin'),
     join(home, '.pnpm'),
     join(home, '.volta', 'bin'),
+    join(home, '.asdf', 'shims'),
+    join(home, '.local', 'share', 'mise', 'shims'),
+    join(home, '.cargo', 'bin'),
+    join(home, 'bin'),
+    join(home, '.fnm', 'aliases', 'default', 'bin'),
+    join(home, '.local', 'share', 'fnm', 'aliases', 'default', 'bin'),
+    ...versionedBinDirs(join(home, '.nvm', 'versions', 'node'), ['bin']),
+    ...versionedBinDirs(join(home, '.fnm', 'node-versions'), ['installation', 'bin']),
+    ...versionedBinDirs(join(home, '.local', 'share', 'fnm', 'node-versions'), ['installation', 'bin']),
+    ...versionedBinDirs(join(home, '.local', 'share', 'mise', 'installs', 'node'), ['bin']),
   ];
 }
 
 export function augmentedPath(basePath: string | undefined = process.env.PATH, home: string = homedir()): string {
-  const parts = (basePath ?? '').split(':').filter(Boolean);
+  const parts = (basePath ?? '').split(delimiter).filter(Boolean);
   const seen = new Set(parts);
   for (const dir of commonBinDirs(home)) {
     if (!dir || seen.has(dir)) continue;
     seen.add(dir);
     parts.push(dir);
   }
-  return parts.join(':');
+  return parts.join(delimiter);
 }
 
 export function augmentedEnv(
@@ -58,7 +79,7 @@ export function findExecutable(
 ): string | null {
   const list = Array.isArray(names) ? names : [names];
   const home = opts.home ?? homedir();
-  const dirs = augmentedPath(opts.path, home).split(':').filter(Boolean);
+  const dirs = augmentedPath(opts.path, home).split(delimiter).filter(Boolean);
   const seen = new Set<string>();
   for (const dir of dirs) {
     if (seen.has(dir)) continue;

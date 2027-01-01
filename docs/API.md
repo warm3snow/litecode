@@ -42,6 +42,7 @@ Errors use JSON `{ "error": "..." }`:
 
 | Method | Path | Notes |
 |---|---|---|
+| POST | `/api/providers/refresh` | Re-run local runtime detection and version/login checks; returns the refreshed list and broadcasts `providers.updated` |
 | POST | `/api/providers/:id/install` | Install/update a built-in runtime; broadcasts `providers.updated` |
 | POST | `/api/providers/:id/refresh-login` | Re-check login status asynchronously; broadcasts `providers.updated` |
 | GET | `/api/custom-runtimes` | List custom runtimes |

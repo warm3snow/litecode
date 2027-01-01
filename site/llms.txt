@@ -10,20 +10,18 @@ Litecode runs as a Tauri 2 desktop app with a local Bun/TypeScript daemon. There
 - **Platforms:** macOS (arm64 and x64 DMG), Linux x64 (DEB and AppImage), Windows x64 (NSIS installer).
 - **Price:** free and open source, MIT license.
 - **Account required:** none.
-- **AI tools (Agent Runtimes):** Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes (GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code, MiMo Code) are auto-detected once at startup; manual Custom Runtimes, per-runtime model selection, and a per-Agent custom command are also supported.
+- **AI tools (Agent Runtimes):** Claude Code, OpenAI Codex, CodeBuddy, Gemini CLI, OpenCode, and 19 ACP runtimes (GitHub Copilot CLI, Cursor CLI, Grok, Kimi Code, Qwen Code, Droid, Goose, Cline, Kilo Code, Auggie, Hermes Agent, Antigravity, Kiro CLI, Devin, DeepSeek Harness, Qoder CLI, OMP, Muse Code, MiMo Code) are auto-detected at startup and on demand (Re-detect on the Agent Runtime page); manual Custom Runtimes, per-runtime model selection, and a per-Agent custom command are also supported.
 - **Core capabilities:** task board (To Do / In Progress / To Review / Done), full task page, comments with pasted screenshots plus edit/delete of the latest comment, live streaming run output, run history list, Projects with compact card and list views and a `← Projects` back button, unified Workspace (any local folder or the built-in workspace; optional Enable Git toggle, existing Git repositories supported), task-scoped Git Changes diff, read-only workspace Explorer with lazy directory tree, file search, changed-file markers, previews for text/code, Markdown tables, images, video, audio, and PDF, right-click Finder / Terminal / path actions, and a maximize button, comment feedback that returns tasks to To Do and queues follow-up runs reusing the Agent session, Assistant chat with Soul/Memory, steer/queue follow-ups, rewind, slash commands (`/help`, `/agent`, `/stop`, `/undo`, `/clear`), scheduled automations (once/interval/cron), built-in Inbox project, system tray icon (click to show/hide, close window minimizes, tray menu quits), collapsible sidebar, Skills library imported from `~/.agents/skills`.
 - **Review model:** an Agent's result is posted as a comment and waits in To Review. Accept it to close the task, or send a comment with screenshots: the task returns to To Do and, with Auto-run enabled, starts the assigned Agent again in the same session. Comments sent while a run is in progress are queued and run in order. Runs start when you press Start, or automatically when Auto-run is enabled for a task.
 - **Data location:** `~/.litecode/litecode.db`, attachments under `~/.litecode/attachments/`, built-in workspace under `~/.litecode/workspaces/`.
-- **Runtime management:** the Agent Runtime page shows signed-in/sign-in-required status for installed runtimes, marks configuration-only runtimes (OpenCode, Cline, Goose, Kilo Code, OMP) as no sign-in required, opens each runtime's own official CLI login command in the system terminal (no unified Litecode login or stored credentials), shows an update/download arrow when a newer version or missing runtime is detected at startup, and lets you add custom runtimes.
-- **Current version:** 1.1.0.
+- **Runtime management:** the Agent Runtime page shows signed-in/sign-in-required status for installed runtimes, marks configuration-only runtimes (OpenCode, Cline, Goose, Kilo Code, OMP) as no sign-in required, opens each runtime's own official CLI login command in the system terminal (no unified Litecode login or stored credentials), shows an update/download arrow when a newer version or missing runtime is detected at startup or re-detect, and lets you add custom runtimes.
+- **Current version:** 1.1.1.
 - **License:** MIT.
 
-## What's new in 1.1.0
+## What's new in 1.1.1
 
-- Assistant chat: talk to your default or chosen Agent, keep editable Soul and Memory, and manage multiple conversations.
-- Session controls: steer/queue follow-ups while running, rewind to any user message, and use `/help`, `/agent`, `/stop`, `/undo`, and `/clear` with keyboard completion.
-- Scheduled automations in the sidebar, natural-language automation creation, and a built-in Inbox project.
-- Litebuddy-inspired assistant dialog styling, plus robust Stop/cancel handling and recovery of interrupted replies.
+- Agent Runtime auto-detection now covers nvm, fnm, mise, asdf, pnpm, cargo, and `~/bin` install locations, so local AI CLIs are found on fresh installs outside standard folders.
+- The Agent Runtime page has a new Re-detect button (`POST /api/providers/refresh`) that re-checks installed runtimes, versions, and login status without restarting Litecode.
 
 ## Primary links
 

@@ -3,7 +3,7 @@ import type { AssistantService } from './assistant';
 import type { EventBus } from './bus';
 import { listWorkspaceDirectory, readWorkspaceFile, resolveWorkspaceFile, searchWorkspaceFiles } from './files';
 import { collectFileDiff, collectProjectChanges, collectTaskChanges, collectTaskFileDiff } from './git';
-import { getProviderMeta, getProvidersSnapshot, installProvider, refreshProviderLogin } from './providers';
+import { detectAllProvidersAsync, getProviderMeta, getProvidersSnapshot, installProvider, refreshProviderLogin } from './providers';
 import type { Scheduler } from './scheduler';
 import { discoverLocalSkills, readLocalSkillBundle } from './skills';
 import type { Runner, RunnerEvent } from './runner';
@@ -351,6 +351,12 @@ export function startServer(options: ServerOptions): ServerHandle {
 
     if (method === 'GET' && path === '/api/providers') {
       return json(getProvidersSnapshot(store.listCustomRuntimes()));
+    }
+
+    if (method === 'POST' && path === '/api/providers/refresh') {
+      const providers = await detectAllProvidersAsync(store.listCustomRuntimes(), true);
+      broadcast({ type: 'providers.updated' });
+      return json(providers);
     }
 
     match = path.match(/^\/api\/providers\/([^/]+)\/refresh-login$/);

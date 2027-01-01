@@ -67,10 +67,10 @@ Claude Code、OpenAI Codex、CodeBuddy、Gemini CLI、OpenCode 以及 19 种 ACP
 
 | 平台 | 文件 |
 |---|---|
-| macOS（Apple Silicon） | `litecode-1.1.0-macos-arm64.dmg` |
-| macOS（Intel） | `litecode-1.1.0-macos-x64.dmg` |
-| Windows（x64） | `litecode-1.1.0-windows-x64-setup.exe` |
-| Linux（x64） | `litecode-1.1.0-linux-x64.deb` 或 `litecode-1.1.0-linux-x64.AppImage` |
+| macOS（Apple Silicon） | `litecode-1.1.1-macos-arm64.dmg` |
+| macOS（Intel） | `litecode-1.1.1-macos-x64.dmg` |
+| Windows（x64） | `litecode-1.1.1-windows-x64-setup.exe` |
+| Linux（x64） | `litecode-1.1.1-linux-x64.deb` 或 `litecode-1.1.1-linux-x64.AppImage` |
 
 1. 安装应用包。macOS 首次启动如果 Gatekeeper 提示，请右键应用并选择「打开」。
 2. 确保至少安装并登录了上述一个 AI 应用。

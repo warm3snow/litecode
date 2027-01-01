@@ -219,7 +219,7 @@ window.LitecodeLocaleConfig = {
         'now': '刚刚',
         'opencode': 'opencode',
         'stdin prompt': 'stdin 提示词',
-        'v1.1.0 · Free and open source': 'v1.1.0 · 免费开源',
+        'v1.1.1 · Free and open source': 'v1.1.1 · 免费开源',
         'v0.9': 'v0.9',
         'v1.2': 'v1.2',
         'v1.9': 'v1.9',

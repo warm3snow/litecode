@@ -903,6 +903,10 @@ printf '%s\\n' '{"type":"result","subtype":"success","is_error":false,"result":"
     const refreshed = await post('/api/providers/gemini/refresh-login', {});
     expect(refreshed.status).toBe(200);
     expect(refreshed.data.id).toBe('gemini');
+    const rechecked = await post('/api/providers/refresh', {});
+    expect(rechecked.status).toBe(200);
+    expect(Array.isArray(rechecked.data)).toBe(true);
+    expect(rechecked.data.some((provider: any) => provider.id === 'custom' && provider.installed)).toBe(true);
   });
 
   test('manages skills, imports local skills and binds them to agents', async () => {
